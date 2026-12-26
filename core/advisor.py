@@ -1,0 +1,1353 @@
+"""Exploitative Tight-Aggressive (TAG) decision advisor for No-Limit Texas Hold'em."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+import json
+from pathlib import Path
+import time
+from typing import Any, Iterable, Sequence
+
+from .bayesian_exploit import compute_three_layer_decision
+from .equity import (
+    RANKS,
+    RANK_TO_IDX,
+    calculate_equity_detailed,
+    canonicalize_starting_hand,
+    get_evaluator,
+    normalize_card,
+    parse_cards,
+)
+
+VALID_POSITIONS = ("UTG", "MP", "CO", "BTN", "SB", "BB")
+VALID_ACTIONS = ("FOLD", "CHECK", "CALL", "RAISE")
+RANGES_PATH = Path(__file__).resolve().parent / "preflop_ranges.json"
+
+# TAG exploitative response ranges when Hero opened and faces a 3-Bet
+_FOUR_BET_STANDARD_EARLY = frozenset({"AA", "KK", "QQ", "AKs", "AKo"})
+_FOUR_BET_STANDARD_LATE = frozenset({"AA", "KK", "QQ", "JJ", "AKs", "AKo", "A5s"})
+_FOUR_BET_RECREATIONAL = frozenset({"AA", "KK", "QQ", "AKs", "AKo"})
+
+_CALL_3BET_STANDARD_OOP = frozenset({"JJ", "TT", "99", "AQs", "AJs", "KQs", "AQo"})
+_CALL_3BET_STANDARD_IP = frozenset({"JJ", "TT", "99", "88", "AQs", "AJs", "ATs", "KQs", "KJs", "QJs", "JTs", "AQo"})
+_CALL_3BET_RECREATIONAL = frozenset({"JJ", "TT", "99", "88", "77", "AQs", "AJs", "KQs", "QJs", "JTs", "AQo"})
+
+_DEFAULT_3BET_VILLAIN_RANGE = "TT+, AQs+, AKo, KQs"
+_DEFAULT_5BET_VILLAIN_RANGE = "QQ+, AKs, AKo"
+_FIVE_BET_SHOVE = frozenset({"AA", "KK"})
+_FIVE_BET_CALL_STD = frozenset({"QQ", "AKs"})
+
+
+def _resolve_history_range(
+    hand_history: Sequence[str] | None,
+    profile: str,
+) -> tuple[str | None, str | None, bool]:
+    """
+    Derive narrowed villain range and concise Spanish memory label from prior streets.
+
+    Returns (inferred_range, memory_label, has_prior_reraise).
+    """
+    if not hand_history:
+        return None, None, False
+
+    events = {e.strip().lower() for e in hand_history if str(e).strip()}
+    has_pf_5bet = "pf_5bet" in events
+    has_pf_3bet = "pf_3bet" in events
+    has_pf_raise = "pf_raise" in events
+    post_4bets = [e for e in events if e in {"flop_4bet", "turn_4bet", "river_4bet"}]
+    post_raises = [e for e in events if e in {"flop_raise", "turn_raise", "river_raise"}]
+    post_big = [e for e in events if e in {"flop_big_bet", "turn_big_bet", "river_big_bet"}]
+
+    if has_pf_5bet:
+        return _DEFAULT_5BET_VILLAIN_RANGE, "Bote 5-Bet / All-in preflop (QQ+, AK)", True
+
+    if post_4bets:
+        rng = "top 5%" if profile == "recreational" else "top 7%"
+        st = "Turn" if "turn_4bet" in post_4bets else "Flop"
+        return rng, f"4-Bet / All-in en {st} ({rng})", True
+
+    if (has_pf_3bet and post_raises) or len(post_raises) >= 2:
+        rng = "top 8%" if profile == "recreational" else "top 10%"
+        lbl = "Bote 3-Bet + resubida" if has_pf_3bet else "Múltiples resubidas"
+        return rng, f"{lbl} ({rng})", True
+
+    if post_raises:
+        rng = "top 12%" if profile == "recreational" else "top 16%"
+        street_txt = "Turn" if "turn_raise" in post_raises else "Flop"
+        return rng, f"Resubida en {street_txt} ({rng})", True
+
+    if has_pf_3bet:
+        return _DEFAULT_3BET_VILLAIN_RANGE, "Bote 3-Bet preflop (Top 10%)", True
+
+    if post_big:
+        rng = "top 30%" if profile == "recreational" else "top 22%"
+        street_txt = "Turn" if "turn_big_bet" in post_big else "Flop"
+        return rng, f"Apuesta fuerte en {street_txt} ({rng})", False
+
+    if has_pf_raise:
+        rng = "top 32%" if profile == "recreational" else "top 24%"
+        return rng, f"Rival abrió preflop ({rng})", False
+
+    return None, None, False
+
+ACTION_LABELS_ES: dict[str, str] = {
+    "FOLD": "RETIRARSE",
+    "CHECK": "PASAR GRATIS",
+    "CALL": "IGUALAR (PAGAR)",
+    "RAISE": "SUBIR / APOSTAR",
+}
+
+POSITION_LABELS_ES: dict[str, str] = {
+    "UTG": "UTG (primero en hablar)",
+    "MP": "MP (posición media)",
+    "CO": "CO (penúltimo)",
+    "BTN": "BTN (Botón, mejor posición)",
+    "SB": "SB (Ciega Pequeña)",
+    "BB": "BB (Ciega Grande)",
+}
+
+RANK_NAMES_ES: dict[str, str] = {
+    "A": "As",
+    "K": "Rey",
+    "Q": "Reina",
+    "J": "Jota",
+    "T": "10",
+    "9": "9",
+    "8": "8",
+    "7": "7",
+    "6": "6",
+    "5": "5",
+    "4": "4",
+    "3": "3",
+    "2": "2",
+}
+
+RANK_PLURAL_ES: dict[str, str] = {
+    "A": "Ases",
+    "K": "Reyes",
+    "Q": "Reinas",
+    "J": "Jotas",
+    "T": "10s",
+    "9": "9s",
+    "8": "8s",
+    "7": "7s",
+    "6": "6s",
+    "5": "5s",
+    "4": "4s",
+    "3": "3s",
+    "2": "2s",
+}
+
+_STRAIGHT_MASKS: tuple[int, ...] = tuple(
+    [0b1_0000_0000_1111]  # Wheel: A-2-3-4-5 (bit 12 is Ace, bits 0..3 are 2..5)
+    + [0b11111 << shift for shift in range(9)]  # 2-6 up to T-A
+)
+
+
+@dataclass(frozen=True)
+class PostflopHandAnalysis:
+    score: int
+    rank_class: int
+    hand_strength: float
+    category_es: str
+    flush_draw: bool
+    straight_outs: int
+    draw_outs: int
+    has_strong_draw: bool
+    is_top_or_overpair: bool = False
+
+
+@dataclass(frozen=True)
+class AdviceResult:
+    action: str
+    action_es: str
+    suggested_size: float | None
+    suggested_size_label: str | None
+    explanation: str
+    street: str
+    canonical_hand: str
+    canonical_hand_es: str
+    hand_category: str
+    hand_strength: float
+    equity: float
+    win_rate: float
+    tie_rate: float
+    pot_odds: float
+    implied_odds_bonus: float
+    ev_call: float
+    position: str
+    position_es: str
+    table_profile: str
+    table_size: str
+    num_opponents: int
+    memory_summary: str | None
+    elapsed_ms: float
+    three_layer: dict[str, Any] | None = None
+    stack_bb: float = 100.0
+    spr: float | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def describe_canonical_hand(canonical: str) -> str:
+    """Translate canonical notation ('AKs', 'AQo', 'TT') into clear Spanish."""
+    if len(canonical) == 2 and canonical[0] == canonical[1]:
+        return f"Pareja de {RANK_PLURAL_ES[canonical[0]]}"
+    r1 = RANK_NAMES_ES[canonical[0]]
+    r2 = RANK_NAMES_ES[canonical[1]]
+    if canonical.endswith("s"):
+        return f"{r1} y {r2} del mismo palo"
+    return f"{r1} y {r2} de distinto palo"
+
+
+def calculate_pot_odds(pot: float, bet_to_call: float) -> float:
+    """
+    Compute required pot odds ratio: bet_to_call / (pot + bet_to_call).
+
+    Returns 0.0 when bet_to_call == 0.
+    """
+    if pot < 0:
+        raise ValueError("El bote (pot) no puede ser negativo.")
+    if bet_to_call < 0:
+        raise ValueError("La apuesta a pagar (bet_to_call) no puede ser negativa.")
+    if bet_to_call == 0:
+        return 0.0
+    total = pot + bet_to_call
+    return bet_to_call / total if total > 0 else 0.0
+
+
+def normalize_profile(profile: str) -> str:
+    """Normalize Spanish/English table profile labels to 'standard' or 'recreational'."""
+    key = profile.strip().lower()
+    if key in {"standard", "estandar", "estándar", "tag", "regular", "normal"}:
+        return "standard"
+    if key in {
+        "recreational",
+        "recreativa",
+        "recreativo",
+        "calling_station",
+        "calling station",
+        "calling-station",
+        "station",
+        "recreativa/calling station",
+    }:
+        return "recreational"
+    raise ValueError(
+        f"Perfil de mesa inválido: {profile!r}. Usa 'standard' ('estándar') o 'recreational' ('recreativa')."
+    )
+
+
+def normalize_table_size(table_size: str) -> str:
+    """Normalize table size string to '6-max' or '9-max'."""
+    key = table_size.strip().lower().replace("_", "-").replace(" ", "-")
+    if key in {"6-max", "6max", "6"}:
+        return "6-max"
+    if key in {"9-max", "9max", "9", "full-ring", "fullring"}:
+        return "9-max"
+    raise ValueError(f"Tamaño de mesa inválido: {table_size!r}. Usa '6-max' o '9-max'.")
+
+
+def normalize_position(position: str) -> str:
+    pos = position.strip().upper()
+    if pos not in VALID_POSITIONS:
+        raise ValueError(f"Posición inválida: {position!r}. Posiciones válidas: {VALID_POSITIONS}.")
+    return pos
+
+
+def _combo_count_for_hand(hand: str) -> int:
+    if len(hand) == 2:
+        return 6
+    return 4 if hand.endswith("s") else 12
+
+
+def _range_percentage(hands: Iterable[str]) -> float:
+    combos = sum(_combo_count_for_hand(h) for h in hands)
+    return (combos / 1326.0) * 100.0
+
+
+def _has_straight(rank_mask: int) -> bool:
+    return any((rank_mask & sm) == sm for sm in _STRAIGHT_MASKS)
+
+
+def _count_straight_outs(hero_norm: list[str], board_norm: list[str]) -> int:
+    """Count non-made straight outs (0, 4 for gutshot, 8 for OESD/double-gutshot) on flop/turn."""
+    if len(board_norm) not in (3, 4):
+        return 0
+    board_mask = 0
+    for c in board_norm:
+        board_mask |= 1 << RANK_TO_IDX[c[0]]
+
+    full_mask = board_mask
+    for c in hero_norm:
+        full_mask |= 1 << RANK_TO_IDX[c[0]]
+
+    if _has_straight(full_mask):
+        return 0
+
+    completing_ranks = 0
+    visible_cards = set(hero_norm) | set(board_norm)
+    for r_idx, r_char in enumerate(RANKS):
+        bit = 1 << r_idx
+        if _has_straight(full_mask | bit) and not _has_straight(board_mask | bit):
+            avail_in_rank = sum(1 for s in "shdc" if f"{r_char}{s}" not in visible_cards)
+            completing_ranks += avail_in_rank
+    return completing_ranks
+
+
+def analyze_postflop_hand(hero_cards: Sequence[str], board_cards: Sequence[str]) -> PostflopHandAnalysis:
+    """Evaluate relative made-hand strength and draw potential on Flop, Turn, or River."""
+    evaluator = get_evaluator()
+    hero_norm = [normalize_card(c) for c in hero_cards]
+    board_norm = [normalize_card(c) for c in board_cards]
+    hero_ints = parse_cards(hero_norm)
+    board_ints = parse_cards(board_norm)
+
+    score = evaluator.evaluate(board_ints, hero_ints)
+    rank_class = evaluator.get_rank_class(score)
+    hand_strength = 1.0 - ((score - 1) / 7461.0)
+
+    # Detect 4-to-a-flush draw using at least one hole card (only relevant before river and if not already flush+)
+    flush_draw = False
+    if len(board_norm) in (3, 4) and rank_class > 4:
+        for suit in "shdc":
+            hero_suit = sum(1 for c in hero_norm if c[1] == suit)
+            board_suit = sum(1 for c in board_norm if c[1] == suit)
+            if hero_suit >= 1 and (hero_suit + board_suit) == 4:
+                flush_draw = True
+                break
+
+    straight_outs = _count_straight_outs(hero_norm, board_norm) if rank_class > 5 else 0
+    if flush_draw and straight_outs > 0:
+        draw_outs = 9 + max(1, round(straight_outs * 0.75))
+    elif flush_draw:
+        draw_outs = 9
+    else:
+        draw_outs = straight_outs
+
+    has_strong_draw = len(board_norm) in (3, 4) and draw_outs >= 8
+
+    # Descriptive Spanish category with plain-language explanations
+    hero_r = [RANK_TO_IDX[c[0]] for c in hero_norm]
+    board_r = sorted((RANK_TO_IDX[c[0]] for c in board_norm), reverse=True)
+
+    is_top_or_overpair = rank_class <= 7
+    if rank_class <= 1:
+        base_cat = "Escalera real / de color"
+    elif rank_class == 2:
+        base_cat = "Póker (4 cartas iguales)"
+    elif rank_class == 3:
+        base_cat = "Full House (trío + pareja)"
+    elif rank_class == 4:
+        base_cat = "Color completo (5 del mismo palo)"
+    elif rank_class == 5:
+        base_cat = "Escalera completa"
+    elif rank_class == 6:
+        base_cat = "Trío / Set"
+    elif rank_class == 7:
+        base_cat = "Doble pareja"
+    elif rank_class == 8:
+        if hero_r[0] == hero_r[1] and hero_r[0] > board_r[0]:
+            base_cat = "Pareja superior a la mesa (Overpair)"
+            is_top_or_overpair = True
+        elif board_r[0] in hero_r:
+            base_cat = "Pareja máxima (Top Pair)"
+            is_top_or_overpair = True
+        elif len(board_r) > 1 and board_r[1] in hero_r:
+            base_cat = "Segunda pareja"
+        elif hero_r[0] == hero_r[1]:
+            base_cat = "Pareja en mano (media/baja)"
+        elif any(r in board_r for r in hero_r):
+            base_cat = "Pareja baja"
+        else:
+            base_cat = "Solo pareja común en mesa"
+    else:
+        base_cat = "Carta alta (sin pareja)"
+
+    if rank_class == 9:
+        if flush_draw and straight_outs >= 4:
+            category_es = f"Proyecto combinado de color + escalera ({draw_outs} outs / cartas útiles)"
+        elif flush_draw:
+            category_es = "Proyecto de color (9 outs / cartas útiles)"
+        elif straight_outs >= 6:
+            category_es = f"Proyecto de escalera abierta ({straight_outs} outs / cartas útiles)"
+        elif straight_outs >= 3:
+            category_es = f"Proyecto de escalera interna — gutshot ({straight_outs} outs)"
+        else:
+            category_es = base_cat
+    elif has_strong_draw and rank_class >= 8:
+        category_es = f"{base_cat} + proyecto ({draw_outs} outs / cartas útiles)"
+    else:
+        category_es = base_cat
+
+    return PostflopHandAnalysis(
+        score=score,
+        rank_class=rank_class,
+        hand_strength=hand_strength,
+        category_es=category_es,
+        flush_draw=flush_draw,
+        straight_outs=straight_outs,
+        draw_outs=draw_outs,
+        has_strong_draw=has_strong_draw,
+        is_top_or_overpair=is_top_or_overpair,
+    )
+
+
+def _fmt_num(val: float) -> str:
+    return f"{val:.1f}" if abs(val - round(val)) >= 0.05 else f"{round(val):.0f}"
+
+
+class PokerAdvisor:
+    """Decision engine combining preflop JSON range lookup and postflop TAG math."""
+
+    def __init__(self, ranges_path: Path | str = RANGES_PATH) -> None:
+        raw = json.loads(Path(ranges_path).read_text(encoding="utf-8"))
+        self.metadata: dict[str, Any] = raw["metadata"]
+        self.ranges: dict[str, dict[str, dict[str, dict[str, set[str]]]]] = {}
+        self.range_pcts: dict[str, dict[str, dict[str, dict[str, float]]]] = {}
+
+        for t_size, profiles in raw["ranges"].items():
+            self.ranges[t_size] = {}
+            self.range_pcts[t_size] = {}
+            for prof, positions in profiles.items():
+                self.ranges[t_size][prof] = {}
+                self.range_pcts[t_size][prof] = {}
+                for pos, actions in positions.items():
+                    self.ranges[t_size][prof][pos] = {
+                        act: set(hand_list) for act, hand_list in actions.items()
+                    }
+                    self.range_pcts[t_size][prof][pos] = {
+                        act: _range_percentage(hand_list) for act, hand_list in actions.items()
+                    }
+
+    def advise(
+        self,
+        hero_cards: Sequence[str],
+        board_cards: Sequence[str] = (),
+        position: str = "BTN",
+        pot: float = 1.5,
+        bet_to_call: float = 0.0,
+        table_profile: str = "standard",
+        table_size: str = "6-max",
+        num_opponents: int = 1,
+        villain_range: str | Iterable[str] | None = None,
+        big_blind: float = 1.0,
+        preflop_scenario: str = "auto",
+        facing_raise: bool = False,
+        raise_level: int = 0,
+        hand_history: Sequence[str] | None = None,
+        implied_odds: bool | None = None,
+        bayesian_pool: dict[str, Any] | None = None,
+        stack_bb: float = 100.0,
+        iterations: int = 2000,
+        seed: int | None = None,
+    ) -> AdviceResult:
+        t0 = time.perf_counter()
+
+        if big_blind <= 0:
+            raise ValueError("La ciega grande (big_blind) debe ser mayor que 0.")
+
+        pos = normalize_position(position)
+        profile = normalize_profile(table_profile)
+        t_size = normalize_table_size(table_size)
+        pot_odds = calculate_pot_odds(pot, bet_to_call)
+        canonical = canonicalize_starting_hand(hero_cards)
+        canonical_es = describe_canonical_hand(canonical)
+        eff_raise_level = max(int(raise_level), 1 if facing_raise else 0)
+
+        street_map = {0: "PREFLOP", 3: "FLOP", 4: "TURN", 5: "RIVER"}
+        street = street_map[len(board_cards)]
+
+        hist_range, memory_summary, prior_reraise = (
+            _resolve_history_range(hand_history, profile) if street != "PREFLOP" else (None, None, False)
+        )
+
+        # Narrow villain range using current-street re-raise/all-in and/or prior street hand memory
+        effective_villain_range = villain_range
+        board_filter: dict[str, float] | None = None
+        if effective_villain_range is None:
+            pf_low = preflop_scenario.strip().lower()
+            if street == "PREFLOP" and pf_low in {"vs_5bet", "5bet", "allin", "facing_5bet"}:
+                effective_villain_range = _DEFAULT_5BET_VILLAIN_RANGE
+            elif street == "PREFLOP" and pf_low in {"vs_3bet", "3bet", "facing_3bet"}:
+                effective_villain_range = _DEFAULT_3BET_VILLAIN_RANGE
+            elif street != "PREFLOP" and eff_raise_level >= 2 and bet_to_call > 0:
+                effective_villain_range = "top 5%" if profile == "recreational" else "top 7%"
+                board_filter = {"air_weight": 0.08, "draw_weight": 0.65, "underpair_weight": 0.15}
+            elif street != "PREFLOP" and eff_raise_level == 1 and bet_to_call > 0:
+                if prior_reraise:
+                    effective_villain_range = "top 8%" if profile == "recreational" else "top 10%"
+                else:
+                    effective_villain_range = "top 12%" if profile == "recreational" else "top 18%"
+                board_filter = {
+                    "air_weight": 0.12 if street == "FLOP" else 0.08,
+                    "draw_weight": 0.75 if street != "RIVER" else 0.15,
+                    "underpair_weight": 0.25 if street == "FLOP" else 0.10,
+                }
+            elif street != "PREFLOP" and hist_range is not None:
+                effective_villain_range = hist_range
+                if bet_to_call > 0:
+                    board_filter = {
+                        "air_weight": 0.22 if street == "FLOP" else (0.16 if street == "TURN" else 0.12),
+                        "draw_weight": 0.85 if street != "RIVER" else 0.18,
+                        "underpair_weight": 0.40 if street == "FLOP" else (0.22 if street == "TURN" else 0.10),
+                    }
+            elif street != "PREFLOP" and bet_to_call > 0:
+                # Board-Aware Monte Carlo calibrated to real $0.50/$1 (~29% VPIP) tables:
+                # Filter villain betting combos against the actual board with realistic bluff frequencies.
+                pot_before_bet = max(pot - bet_to_call, big_blind)
+                bet_ratio = bet_to_call / pot_before_bet
+                is_big = bet_ratio >= 0.65
+                if profile == "recreational":
+                    effective_villain_range = "top 40%" if is_big else "top 50%"
+                    air_w = 0.24 if street == "FLOP" else (0.16 if street == "TURN" else 0.10)
+                else:
+                    if street == "RIVER" and is_big:
+                        effective_villain_range = "top 24%"
+                    elif is_big:
+                        effective_villain_range = "top 30%"
+                    else:
+                        effective_villain_range = "top 38%"
+                    if street == "FLOP":
+                        air_w = 0.24 if is_big else 0.32
+                    elif street == "TURN":
+                        air_w = 0.16 if is_big else 0.22
+                    else:
+                        air_w = 0.13 if is_big else 0.18
+                board_filter = {
+                    "air_weight": air_w,
+                    "draw_weight": 0.85 if street != "RIVER" else 0.18,
+                    "underpair_weight": 0.45 if street == "FLOP" else (0.25 if street == "TURN" else 0.10),
+                }
+
+        eq_res = calculate_equity_detailed(
+            hero_cards=hero_cards,
+            board_cards=board_cards,
+            num_opponents=num_opponents,
+            villain_range=effective_villain_range,
+            iterations=iterations,
+            seed=seed,
+            board_filter=board_filter,
+        )
+        equity = eq_res.equity
+        ev_call = equity * (pot + bet_to_call) - bet_to_call
+
+        if street == "PREFLOP":
+            return self._advise_preflop(
+                hero_cards=hero_cards,
+                canonical=canonical,
+                canonical_es=canonical_es,
+                pos=pos,
+                pot=pot,
+                bet_to_call=bet_to_call,
+                profile=profile,
+                t_size=t_size,
+                num_opponents=num_opponents,
+                big_blind=big_blind,
+                preflop_scenario=preflop_scenario,
+                equity=equity,
+                win_rate=eq_res.win_rate,
+                tie_rate=eq_res.tie_rate,
+                pot_odds=pot_odds,
+                ev_call=ev_call,
+                bayesian_pool=bayesian_pool,
+                stack_bb=max(1.0, float(stack_bb)),
+                t0=t0,
+            )
+
+        return self._advise_postflop(
+            hero_cards=hero_cards,
+            board_cards=board_cards,
+            canonical=canonical,
+            canonical_es=canonical_es,
+            street=street,
+            pos=pos,
+            pot=pot,
+            bet_to_call=bet_to_call,
+            profile=profile,
+            t_size=t_size,
+            num_opponents=num_opponents,
+            big_blind=big_blind,
+            raise_level=eff_raise_level,
+            prior_reraise=prior_reraise,
+            memory_summary=memory_summary,
+            implied_odds=implied_odds,
+            bayesian_pool=bayesian_pool,
+            stack_bb=max(1.0, float(stack_bb)),
+            equity=equity,
+            win_rate=eq_res.win_rate,
+            tie_rate=eq_res.tie_rate,
+            pot_odds=pot_odds,
+            ev_call=ev_call,
+            t0=t0,
+        )
+
+    def _advise_preflop(
+        self,
+        *,
+        hero_cards: Sequence[str],
+        canonical: str,
+        canonical_es: str,
+        pos: str,
+        pot: float,
+        bet_to_call: float,
+        profile: str,
+        t_size: str,
+        num_opponents: int,
+        big_blind: float,
+        preflop_scenario: str,
+        equity: float,
+        win_rate: float,
+        tie_rate: float,
+        pot_odds: float,
+        ev_call: float,
+        bayesian_pool: dict[str, Any] | None,
+        stack_bb: float,
+        t0: float,
+    ) -> AdviceResult:
+        pos_ranges = self.ranges[t_size][profile][pos]
+        pos_pcts = self.range_pcts[t_size][profile][pos]
+        prof_meta = self.metadata["profiles"][profile]
+        prof_name = "mesa recreativa (rivales pagadores)" if profile == "recreational" else "mesa estándar"
+        pos_es = POSITION_LABELS_ES[pos]
+
+        scen = preflop_scenario.strip().lower()
+        is_vs_3bet = False
+        is_vs_5bet = False
+        if scen == "auto":
+            is_rfi = bet_to_call <= 0 or (bet_to_call <= big_blind and pot <= 3.5 * big_blind)
+        elif scen in {"rfi", "unopened", "open"}:
+            is_rfi = True
+        elif scen in {"vs_raise", "open_raise", "facing_raise"}:
+            is_rfi = False
+        elif scen in {"vs_3bet", "3bet", "facing_3bet"}:
+            is_rfi = False
+            is_vs_3bet = True
+        elif scen in {"vs_5bet", "5bet", "allin", "facing_5bet"}:
+            is_rfi = False
+            is_vs_5bet = True
+        else:
+            raise ValueError(f"preflop_scenario inválido: {preflop_scenario!r}")
+
+        hand_strength = equity
+
+        if is_vs_5bet:
+            if canonical in _FIVE_BET_SHOVE:
+                action = "RAISE"
+                suggested_size = round(max(bet_to_call * 2.0, pot + bet_to_call), 2)
+                suggested_label = "All-in (máximo valor)"
+                hand_cat = f"Monstruo ante 5-Bet / All-in: {canonical_es}"
+                line1 = (
+                    f"Preflop ante 5-Bet / All-in: {canonical} ({canonical_es}) tiene {equity * 100:.1f}% "
+                    f"incluso frente al rango más fuerte posible (QQ+, AK)."
+                )
+                line2 = (
+                    f"Paga o mete todas tus fichas (All-in) por valor máximo "
+                    f"(mínimo requerido: {pot_odds * 100:.1f}%)."
+                )
+            elif (canonical in _FIVE_BET_CALL_STD and profile == "standard" and equity >= pot_odds - 0.02) or (
+                equity >= pot_odds + 0.02
+            ):
+                action = "CALL"
+                suggested_size = None
+                suggested_label = None
+                hand_cat = f"Pagar 5-Bet / All-in por precio: {canonical_es}"
+                line1 = (
+                    f"Preflop ante 5-Bet / All-in: {canonical} ({canonical_es}) tiene {equity * 100:.1f}% "
+                    f"frente a rango extremo (QQ+, AK) y el bote pide {pot_odds * 100:.1f}%."
+                )
+                line2 = (
+                    f"Por el precio que ya da el bote, iguala (CALL) el All-in con ventaja matemática."
+                )
+            else:
+                action = "FOLD"
+                suggested_size = None
+                suggested_label = None
+                hand_cat = f"Retirada disciplinada ante 5-Bet / All-in ({canonical_es})"
+                line1 = (
+                    f"Preflop ante 5-Bet / All-in: {canonical} ({canonical_es}) solo tiene {equity * 100:.1f}% "
+                    f"frente a rango monstruo (QQ+, AK) y necesitas {pot_odds * 100:.1f}%."
+                )
+                line2 = (
+                    f"Contra una 5-Bet / All-in estas manos van muy por detrás: haz FOLD y protege tu stack."
+                )
+        elif is_vs_3bet:
+            is_ip = pos in {"CO", "BTN"}
+            if profile == "recreational":
+                four_bet_set = _FOUR_BET_RECREATIONAL
+                call_3bet_set = _CALL_3BET_RECREATIONAL
+            else:
+                four_bet_set = _FOUR_BET_STANDARD_LATE if pos in {"CO", "BTN", "SB"} else _FOUR_BET_STANDARD_EARLY
+                call_3bet_set = _CALL_3BET_STANDARD_IP if is_ip else _CALL_3BET_STANDARD_OOP
+
+            fb_mult = 2.4 if is_ip else 2.7
+            stack_chips = stack_bb * big_blind
+            fb_size = round(min(stack_chips, max(bet_to_call, big_blind * 8.0) * fb_mult), 2)
+            is_short_trap = stack_bb <= 24.0 and bet_to_call >= 0.22 * stack_chips
+
+            if canonical in four_bet_set:
+                action = "RAISE"
+                if stack_bb <= 28.0:
+                    suggested_size = round(stack_chips, 2)
+                    suggested_label = f"All-in ({stack_bb:.0f} BB — valor)"
+                    line2 = f"Con stack corto ({stack_bb:.0f} BB), mete todas tus fichas (All-in) por valor máximo."
+                else:
+                    suggested_size = fb_size
+                    suggested_label = f"{_fmt_num(fb_size)} (4-Bet {fb_mult:.1f}x su 3-Bet)"
+                    line2 = (
+                        f"Vuelve a subir (4-Bet) a {_fmt_num(fb_size)} ({fb_mult:.1f}x su 3-Bet) "
+                        f"para castigar y jugar por el bote grande por valor."
+                    )
+                hand_cat = f"Mano de 4-Bet (resubir su 3-Bet): {canonical_es}"
+                line1 = (
+                    f"Preflop ante 3-Bet desde {pos_es}: {canonical} ({canonical_es}) tiene {equity * 100:.1f}% "
+                    f"de probabilidad frente a un rango fuerte de resubida en {prof_name}."
+                )
+            elif is_short_trap and not is_ip and canonical not in {"JJ", "TT", "AQs"}:
+                action = "FOLD"
+                suggested_size = None
+                suggested_label = None
+                hand_cat = f"Trampa de stack corto ({stack_bb:.0f} BB) ante 4-Bet/3-Bet"
+                line1 = (
+                    f"Con stack corto ({stack_bb:.0f} BB), pagar {_fmt_num(bet_to_call)} con {canonical} "
+                    f"compromete >45% de tu caja contra rango fuerte (QQ+, AK)."
+                )
+                line2 = (
+                    f"Con <24 BB evita pagar media caja fuera de posición con manos dominables: "
+                    f"haz FOLD disciplinado y guarda tu stack."
+                )
+            elif canonical in call_3bet_set and not (pot_odds > 0.45 and equity < pot_odds):
+                action = "CALL"
+                suggested_size = None
+                suggested_label = None
+                hand_cat = f"Defensa vs 3-Bet (pagar): {canonical_es}"
+                line1 = (
+                    f"Preflop ante 3-Bet desde {pos_es}: {canonical} ({canonical_es}) suma {equity * 100:.1f}% "
+                    f"frente a rango de 3-Bet con Pot Odds de {pot_odds * 100:.1f}%."
+                )
+                line2 = (
+                    f"Iguala (CALL) la resubida para ver el flop con buena jugabilidad "
+                    f"sin sobrecomprometer fichas con un 4-Bet."
+                )
+            else:
+                action = "FOLD"
+                suggested_size = None
+                suggested_label = None
+                hand_cat = f"Fuera de defensa ante 3-Bet ({canonical_es})"
+                line1 = (
+                    f"Preflop ante 3-Bet desde {pos_es}: {canonical} ({canonical_es}) solo tiene {equity * 100:.1f}% "
+                    f"frente al rango fuerte del rival que te resubió."
+                )
+                line2 = (
+                    f"Pagar una resubida con mano dominada pierde fichas a largo plazo: "
+                    f"retírate disciplinado (FOLD)."
+                )
+        elif is_rfi:
+            rfi_set = pos_ranges["rfi"]
+            rfi_pct = pos_pcts["rfi"]
+            base_mult = float(prof_meta["open_size_bb"][pos])
+            if stack_bb <= 25.0:
+                base_mult = min(base_mult, 2.2)
+            extra_limpers = max(0.0, round((pot - 1.5 * big_blind) / big_blind))
+            open_size = round(min(stack_bb * big_blind, (base_mult + extra_limpers) * big_blind), 2)
+
+            if canonical in rfi_set:
+                action = "RAISE"
+                suggested_size = open_size
+                size_bb = open_size / big_blind
+                suggested_label = f"{_fmt_num(open_size)} ({size_bb:.1f} ciegas grandes / BB)"
+                hand_cat = f"Mano de apertura (RFI): {canonical_es} — entra en el mejor {rfi_pct:.1f}% desde {pos}"
+                line1 = (
+                    f"Preflop desde {pos_es}: {canonical} ({canonical_es}) entra en el rango de apertura "
+                    f"(RFI: {rfi_pct:.1f}% manos en {prof_name}) con {equity * 100:.1f}% de probabilidad de ganar."
+                )
+                line2 = (
+                    f"Sube (RAISE) a {_fmt_num(open_size)} ({size_bb:.1f} ciegas grandes sobre bote {_fmt_num(pot)}) "
+                    f"para tomar la iniciativa y construir bote por valor."
+                )
+            elif pos == "BB" and bet_to_call == 0:
+                action = "CHECK"
+                suggested_size = None
+                suggested_label = None
+                hand_cat = f"Opción gratis en Ciega Grande: {canonical_es}"
+                line1 = (
+                    f"Preflop desde {pos_es}: {canonical} ({canonical_es}, {equity * 100:.1f}% de probabilidad) "
+                    f"no justifica subir por valor (solo top {rfi_pct:.1f}% en {prof_name})."
+                )
+                line2 = (
+                    f"Como no hay apuesta que pagar (0 fichas, Pot Odds 0.0% en bote {_fmt_num(pot)}), "
+                    f"pasa gratis (CHECK) y mira el flop sin riesgo."
+                )
+            else:
+                action = "FOLD"
+                suggested_size = None
+                suggested_label = None
+                hand_cat = f"Fuera de rango de apertura ({canonical_es} en {pos})"
+                line1 = (
+                    f"Preflop desde {pos_es}: {canonical} ({canonical_es}, {equity * 100:.1f}% de probabilidad) "
+                    f"queda fuera del rango selectivo de apertura ({rfi_pct:.1f}% manos en {prof_name})."
+                )
+                line2 = (
+                    f"Entrar desde esta posición expone tu mano a quedar dominada (bote {_fmt_num(pot)}): "
+                    f"retírate (FOLD) y espera una mejor oportunidad."
+                )
+        else:
+            three_bet_set = pos_ranges["three_bet"]
+            call_set = pos_ranges["call"]
+            tb_pct = pos_pcts["three_bet"]
+            call_pct = pos_pcts["call"]
+            is_ip = pos in {"CO", "BTN"}
+            tb_mult = float(prof_meta["three_bet_mult_ip"] if is_ip else prof_meta["three_bet_mult_oop"])
+            stack_chips = stack_bb * big_blind
+            tb_size = round(min(stack_chips, bet_to_call * tb_mult), 2)
+            short_jam_set = {"AA", "KK", "QQ", "JJ", "TT", "AKs", "AKo", "AQs"}
+            short_flat_set = {"KQs", "AJs", "ATs", "KJs", "QJs", "JTs", "99", "88", "77", "AQo"}
+
+            if stack_bb <= 18.0 and canonical in short_jam_set:
+                action = "RAISE"
+                suggested_size = round(stack_chips, 2)
+                suggested_label = f"All-in ({stack_bb:.0f} BB — Push por valor)"
+                hand_cat = f"All-in Directo con stack corto ({stack_bb:.0f} BB): {canonical_es}"
+                line1 = (
+                    f"Con solo {stack_bb:.0f} BB en {pos_es}, {canonical} ({canonical_es}, {equity * 100:.1f}%) "
+                    f"NO debe hacer 3-Bet pequeño ni solo pagar."
+                )
+                line2 = (
+                    f"Mete All-in directo ({_fmt_num(suggested_size)}): cobras el bote muerto si foldean "
+                    f"o vas por delante/flip con todo tu stack sin quedar atrapado en el flop."
+                )
+            elif stack_bb <= 20.0 and canonical in short_flat_set and canonical in three_bet_set:
+                action = "CALL"
+                suggested_size = None
+                suggested_label = None
+                hand_cat = f"Pago disciplinado con stack corto ({stack_bb:.0f} BB): {canonical_es}"
+                line1 = (
+                    f"Con {stack_bb:.0f} BB, hacer 3-Bet con {canonical} compromete ~25–30% de tu caja "
+                    f"y te deja atrapado si el rival mete 4-Bet con QQ+/AK."
+                )
+                line2 = (
+                    f"Iguala barato (CALL {_fmt_num(bet_to_call)}) para ver el flop con buena jugabilidad "
+                    f"sin arriesgar toda tu caja preflop."
+                )
+            elif canonical in three_bet_set:
+                action = "RAISE"
+                suggested_size = tb_size
+                suggested_label = f"{_fmt_num(tb_size)} ({tb_mult:.1f}x la subida rival)"
+                hand_cat = f"Mano de resubida (3-Bet): {canonical_es} — top {tb_pct:.1f}% en {pos}"
+                line1 = (
+                    f"Preflop desde {pos_es}: {canonical} ({canonical_es}) entra en rango de resubida "
+                    f"(3-Bet: {tb_pct:.1f}% en {prof_name}) con {equity * 100:.1f}% de probabilidad vs {pot_odds * 100:.1f}% requerido."
+                )
+                line2 = (
+                    f"Resube (3-Bet) a {_fmt_num(tb_size)} ({tb_mult:.1f}x la apuesta rival de {_fmt_num(bet_to_call)}) "
+                    f"para castigar y aislar con ventaja matemática."
+                )
+            elif canonical in call_set and not (pot_odds > 0.44 and equity < pot_odds):
+                action = "CALL"
+                suggested_size = None
+                suggested_label = None
+                hand_cat = f"Mano para igualar (CALL): {canonical_es} — rango {call_pct:.1f}%"
+                line1 = (
+                    f"Preflop desde {pos_es}: {canonical} ({canonical_es}) entra en el rango de igualar "
+                    f"({call_pct:.1f}% en {prof_name}) con {equity * 100:.1f}% de probabilidad y precio de bote {pot_odds * 100:.1f}%."
+                )
+                line2 = (
+                    f"Iguala (CALL) {_fmt_num(bet_to_call)} en bote de {_fmt_num(pot)} para ver el flop "
+                    f"con buena jugabilidad y potencial de ganancia futura."
+                )
+            else:
+                action = "FOLD"
+                suggested_size = None
+                suggested_label = None
+                hand_cat = f"Fuera de rango frente a subida ({canonical_es})"
+                line1 = (
+                    f"Preflop desde {pos_es}: {canonical} ({canonical_es}, {equity * 100:.1f}% de probabilidad) "
+                    f"no entra en resubida ({tb_pct:.1f}%) ni en igualar ({call_pct:.1f}%) en {prof_name}."
+                )
+                line2 = (
+                    f"Pagar {_fmt_num(bet_to_call)} por bote {_fmt_num(pot)} (exige {pot_odds * 100:.1f}% de éxito) "
+                    f"es poco rentable ante una subida: retírate (FOLD)."
+                )
+
+        three_layer = compute_three_layer_decision(
+            street="PREFLOP",
+            pot=pot,
+            bet_to_call=bet_to_call,
+            big_blind=big_blind,
+            equity=equity,
+            pot_odds=pot_odds,
+            hand_strength=hand_strength,
+            rank_class=9,
+            is_unpaired_air=False,
+            has_strong_draw=False,
+            draw_outs=0,
+            is_top_or_overpair=False,
+            raise_level=0,
+            hero_cards=hero_cards,
+            board_cards=(),
+            base_action=action,
+            base_size=suggested_size,
+            base_size_label=suggested_label,
+            profile=profile,
+            bayesian_pool=bayesian_pool,
+        )
+
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        return AdviceResult(
+            action=action,
+            action_es=ACTION_LABELS_ES[action],
+            suggested_size=suggested_size,
+            suggested_size_label=suggested_label,
+            explanation=f"{line1}\n{line2}",
+            street="PREFLOP",
+            canonical_hand=canonical,
+            canonical_hand_es=canonical_es,
+            hand_category=hand_cat,
+            hand_strength=hand_strength,
+            equity=equity,
+            win_rate=win_rate,
+            tie_rate=tie_rate,
+            pot_odds=pot_odds,
+            implied_odds_bonus=0.0,
+            ev_call=ev_call,
+            position=pos,
+            position_es=pos_es,
+            table_profile=profile,
+            table_size=t_size,
+            num_opponents=num_opponents,
+            memory_summary=None,
+            elapsed_ms=elapsed_ms,
+            three_layer=three_layer,
+            stack_bb=round(stack_bb, 1),
+            spr=round((stack_bb * big_blind) / max(pot, big_blind), 2),
+        )
+
+    def _advise_postflop(
+        self,
+        *,
+        hero_cards: Sequence[str],
+        board_cards: Sequence[str],
+        canonical: str,
+        canonical_es: str,
+        street: str,
+        pos: str,
+        pot: float,
+        bet_to_call: float,
+        profile: str,
+        t_size: str,
+        num_opponents: int,
+        big_blind: float,
+        raise_level: int,
+        prior_reraise: bool,
+        memory_summary: str | None,
+        implied_odds: bool | None,
+        bayesian_pool: dict[str, Any] | None,
+        stack_bb: float,
+        equity: float,
+        win_rate: float,
+        tie_rate: float,
+        pot_odds: float,
+        ev_call: float,
+        t0: float,
+    ) -> AdviceResult:
+        analysis = analyze_postflop_hand(hero_cards, board_cards)
+        prof_name = "rivales recreativos (pagan de más)" if profile == "recreational" else "mesa estándar"
+        pos_es = POSITION_LABELS_ES[pos]
+        base_pot = max(pot, big_blind)
+        stack_chips = stack_bb * big_blind
+        spr = round(stack_chips / base_pot, 2)
+        facing_raise = raise_level >= 1
+        facing_4bet = raise_level >= 2
+
+        # Implied odds bonus only before River, when holding a strong draw at a reasonable price (none vs 4-bet all-in)
+        if bet_to_call <= 0 or street == "RIVER" or implied_odds is False or facing_4bet:
+            implied_bonus = 0.0
+        elif implied_odds is True:
+            implied_bonus = 0.05 if profile == "recreational" else 0.025
+        elif analysis.has_strong_draw and bet_to_call <= 0.75 * max(pot, 0.01):
+            implied_bonus = 0.045 if profile == "recreational" else 0.02
+        else:
+            implied_bonus = 0.0
+
+        # Equity Realization Factor: in multiway pots or OOP on Flop/Turn with weak/medium hands,
+        # Hero does not get to see the River for free (faces future Turn/River barrels).
+        realization = 1.0
+        if bet_to_call > 0 and street in {"FLOP", "TURN"}:
+            if num_opponents >= 2:
+                if analysis.rank_class >= 8 and not analysis.has_strong_draw:
+                    realization = 0.86 if street == "FLOP" else 0.90
+                else:
+                    realization = 0.96
+            elif pos in {"SB", "BB", "UTG", "MP"} and analysis.rank_class >= 8 and not analysis.has_strong_draw and not analysis.is_top_or_overpair:
+                realization = 0.92
+
+        realized_equity = equity * realization
+        effective_equity = realized_equity + implied_bonus
+        edge_pct = (equity - pot_odds) * 100.0
+
+        hero_norm_ranks = [normalize_card(c)[0] for c in hero_cards]
+        board_norm_ranks = {normalize_card(c)[0] for c in board_cards}
+        hero_rank_indices = [RANK_TO_IDX[r] for r in hero_norm_ranks]
+        has_ace_high = 12 in hero_rank_indices
+        max_hero_rank = max(hero_rank_indices)
+        hero_has_own_pair = (
+            hero_norm_ranks[0] == hero_norm_ranks[1]
+            or hero_norm_ranks[0] in board_norm_ranks
+            or hero_norm_ranks[1] in board_norm_ranks
+        )
+        is_unpaired_air = analysis.rank_class == 9 or (analysis.rank_class == 8 and not hero_has_own_pair)
+
+        if bet_to_call == 0:
+            if profile == "recreational":
+                if equity >= 0.65 and (not is_unpaired_air or analysis.draw_outs >= 12):
+                    size = round(base_pot * 0.80, 2)
+                    action = "RAISE"
+                    suggested_size = size
+                    suggested_label = f"{_fmt_num(size)} (80% del bote)"
+                    line1 = (
+                        f"{street}: Tu mano ({analysis.category_es}) tiene {equity * 100:.1f}% de probabilidad de ganar "
+                        f"(fuerza {analysis.hand_strength * 100:.1f}%) contra {num_opponents} rival(es)."
+                    )
+                    line2 = (
+                        f"Ante {prof_name}, apuesta fuerte por valor: sube a {_fmt_num(size)} "
+                        f"(80% del bote de {_fmt_num(pot)}) porque suelen pagar con manos peores."
+                    )
+                elif equity >= 0.54 and (
+                    (analysis.rank_class <= 8 and not is_unpaired_air)
+                    or analysis.draw_outs >= 12
+                ):
+                    size = round(base_pot * 0.65, 2)
+                    action = "RAISE"
+                    suggested_size = size
+                    suggested_label = f"{_fmt_num(size)} (65% del bote)"
+                    line1 = (
+                        f"{street}: Tu mano ({analysis.category_es}) alcanza {equity * 100:.1f}% de probabilidad de ganar "
+                        f"(fuerza {analysis.hand_strength * 100:.1f}%) sin apuesta previa."
+                    )
+                    line2 = (
+                        f"Saca valor contra jugadores pagadores apostando {_fmt_num(size)} "
+                        f"(65% del bote de {_fmt_num(pot)})."
+                    )
+                else:
+                    action = "CHECK"
+                    suggested_size = None
+                    suggested_label = None
+                    line1 = (
+                        f"{street}: Tu mano ({analysis.category_es}) tiene {equity * 100:.1f}% de probabilidad de ganar "
+                        f"(fuerza {analysis.hand_strength * 100:.1f}%) en un bote de {_fmt_num(pot)}."
+                    )
+                    line2 = (
+                        f"Contra {prof_name} los faroles no funcionan porque rara vez se retiran: "
+                        f"pasa gratis (CHECK) y controla el bote."
+                    )
+            else:
+                if equity >= 0.68 and not is_unpaired_air:
+                    size = round(base_pot * 0.70, 2)
+                    action = "RAISE"
+                    suggested_size = size
+                    suggested_label = f"{_fmt_num(size)} (70% del bote)"
+                    line1 = (
+                        f"{street}: Tu mano ({analysis.category_es}) domina con {equity * 100:.1f}% de probabilidad de ganar "
+                        f"(fuerza {analysis.hand_strength * 100:.1f}%) frente a {num_opponents} rival(es)."
+                    )
+                    line2 = (
+                        f"Apuesta por valor para agrandar el bote: sube a {_fmt_num(size)} "
+                        f"(70% del bote de {_fmt_num(pot)})."
+                    )
+                elif (
+                    (equity >= 0.54 and analysis.is_top_or_overpair)
+                    or (equity >= 0.62 and not is_unpaired_air)
+                    or (analysis.has_strong_draw and equity >= 0.36 and num_opponents <= 2)
+                ):
+                    size = round(base_pot * 0.55, 2)
+                    action = "RAISE"
+                    suggested_size = size
+                    suggested_label = f"{_fmt_num(size)} (55% del bote)"
+                    motive = "semi-farol (puedes ganar si se retiran o completando tu proyecto)" if is_unpaired_air else "valor y protección"
+                    line1 = (
+                        f"{street}: Tu mano ({analysis.category_es}) tiene {equity * 100:.1f}% de probabilidad de ganar "
+                        f"({analysis.draw_outs} cartas útiles de mejora) en {prof_name}."
+                    )
+                    line2 = (
+                        f"Presiona por {motive} apostando {_fmt_num(size)} "
+                        f"(55% del bote de {_fmt_num(pot)})."
+                    )
+                else:
+                    action = "CHECK"
+                    suggested_size = None
+                    suggested_label = None
+                    line1 = (
+                        f"{street}: Tu mano ({analysis.category_es}) tiene {equity * 100:.1f}% de probabilidad de ganar "
+                        f"(fuerza {analysis.hand_strength * 100:.1f}%) en bote de {_fmt_num(pot)}."
+                    )
+                    line2 = (
+                        f"Sin apuesta rival (0%), controla el tamaño del bote y pasa gratis (CHECK) "
+                        f"para no inflar el bote con mano media/débil."
+                    )
+        else:
+            # Facing a 4-Bet / All-in postflop: rivals rarely 4-bet shove postflop without Two Pair+,
+            # Set, Straight or Flush; fold single pairs/high card unless pot-committed (very low pot odds)
+            single_pair_4bet_fold = (
+                facing_4bet
+                and analysis.rank_class >= 8
+                and pot_odds >= (0.25 if profile == "recreational" else 0.35)
+            )
+            # Pure unimproved air (High Card or playing only a board pair with no strong draw)
+            # facing a real postflop bet: vs a betting villain range, calling with air is -EV.
+            pure_air_fold = is_unpaired_air and (
+                (street in {"TURN", "RIVER"} and not analysis.has_strong_draw and not has_ace_high and pot_odds >= 0.16)
+                or (street in {"TURN", "RIVER"} and not analysis.has_strong_draw and has_ace_high and pot_odds >= 0.28 and equity < pot_odds + 0.12)
+                or (street == "FLOP" and analysis.draw_outs < 4 and not has_ace_high and num_opponents >= 2 and pot_odds >= 0.16)
+                or (street == "FLOP" and analysis.draw_outs < 4 and not has_ace_high and max_hero_rank < 10 and pot_odds >= 0.22)
+            )
+            if effective_equity < pot_odds or single_pair_4bet_fold or pure_air_fold:
+                action = "FOLD"
+                suggested_size = None
+                suggested_label = None
+                imp_txt = (
+                    f"ni sumando +{implied_bonus * 100:.1f}% de ganancias futuras"
+                    if implied_bonus > 0
+                    else "sin ganancias futuras / odds implícitas"
+                )
+                ctx = "Ante 4-Bet / All-in rival (rango monstruo)" if facing_4bet else ("Ante resubida rival (rango fuerte)" if facing_raise else f"{street}")
+                if single_pair_4bet_fold:
+                    line1 = (
+                        f"{ctx}: Aunque {analysis.category_es} marca {equity * 100:.1f}% ante rango preflop, "
+                        f"un 4-Bet/All-in en {street} representa Doble pareja, Trío/Set o mejor (pide {pot_odds * 100:.1f}%)."
+                    )
+                    line2 = (
+                        f"Con una sola pareja vas casi siempre dominado ante fuerza extrema en {street}: "
+                        f"haz FOLD disciplinado y protege tu stack."
+                    )
+                elif pure_air_fold:
+                    line1 = (
+                        f"{ctx}: Solo llevas {analysis.category_es} sin pareja ni proyecto frente a una apuesta real "
+                        f"(el bote pide {pot_odds * 100:.1f}%)."
+                    )
+                    line2 = (
+                        f"Un rival que apuesta en {street} rara vez tiene menos que una pareja o proyecto: "
+                        f"haz FOLD disciplinado y guarda tus fichas."
+                    )
+                else:
+                    line1 = (
+                        f"{ctx}: Tu probabilidad ({equity * 100:.1f}%) no compensa el mínimo del bote "
+                        f"({pot_odds * 100:.1f}%, margen {edge_pct:+.1f}% {imp_txt}, {analysis.category_es})."
+                    )
+                    line2 = (
+                        f"Contra fuerza extrema en {street}, igualar arriesga demasiado (EV {ev_call:+.2f}): retírate (FOLD)."
+                        if facing_4bet
+                        else f"Igualar {_fmt_num(bet_to_call)} por bote {_fmt_num(pot)} tiene EV {ev_call:+.2f} "
+                        f"(pierdes {abs(ev_call):.2f} fichas en promedio): retírate (FOLD)."
+                    )
+            else:
+                if facing_4bet:
+                    should_raise_rec = profile == "recreational" and equity >= 0.75 and analysis.rank_class <= 6
+                    should_raise_std = profile == "standard" and equity >= 0.72 and analysis.rank_class <= 6
+                elif facing_raise or prior_reraise:
+                    should_raise_rec = profile == "recreational" and equity >= 0.74 and analysis.rank_class <= 7
+                    should_raise_std = profile == "standard" and (
+                        (equity >= 0.72 and analysis.rank_class <= 7)
+                        or (street == "FLOP" and analysis.draw_outs >= 12 and equity >= 0.50)
+                    )
+                else:
+                    should_raise_rec = profile == "recreational" and equity >= 0.72 and analysis.rank_class <= 8
+                    should_raise_std = profile == "standard" and (
+                        equity >= 0.70
+                        or (
+                            street == "FLOP"
+                            and analysis.draw_outs >= 12
+                            and equity >= 0.45
+                            and bet_to_call <= 0.6 * max(pot, 0.01)
+                        )
+                    )
+
+                if should_raise_rec or should_raise_std:
+                    if facing_4bet:
+                        size = round(max(bet_to_call * 2.2, (pot + bet_to_call) * 0.8), 2)
+                        action = "RAISE"
+                        suggested_size = size
+                        suggested_label = "All-in (valor máximo)"
+                        line1 = (
+                            f"Ante 4-Bet / All-in rival: Tu {analysis.category_es} domina con {equity * 100:.1f}% "
+                            f"incluso frente al rango más fuerte (pide {pot_odds * 100:.1f}%)."
+                        )
+                        line2 = f"Ve All-in por valor máximo (EV directo de solo igualar: {ev_call:+.2f} fichas)."
+                    elif should_raise_rec:
+                        mult = 2.6 if facing_raise else 3.2
+                        size = round(max(bet_to_call * mult, (pot + bet_to_call) * 0.75), 2)
+                        action = "RAISE"
+                        suggested_size = size
+                        suggested_label = f"{_fmt_num(size)} ({size / bet_to_call:.1f}x la resubida)" if facing_raise else f"{_fmt_num(size)} ({size / bet_to_call:.1f}x la apuesta rival)"
+                        ctx = "Ante resubida rival" if facing_raise else f"{street}"
+                        line1 = (
+                            f"{ctx}: Tu probabilidad ({equity * 100:.1f}%) domina incluso el rango fuerte del rival "
+                            f"(mínimo {pot_odds * 100:.1f}%, ventaja {edge_pct:+.1f}% con {analysis.category_es})."
+                        )
+                        line2 = (
+                            f"Aprovecha que paga de más subiendo a {_fmt_num(size)} "
+                            f"(ganancia esperada de solo igualar: {ev_call:+.2f} fichas)."
+                        )
+                    else:
+                        mult = 2.5 if facing_raise else 2.8
+                        size = round(max(bet_to_call * mult, (pot + bet_to_call) * 0.65), 2)
+                        action = "RAISE"
+                        suggested_size = size
+                        suggested_label = f"{_fmt_num(size)} ({size / bet_to_call:.1f}x la resubida)" if facing_raise else f"{_fmt_num(size)} ({size / bet_to_call:.1f}x la apuesta rival)"
+                        ctx = "Ante resubida rival" if facing_raise else f"{street}"
+                        line1 = (
+                            f"{ctx}: Tu probabilidad ({equity * 100:.1f}%) supera claramente el mínimo del bote "
+                            f"({pot_odds * 100:.1f}%, ventaja {edge_pct:+.1f}% con {analysis.category_es})."
+                        )
+                        line2 = (
+                            f"Juega agresivo resubiendo a {_fmt_num(size)} sobre {_fmt_num(bet_to_call)} "
+                            f"(EV base de igualar: {ev_call:+.2f} fichas)."
+                        )
+                else:
+                    action = "CALL"
+                    suggested_size = None
+                    suggested_label = None
+                    imp_note = (
+                        f" (+{implied_bonus * 100:.1f}% por ganancias futuras si completas)"
+                        if implied_bonus > 0 and equity < pot_odds
+                        else ""
+                    )
+                    ctx = "Ante 4-Bet / All-in rival" if facing_4bet else ("Ante resubida rival (rango fuerte)" if facing_raise else f"{street}")
+                    line1 = (
+                        f"{ctx}: Tu probabilidad ({equity * 100:.1f}%{imp_note}) cubre el mínimo del bote "
+                        f"({pot_odds * 100:.1f}%, margen {edge_pct:+.1f}% con {analysis.category_es})."
+                    )
+                    line2 = (
+                        f"Iguala (CALL) {_fmt_num(bet_to_call)} para controlar el bote sin inflarlo de más "
+                        f"(EV directo: {ev_call:+.2f} en {prof_name})."
+                    )
+
+        three_layer = compute_three_layer_decision(
+            street=street,
+            pot=pot,
+            bet_to_call=bet_to_call,
+            big_blind=big_blind,
+            equity=equity,
+            pot_odds=pot_odds,
+            hand_strength=analysis.hand_strength,
+            rank_class=analysis.rank_class,
+            is_unpaired_air=is_unpaired_air,
+            has_strong_draw=analysis.has_strong_draw,
+            draw_outs=analysis.draw_outs,
+            is_top_or_overpair=analysis.is_top_or_overpair,
+            raise_level=raise_level,
+            hero_cards=hero_cards,
+            board_cards=board_cards,
+            base_action=action,
+            base_size=suggested_size,
+            base_size_label=suggested_label,
+            profile=profile,
+            bayesian_pool=bayesian_pool,
+        )
+
+        # When Bayesian Pool evidence is provided & armed (|z| clears noise), apply Layer-3 calibrated exploit
+        l3 = three_layer["layer3_exploit"]
+        if bayesian_pool is not None and l3["armed"]:
+            if l3["action"] != action or (l3["size"] is not None and l3["size"] != suggested_size):
+                action = l3["action"]
+                suggested_size = l3["size"]
+                suggested_label = l3["size_label"]
+                line2 = l3["reason_es"]
+
+        # Low-SPR short-stack commitment (SPR <= 2.2): strong draws (12+ outs) & Top Pair+ jam cleanly
+        if (
+            stack_bb <= 25.0
+            and spr <= 2.2
+            and bet_to_call > 0
+            and action == "CALL"
+            and ((analysis.draw_outs >= 12 and street in {"FLOP", "TURN"}) or (analysis.is_top_or_overpair and equity >= 0.58))
+        ):
+            action = "RAISE"
+            suggested_size = round(stack_chips, 2)
+            suggested_label = f"All-in (SPR {spr:.1f} — compromete caja)"
+            line2 = (
+                f"Con SPR bajo ({spr:.1f}, {stack_bb:.0f} BB) y {equity * 100:.0f}% de equity, "
+                f"ve All-in para maximizar fold equity y realizar toda tu equity sin quedar a medias."
+            )
+
+        # Cap any suggested bet/raise to Hero's effective stack
+        if suggested_size is not None and suggested_size > stack_chips:
+            suggested_size = round(stack_chips, 2)
+            suggested_label = f"All-in ({_fmt_num(suggested_size)} — {stack_bb:.0f} BB)"
+
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        return AdviceResult(
+            action=action,
+            action_es=ACTION_LABELS_ES[action],
+            suggested_size=suggested_size,
+            suggested_size_label=suggested_label,
+            explanation=f"{line1}\n{line2}",
+            street=street,
+            canonical_hand=canonical,
+            canonical_hand_es=canonical_es,
+            hand_category=analysis.category_es,
+            hand_strength=analysis.hand_strength,
+            equity=equity,
+            win_rate=win_rate,
+            tie_rate=tie_rate,
+            pot_odds=pot_odds,
+            implied_odds_bonus=implied_bonus,
+            ev_call=ev_call,
+            position=pos,
+            position_es=pos_es,
+            table_profile=profile,
+            table_size=t_size,
+            num_opponents=num_opponents,
+            memory_summary=memory_summary,
+            elapsed_ms=elapsed_ms,
+            three_layer=three_layer,
+            stack_bb=round(stack_bb, 1),
+            spr=spr,
+        )
+
+
+_DEFAULT_ADVISOR = PokerAdvisor()
+
+
+def advise(
+    hero_cards: Sequence[str],
+    board_cards: Sequence[str] = (),
+    position: str = "BTN",
+    pot: float = 1.5,
+    bet_to_call: float = 0.0,
+    table_profile: str = "standard",
+    table_size: str = "6-max",
+    num_opponents: int = 1,
+    villain_range: str | Iterable[str] | None = None,
+    big_blind: float = 1.0,
+    preflop_scenario: str = "auto",
+    facing_raise: bool = False,
+    raise_level: int = 0,
+    hand_history: Sequence[str] | None = None,
+    implied_odds: bool | None = None,
+    bayesian_pool: dict[str, Any] | None = None,
+    stack_bb: float = 100.0,
+    iterations: int = 2000,
+    seed: int | None = None,
+) -> AdviceResult:
+    """Module-level shortcut using the preloaded PokerAdvisor singleton."""
+    return _DEFAULT_ADVISOR.advise(
+        hero_cards=hero_cards,
+        board_cards=board_cards,
+        position=position,
+        pot=pot,
+        bet_to_call=bet_to_call,
+        table_profile=table_profile,
+        table_size=table_size,
+        num_opponents=num_opponents,
+        villain_range=villain_range,
+        big_blind=big_blind,
+        preflop_scenario=preflop_scenario,
+        facing_raise=facing_raise,
+        raise_level=raise_level,
+        hand_history=hand_history,
+        implied_odds=implied_odds,
+        bayesian_pool=bayesian_pool,
+        stack_bb=stack_bb,
+        iterations=iterations,
+        seed=seed,
+    )

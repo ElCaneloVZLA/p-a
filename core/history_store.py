@@ -1,0 +1,916 @@
+"""Local SQLite persistence for cumulative GGPoker / PokerCraft hand histories (PC only)."""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import sqlite3
+from typing import Any
+
+from .advisor import PokerAdvisor
+from .bayesian_exploit import build_bayesian_pool_profile
+from .history_analyzer import DecisionReview, _build_coach_insights, _build_pattern_cards, _evaluate_deviation
+
+DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "poker_history.db"
+
+
+def _parse_played_dates(raw_ts: str) -> tuple[str, str, str]:
+    """Convert PokerCraft timestamp ('2026/12/25 10:06:04') into (iso_ts, yyyy-mm-dd, yyyy-Www)."""
+    cleaned = raw_ts.strip().replace("/", "-")
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
+        try:
+            dt = datetime.strptime(cleaned, fmt)
+            iso_year, iso_week, _ = dt.isocalendar()
+            return dt.strftime("%Y-%m-%d %H:%M:%S"), dt.strftime("%Y-%m-%d"), f"{iso_year}-W{iso_week:02d}"
+        except ValueError:
+            continue
+    now = datetime.now(timezone.utc)
+    iso_year, iso_week, _ = now.isocalendar()
+    return now.strftime("%Y-%m-%d %H:%M:%S"), now.strftime("%Y-%m-%d"), f"{iso_year}-W{iso_week:02d}"
+
+
+class HistoryStore:
+    """SQLite-backed cumulative hand history & weekly evolution store."""
+
+    def __init__(self, db_path: Path | str = DEFAULT_DB_PATH) -> None:
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._init_schema()
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(str(self.db_path))
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON;")
+        return conn
+
+    def _init_schema(self) -> None:
+        with self._connect() as conn:
+            conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS hands (
+                    hand_id TEXT PRIMARY KEY,
+                    played_at TEXT NOT NULL,
+                    played_date TEXT NOT NULL,
+                    played_week TEXT NOT NULL,
+                    table_name TEXT NOT NULL,
+                    table_size TEXT NOT NULL,
+                    stakes TEXT NOT NULL,
+                    big_blind REAL NOT NULL,
+                    position TEXT NOT NULL,
+                    hero_cards_json TEXT NOT NULL,
+                    board_cards_json TEXT NOT NULL,
+                    hero_net_usd REAL NOT NULL,
+                    hero_net_bb REAL NOT NULL,
+                    saw_flop INTEGER NOT NULL,
+                    decisions_count INTEGER NOT NULL,
+                    leaks_count INTEGER NOT NULL,
+                    hero_vpip INTEGER NOT NULL,
+                    hero_pfr INTEGER NOT NULL,
+                    hero_3bet_opp INTEGER NOT NULL,
+                    hero_3bet INTEGER NOT NULL,
+                    rival_samples INTEGER NOT NULL,
+                    rival_vpip_count INTEGER NOT NULL,
+                    rival_pfr_count INTEGER NOT NULL,
+                    active_profile TEXT NOT NULL,
+                    imported_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS decisions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    hand_id TEXT NOT NULL REFERENCES hands(hand_id) ON DELETE CASCADE,
+                    seq_idx INTEGER NOT NULL,
+                    street TEXT NOT NULL,
+                    position TEXT NOT NULL,
+                    table_size TEXT NOT NULL,
+                    stakes TEXT NOT NULL,
+                    big_blind REAL NOT NULL,
+                    hero_cards_json TEXT NOT NULL,
+                    board_cards_json TEXT NOT NULL,
+                    pot REAL NOT NULL,
+                    bet_to_call REAL NOT NULL,
+                    num_opponents INTEGER NOT NULL,
+                    hero_action TEXT NOT NULL,
+                    hero_amount REAL,
+                    recommended_action TEXT NOT NULL,
+                    recommended_size REAL,
+                    recommended_size_label TEXT,
+                    equity REAL NOT NULL,
+                    pot_odds REAL NOT NULL,
+                    ev_call REAL NOT NULL,
+                    hand_category TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    severity_score REAL NOT NULL,
+                    note TEXT NOT NULL,
+                    explanation TEXT NOT NULL,
+                    hand_history_json TEXT NOT NULL,
+                    facing_raise INTEGER NOT NULL,
+                    preflop_scenario TEXT NOT NULL,
+                    UNIQUE(hand_id, seq_idx)
+                );
+
+                CREATE TABLE IF NOT EXISTS app_settings (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS hand_pool_stats (
+                    hand_id TEXT PRIMARY KEY REFERENCES hands(hand_id) ON DELETE CASCADE,
+                    f3b_k INTEGER NOT NULL DEFAULT 0,
+                    f3b_n INTEGER NOT NULL DEFAULT 0,
+                    fcb_k INTEGER NOT NULL DEFAULT 0,
+                    fcb_n INTEGER NOT NULL DEFAULT 0,
+                    ftb_k INTEGER NOT NULL DEFAULT 0,
+                    ftb_n INTEGER NOT NULL DEFAULT 0,
+                    frb_k INTEGER NOT NULL DEFAULT 0,
+                    frb_n INTEGER NOT NULL DEFAULT 0,
+                    pagg_k INTEGER NOT NULL DEFAULT 0,
+                    pagg_n INTEGER NOT NULL DEFAULT 0,
+                    wtsd_k INTEGER NOT NULL DEFAULT 0,
+                    wtsd_n INTEGER NOT NULL DEFAULT 0
+                );
+
+                CREATE TABLE IF NOT EXISTS hand_xray (
+                    hand_id TEXT PRIMARY KEY REFERENCES hands(hand_id) ON DELETE CASCADE,
+                    hero_stack_bb REAL NOT NULL DEFAULT 100.0,
+                    players_seated INTEGER NOT NULL DEFAULT 6,
+                    rake_paid_usd REAL NOT NULL DEFAULT 0.0,
+                    jackpot_paid_usd REAL NOT NULL DEFAULT 0.0,
+                    cashout_fee_usd REAL NOT NULL DEFAULT 0.0
+                );
+
+                INSERT OR IGNORE INTO app_settings (key, value) VALUES ('starting_bankroll', '100.0');
+                INSERT OR IGNORE INTO app_settings (key, value) VALUES ('bankroll_adjustment', '0.0');
+
+                CREATE INDEX IF NOT EXISTS idx_hands_week ON hands(played_week);
+                CREATE INDEX IF NOT EXISTS idx_hands_date ON hands(played_date);
+                CREATE INDEX IF NOT EXISTS idx_decisions_status ON decisions(status);
+                """
+            )
+
+    def save_report(self, report: dict[str, Any]) -> dict[str, int]:
+        """Persist hands and decisions from an analyze_hand_histories() report, deduplicating by hand_id."""
+        hands = report.get("hands", [])
+        active_profile = report.get("active_profile", "standard")
+        imported_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+        inserted = 0
+        skipped = 0
+
+        with self._connect() as conn:
+            for h in hands:
+                played_at, played_date, played_week = _parse_played_dates(h.get("timestamp", ""))
+                cur = conn.execute(
+                    """
+                    INSERT OR IGNORE INTO hands (
+                        hand_id, played_at, played_date, played_week, table_name, table_size, stakes,
+                        big_blind, position, hero_cards_json, board_cards_json, hero_net_usd, hero_net_bb,
+                        saw_flop, decisions_count, leaks_count, hero_vpip, hero_pfr, hero_3bet_opp,
+                        hero_3bet, rival_samples, rival_vpip_count, rival_pfr_count, active_profile, imported_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        h["hand_id"],
+                        played_at,
+                        played_date,
+                        played_week,
+                        h.get("table_name", ""),
+                        h.get("table_size", "6-max"),
+                        h.get("stakes", ""),
+                        float(h.get("big_blind", 1.0)),
+                        h.get("position", "BTN"),
+                        json.dumps(h.get("hero_cards", [])),
+                        json.dumps(h.get("board_cards", [])),
+                        float(h.get("hero_net_usd", 0.0)),
+                        float(h.get("hero_net_bb", 0.0)),
+                        1 if h.get("saw_flop") else 0,
+                        int(h.get("decisions_count", 0)),
+                        int(h.get("leaks_count", 0)),
+                        1 if h.get("hero_vpip") else 0,
+                        1 if h.get("hero_pfr") else 0,
+                        1 if h.get("hero_3bet_opp") else 0,
+                        1 if h.get("hero_3bet") else 0,
+                        int(h.get("rival_samples", 0)),
+                        int(h.get("rival_vpip_count", 0)),
+                        int(h.get("rival_pfr_count", 0)),
+                        active_profile,
+                        imported_at,
+                    ),
+                )
+                if cur.rowcount == 0:
+                    skipped += 1
+                    continue
+
+                inserted += 1
+                pc = h.get("pool_counts") or {}
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO hand_pool_stats (
+                        hand_id, f3b_k, f3b_n, fcb_k, fcb_n, ftb_k, ftb_n,
+                        frb_k, frb_n, pagg_k, pagg_n, wtsd_k, wtsd_n
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                    """,
+                    (
+                        h["hand_id"],
+                        int(pc.get("fold_to_3bet", {}).get("k", 0)),
+                        int(pc.get("fold_to_3bet", {}).get("n", 0)),
+                        int(pc.get("fold_to_flop_cbet", {}).get("k", 0)),
+                        int(pc.get("fold_to_flop_cbet", {}).get("n", 0)),
+                        int(pc.get("fold_to_turn_bet", {}).get("k", 0)),
+                        int(pc.get("fold_to_turn_bet", {}).get("n", 0)),
+                        int(pc.get("fold_to_river_bet", {}).get("k", 0)),
+                        int(pc.get("fold_to_river_bet", {}).get("n", 0)),
+                        int(pc.get("postflop_agg", {}).get("k", 0)),
+                        int(pc.get("postflop_agg", {}).get("n", 0)),
+                        int(pc.get("wtsd", {}).get("k", 0)),
+                        int(pc.get("wtsd", {}).get("n", 0)),
+                    ),
+                )
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO hand_xray (
+                        hand_id, hero_stack_bb, players_seated, rake_paid_usd, jackpot_paid_usd, cashout_fee_usd
+                    ) VALUES (?, ?, ?, ?, ?, ?);
+                    """,
+                    (
+                        h["hand_id"],
+                        float(h.get("hero_stack_bb", 100.0)),
+                        int(h.get("players_seated", 6)),
+                        float(h.get("rake_paid_usd", 0.0)),
+                        float(h.get("jackpot_paid_usd", 0.0)),
+                        float(h.get("cashout_fee_usd", 0.0)),
+                    ),
+                )
+                for idx, d in enumerate(h.get("decisions", [])):
+                    conn.execute(
+                        """
+                        INSERT OR IGNORE INTO decisions (
+                            hand_id, seq_idx, street, position, table_size, stakes, big_blind,
+                            hero_cards_json, board_cards_json, pot, bet_to_call, num_opponents,
+                            hero_action, hero_amount, recommended_action, recommended_size,
+                            recommended_size_label, equity, pot_odds, ev_call, hand_category,
+                            status, severity_score, note, explanation, hand_history_json,
+                            facing_raise, preflop_scenario
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            h["hand_id"],
+                            idx,
+                            d["street"],
+                            d["position"],
+                            d["table_size"],
+                            d["stakes"],
+                            float(d["big_blind"]),
+                            json.dumps(d["hero_cards"]),
+                            json.dumps(d["board_cards"]),
+                            float(d["pot"]),
+                            float(d["bet_to_call"]),
+                            int(d["num_opponents"]),
+                            d["hero_action"],
+                            float(d["hero_amount"]) if d.get("hero_amount") is not None else None,
+                            d["recommended_action"],
+                            float(d["recommended_size"]) if d.get("recommended_size") is not None else None,
+                            d.get("recommended_size_label"),
+                            float(d["equity"]),
+                            float(d["pot_odds"]),
+                            float(d["ev_call"]),
+                            d["hand_category"],
+                            d["status"],
+                            float(d["severity_score"]),
+                            d["note"],
+                            d["explanation"],
+                            json.dumps(d.get("hand_history", [])),
+                            1 if d.get("facing_raise") else 0,
+                            d.get("preflop_scenario", "auto"),
+                        ),
+                    )
+
+        return {"saved_new_hands": inserted, "skipped_duplicates": skipped}
+
+    def get_starting_bankroll(self) -> float:
+        """Return configured starting bankroll in USD (default $100.00)."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT value FROM app_settings WHERE key = 'starting_bankroll';"
+            ).fetchone()
+            if not row:
+                return 100.0
+            try:
+                val = float(row["value"])
+                return val if val >= 0 else 100.0
+            except (TypeError, ValueError):
+                return 100.0
+
+    def set_starting_bankroll(self, amount: float) -> float:
+        """Persist starting bankroll in USD inside SQLite."""
+        clean = round(max(0.0, float(amount)), 2)
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO app_settings (key, value) VALUES ('starting_bankroll', ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value;",
+                (f"{clean:.2f}",),
+            )
+        return clean
+
+    def get_bankroll_adjustment(self) -> float:
+        """Return manual cashier reconciliation offset in USD (default 0.0)."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT value FROM app_settings WHERE key = 'bankroll_adjustment';"
+            ).fetchone()
+            if not row:
+                return 0.0
+            try:
+                return round(float(row["value"]), 2)
+            except (TypeError, ValueError):
+                return 0.0
+
+    def set_bankroll_adjustment(self, amount: float) -> float:
+        """Persist manual cashier reconciliation offset in USD."""
+        clean = round(float(amount), 2)
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO app_settings (key, value) VALUES ('bankroll_adjustment', ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value;",
+                (f"{clean:.2f}",),
+            )
+        return clean
+
+    def sync_actual_bankroll(self, actual_current_usd: float) -> dict[str, float]:
+        """Calibrate bankroll_adjustment so current_usd matches the user's real cashier balance."""
+        target = round(max(0.0, float(actual_current_usd)), 2)
+        starting = self.get_starting_bankroll()
+        with self._connect() as conn:
+            row = conn.execute("SELECT COALESCE(SUM(hero_net_usd), 0.0) AS net_usd FROM hands;").fetchone()
+            hands_net = round(float(row["net_usd"]), 2) if row else 0.0
+        adj = round(target - (starting + hands_net), 2)
+        self.set_bankroll_adjustment(adj)
+        return {
+            "starting_usd": starting,
+            "hands_net_usd": hands_net,
+            "adjustment_usd": adj,
+            "current_usd": round(starting + hands_net + adj, 2),
+        }
+
+    @staticmethod
+    def _build_bankroll_summary(
+        starting_usd: float,
+        hands_net_usd: float,
+        adjustment_usd: float = 0.0,
+    ) -> dict[str, Any]:
+        hands_net = round(float(hands_net_usd), 2)
+        adj = round(float(adjustment_usd), 2)
+        total_net = round(hands_net + adj, 2)
+        current_usd = round(starting_usd + total_net, 2)
+        roi_pct = round((total_net / starting_usd) * 100.0, 1) if starting_usd > 0 else 0.0
+        if total_net > 0.005:
+            status, label = "WIN_NET", "WIN NET"
+        elif total_net < -0.005:
+            status, label = "LOSS_NET", "LOSS NET"
+        else:
+            status, label = "EVEN", "BREAKEVEN"
+        return {
+            "starting_usd": round(starting_usd, 2),
+            "current_usd": current_usd,
+            "net_usd": total_net,
+            "hands_net_usd": hands_net,
+            "adjustment_usd": adj,
+            "roi_pct": roi_pct,
+            "status": status,
+            "status_label": label,
+        }
+
+    def get_bayesian_pool(self) -> dict[str, Any]:
+        """Compute Layer-2 Beta-Binomial Bayesian pool profile across all stored hands (<1 ms)."""
+        with self._connect() as conn:
+            h_row = conn.execute(
+                """
+                SELECT
+                    COALESCE(SUM(rival_samples), 0) AS r_n,
+                    COALESCE(SUM(rival_vpip_count), 0) AS vpip_k,
+                    COALESCE(SUM(rival_pfr_count), 0) AS pfr_k
+                FROM hands;
+                """
+            ).fetchone()
+            p_row = conn.execute(
+                """
+                SELECT
+                    COALESCE(SUM(f3b_k), 0) AS f3b_k, COALESCE(SUM(f3b_n), 0) AS f3b_n,
+                    COALESCE(SUM(fcb_k), 0) AS fcb_k, COALESCE(SUM(fcb_n), 0) AS fcb_n,
+                    COALESCE(SUM(ftb_k), 0) AS ftb_k, COALESCE(SUM(ftb_n), 0) AS ftb_n,
+                    COALESCE(SUM(frb_k), 0) AS frb_k, COALESCE(SUM(frb_n), 0) AS frb_n,
+                    COALESCE(SUM(pagg_k), 0) AS pagg_k, COALESCE(SUM(pagg_n), 0) AS pagg_n,
+                    COALESCE(SUM(wtsd_k), 0) AS wtsd_k, COALESCE(SUM(wtsd_n), 0) AS wtsd_n
+                FROM hand_pool_stats;
+                """
+            ).fetchone()
+        raw_counts = {
+            "vpip": {"k": int(h_row["vpip_k"]), "n": int(h_row["r_n"])},
+            "pfr": {"k": int(h_row["pfr_k"]), "n": int(h_row["r_n"])},
+            "fold_to_3bet": {"k": int(p_row["f3b_k"]), "n": int(p_row["f3b_n"])},
+            "fold_to_flop_cbet": {"k": int(p_row["fcb_k"]), "n": int(p_row["fcb_n"])},
+            "fold_to_turn_bet": {"k": int(p_row["ftb_k"]), "n": int(p_row["ftb_n"])},
+            "fold_to_river_bet": {"k": int(p_row["frb_k"]), "n": int(p_row["frb_n"])},
+            "postflop_agg": {"k": int(p_row["pagg_k"]), "n": int(p_row["pagg_n"])},
+            "wtsd": {"k": int(p_row["wtsd_k"]), "n": int(p_row["wtsd_n"])},
+        }
+        return build_bayesian_pool_profile(raw_counts)
+
+    def get_loss_xray(self, current_bankroll: float, postflop_profile: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Compute forensic financial X-ray: fees, stack-depth ROI, table size ROI, passivity & win plan."""
+        with self._connect() as conn:
+            fee_row = conn.execute(
+                """
+                SELECT
+                    COALESCE(SUM(rake_paid_usd), 0.0) AS rake_usd,
+                    COALESCE(SUM(jackpot_paid_usd), 0.0) AS jackpot_usd,
+                    COALESCE(SUM(cashout_fee_usd), 0.0) AS cashout_fee_usd
+                FROM hand_xray;
+                """
+            ).fetchone()
+            joined = conn.execute(
+                """
+                SELECT h.hero_net_usd, h.hero_net_bb,
+                       COALESCE(x.hero_stack_bb, 100.0) AS stack_bb,
+                       COALESCE(x.players_seated, 6) AS players_seated
+                FROM hands h
+                LEFT JOIN hand_xray x ON x.hand_id = h.hand_id;
+                """
+            ).fetchall()
+
+        rake_usd = round(float(fee_row["rake_usd"]), 2)
+        jp_usd = round(float(fee_row["jackpot_usd"]), 2)
+        co_usd = round(float(fee_row["cashout_fee_usd"]), 2)
+        total_fees = round(rake_usd + jp_usd + co_usd, 2)
+
+        s_buckets = {"short": [0, 0.0, 0.0], "mid": [0, 0.0, 0.0], "deep": [0, 0.0, 0.0]}
+        p_buckets = {"shorthanded": [0, 0.0, 0.0], "sixmax": [0, 0.0, 0.0], "fullring": [0, 0.0, 0.0]}
+        for r in joined:
+            sbb = float(r["stack_bb"])
+            sk = "short" if sbb < 25 else ("mid" if sbb < 50 else "deep")
+            s_buckets[sk][0] += 1
+            s_buckets[sk][1] += float(r["hero_net_usd"])
+            s_buckets[sk][2] += float(r["hero_net_bb"])
+
+            ps = int(r["players_seated"])
+            pk = "shorthanded" if ps <= 4 else ("sixmax" if ps <= 6 else "fullring")
+            p_buckets[pk][0] += 1
+            p_buckets[pk][1] += float(r["hero_net_usd"])
+            p_buckets[pk][2] += float(r["hero_net_bb"])
+
+        def _fmt_bucket(label: str, vals: list[Any]) -> dict[str, Any]:
+            n, usd, bb = vals
+            return {
+                "label": label,
+                "hands": n,
+                "net_usd": round(usd, 2),
+                "net_bb": round(bb, 1),
+                "bb_per_100": round((bb / n) * 100.0, 1) if n else 0.0,
+            }
+
+        by_stack = [
+            _fmt_bucket("<25 BB (Corto)", s_buckets["short"]),
+            _fmt_bucket("25–50 BB (Medio)", s_buckets["mid"]),
+            _fmt_bucket("50+ BB (Profundo)", s_buckets["deep"]),
+        ]
+        by_players = [
+            _fmt_bucket("2–4 jug. (Short-handed)", p_buckets["shorthanded"]),
+            _fmt_bucket("5–6 jug. (6-Max)", p_buckets["sixmax"]),
+            _fmt_bucket("7–9 jug. (9-Max)", p_buckets["fullring"]),
+        ]
+
+        pf = postflop_profile or {"bet_pct": 0.0, "fold_to_bet_pct": 0.0, "raise_pct": 0.0}
+        plan: list[str] = []
+        if current_bankroll < 150:
+            buyins_nl2 = round(current_bankroll / 2.0, 1)
+            plan.append(
+                f"Baja de $0.50/$1 a $0.01/$0.02 (NL2) con caja completa de $2 (100 BB): con ${current_bankroll:.2f} tienes {buyins_nl2} cajas completas y eliminas el miedo al apostar."
+            )
+        if pf.get("fold_to_bet_pct", 0) >= 55.0 or pf.get("bet_pct", 100) <= 35.0:
+            plan.append(
+                f"Rompe la pasividad postflop: solo apuestas el {pf.get('bet_pct', 0):.0f}% (meta 55%+) y te tiras el {pf.get('fold_to_bet_pct', 0):.0f}% ante apuestas (meta <48%) — los rivales te roban cualquier bote con aire."
+            )
+        if co_usd > 0:
+            plan.append(
+                f"Apaga EV Cashout para siempre: te costó ${co_usd:.2f} en comisiones extra (sumado a ${rake_usd:.2f} de Rake + ${jp_usd:.2f} de Jackpot = ${total_fees:.2f} en comisiones)."
+            )
+        if s_buckets["short"][0] >= 15 and s_buckets["short"][1] < -5:
+            sh_usd = f"-${abs(s_buckets['short'][1]):.2f}"
+            sh_tbl = f"-${abs(p_buckets['shorthanded'][1]):.2f}" if p_buckets["shorthanded"][1] < 0 else f"+${p_buckets['shorthanded'][1]:.2f}"
+            plan.append(
+                f"Evita sentarte con <25 BB ({s_buckets['short'][0]} manos, {sh_usd}) y mesas de 2–4 jugadores ({sh_tbl}): las ciegas rápidas y el stack corto te devoran."
+            )
+
+        return {
+            "rake_usd": rake_usd,
+            "jackpot_usd": jp_usd,
+            "cashout_fee_usd": co_usd,
+            "total_fees_usd": total_fees,
+            "by_stack": by_stack,
+            "by_players": by_players,
+            "postflop_profile": pf,
+            "action_plan_es": plan,
+        }
+
+    def clear(self) -> int:
+        """Delete all stored hands and cascading decisions, resetting cashier adjustment."""
+        with self._connect() as conn:
+            cur = conn.execute("DELETE FROM hands;")
+            conn.execute(
+                "INSERT INTO app_settings (key, value) VALUES ('bankroll_adjustment', '0.0') "
+                "ON CONFLICT(key) DO UPDATE SET value = '0.0';"
+            )
+            return cur.rowcount
+
+    def recompute_all(self, advisor: PokerAdvisor | None = None, iterations: int = 800) -> dict[str, Any]:
+        """Re-evaluate every stored decision using the latest Board-Aware engine without re-uploading .txt files."""
+        adv = advisor or PokerAdvisor()
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT d.*, h.active_profile
+                FROM decisions d
+                JOIN hands h ON h.hand_id = d.hand_id
+                ORDER BY d.id ASC;
+                """
+            ).fetchall()
+
+            if not rows:
+                return {"recomputed_decisions": 0, "recomputed_hands": 0}
+
+            leaks_by_hand: dict[str, int] = {}
+            updates: list[tuple[Any, ...]] = []
+            for r in rows:
+                hero_cards = json.loads(r["hero_cards_json"])
+                board_cards = json.loads(r["board_cards_json"])
+                hand_hist = json.loads(r["hand_history_json"])
+                profile = r["active_profile"] or "standard"
+                rec = adv.advise(
+                    hero_cards=hero_cards,
+                    board_cards=board_cards,
+                    position=r["position"],
+                    pot=float(r["pot"]),
+                    bet_to_call=float(r["bet_to_call"]),
+                    table_profile=profile,
+                    table_size=r["table_size"],
+                    num_opponents=int(r["num_opponents"]),
+                    big_blind=float(r["big_blind"]),
+                    preflop_scenario=r["preflop_scenario"],
+                    facing_raise=bool(r["facing_raise"]),
+                    hand_history=hand_hist or None,
+                    iterations=iterations,
+                    seed=42,
+                )
+                status, sev, note = _evaluate_deviation(
+                    street=r["street"],
+                    preflop_scenario=r["preflop_scenario"],
+                    hero_action=r["hero_action"],
+                    hero_amount=float(r["hero_amount"]) if r["hero_amount"] is not None else None,
+                    pot=float(r["pot"]),
+                    bet_to_call=float(r["bet_to_call"]),
+                    bb=float(r["big_blind"]),
+                    rec_action=rec.action,
+                    rec_size=rec.suggested_size,
+                    equity=rec.equity,
+                    pot_odds=rec.pot_odds,
+                    ev_call=rec.ev_call,
+                )
+                hid = r["hand_id"]
+                if hid not in leaks_by_hand:
+                    leaks_by_hand[hid] = 0
+                if status in {"leak", "sizing"}:
+                    leaks_by_hand[hid] += 1
+
+                updates.append(
+                    (
+                        rec.action,
+                        rec.suggested_size,
+                        rec.suggested_size_label,
+                        round(rec.equity, 4),
+                        round(rec.pot_odds, 4),
+                        round(rec.ev_call, 2),
+                        rec.hand_category,
+                        status,
+                        round(sev, 2),
+                        note,
+                        rec.explanation,
+                        int(r["id"]),
+                    )
+                )
+
+            conn.executemany(
+                """
+                UPDATE decisions
+                SET recommended_action = ?,
+                    recommended_size = ?,
+                    recommended_size_label = ?,
+                    equity = ?,
+                    pot_odds = ?,
+                    ev_call = ?,
+                    hand_category = ?,
+                    status = ?,
+                    severity_score = ?,
+                    note = ?,
+                    explanation = ?
+                WHERE id = ?;
+                """,
+                updates,
+            )
+            conn.executemany(
+                "UPDATE hands SET leaks_count = ? WHERE hand_id = ?;",
+                [(cnt, hid) for hid, cnt in leaks_by_hand.items()],
+            )
+
+        return {"recomputed_decisions": len(updates), "recomputed_hands": len(leaks_by_hand)}
+
+    def get_summary(self) -> dict[str, Any]:
+        """Return cumulative stats, weekly/daily evolution, coaching cards, and top findings."""
+        with self._connect() as conn:
+            agg = conn.execute(
+                """
+                SELECT
+                    COUNT(*) AS hands_count,
+                    COALESCE(SUM(hero_net_usd), 0.0) AS net_usd,
+                    COALESCE(SUM(hero_net_bb), 0.0) AS net_bb,
+                    COALESCE(SUM(hero_vpip), 0) AS h_vpip,
+                    COALESCE(SUM(hero_pfr), 0) AS h_pfr,
+                    COALESCE(SUM(hero_3bet_opp), 0) AS h_3b_opp,
+                    COALESCE(SUM(hero_3bet), 0) AS h_3b,
+                    COALESCE(SUM(rival_samples), 0) AS r_samples,
+                    COALESCE(SUM(rival_vpip_count), 0) AS r_vpip,
+                    COALESCE(SUM(rival_pfr_count), 0) AS r_pfr
+                FROM hands;
+                """
+            ).fetchone()
+
+            hands_count = int(agg["hands_count"])
+            starting_bankroll = self.get_starting_bankroll()
+            bankroll_adjustment = self.get_bankroll_adjustment()
+            bayesian_pool = self.get_bayesian_pool()
+            if hands_count == 0:
+                return {
+                    "hands_count": 0,
+                    "decisions_count": 0,
+                    "ok_count": 0,
+                    "leaks_count": 0,
+                    "minor_count": 0,
+                    "agreement_pct": 0.0,
+                    "hero_net_usd": 0.0,
+                    "hero_net_bb": 0.0,
+                    "hero_bb_per_100": 0.0,
+                    "bankroll": self._build_bankroll_summary(starting_bankroll, 0.0, bankroll_adjustment),
+                    "bayesian_pool": bayesian_pool,
+                    "active_profile": "standard",
+                    "active_profile_label": "Sin datos aún",
+                    "pool_stats": {
+                        "hero_hands": 0,
+                        "hero_vpip_pct": 0.0,
+                        "hero_pfr_pct": 0.0,
+                        "hero_3bet_pct": 0.0,
+                        "rival_samples": 0,
+                        "rival_vpip_pct": 0.0,
+                        "rival_pfr_pct": 0.0,
+                        "detected_profile": "standard",
+                        "detected_profile_label": "Sin datos aún",
+                    },
+                    "patterns": [],
+                    "pattern_cards": [],
+                    "strength_cards": [],
+                    "street_stats": [],
+                    "coach_profile": None,
+                    "weekly_evolution": [],
+                    "daily_evolution": [],
+                    "top_findings": [],
+                    "hands": [],
+                }
+
+            h_vpip_pct = round((agg["h_vpip"] / hands_count) * 100.0, 1)
+            h_pfr_pct = round((agg["h_pfr"] / hands_count) * 100.0, 1)
+            h_3b_pct = round((agg["h_3b"] / agg["h_3b_opp"]) * 100.0, 1) if agg["h_3b_opp"] else 0.0
+            r_samples = int(agg["r_samples"])
+            r_vpip_pct = round((agg["r_vpip"] / r_samples) * 100.0, 1) if r_samples else 0.0
+            r_pfr_pct = round((agg["r_pfr"] / r_samples) * 100.0, 1) if r_samples else 0.0
+            detected_profile = "recreational" if (r_vpip_pct >= 30.0 or (r_vpip_pct - r_pfr_pct) >= 14.0) else "standard"
+            detected_label = (
+                "Recreativa / Pagadora (Calling Station)"
+                if detected_profile == "recreational"
+                else "Estándar (Regular / TAG)"
+            )
+
+            pool_stats = {
+                "hero_hands": hands_count,
+                "hero_vpip_pct": h_vpip_pct,
+                "hero_pfr_pct": h_pfr_pct,
+                "hero_3bet_pct": h_3b_pct,
+                "rival_samples": r_samples,
+                "rival_vpip_pct": r_vpip_pct,
+                "rival_pfr_pct": r_pfr_pct,
+                "detected_profile": detected_profile,
+                "detected_profile_label": detected_label,
+            }
+
+            dec_rows = conn.execute(
+                """
+                SELECT d.*, h.played_at, h.table_name
+                FROM decisions d
+                JOIN hands h ON h.hand_id = d.hand_id
+                ORDER BY h.played_at DESC, d.seq_idx ASC;
+                """
+            ).fetchall()
+
+            all_decisions: list[DecisionReview] = [
+                DecisionReview(
+                    hand_id=r["hand_id"],
+                    timestamp=r["played_at"],
+                    table_name=r["table_name"],
+                    table_size=r["table_size"],
+                    stakes=r["stakes"],
+                    big_blind=float(r["big_blind"]),
+                    street=r["street"],
+                    position=r["position"],
+                    hero_cards=json.loads(r["hero_cards_json"]),
+                    board_cards=json.loads(r["board_cards_json"]),
+                    pot=float(r["pot"]),
+                    bet_to_call=float(r["bet_to_call"]),
+                    num_opponents=int(r["num_opponents"]),
+                    hero_action=r["hero_action"],
+                    hero_amount=float(r["hero_amount"]) if r["hero_amount"] is not None else None,
+                    recommended_action=r["recommended_action"],
+                    recommended_size=float(r["recommended_size"]) if r["recommended_size"] is not None else None,
+                    recommended_size_label=r["recommended_size_label"],
+                    equity=float(r["equity"]),
+                    pot_odds=float(r["pot_odds"]),
+                    ev_call=float(r["ev_call"]),
+                    hand_category=r["hand_category"],
+                    status=r["status"],
+                    severity_score=float(r["severity_score"]),
+                    note=r["note"],
+                    explanation=r["explanation"],
+                    hand_history=json.loads(r["hand_history_json"]),
+                    facing_raise=bool(r["facing_raise"]),
+                    preflop_scenario=r["preflop_scenario"],
+                )
+                for r in dec_rows
+            ]
+
+            total_decisions = len(all_decisions)
+            ok_count = sum(1 for d in all_decisions if d.status == "ok")
+            leaks_count = sum(1 for d in all_decisions if d.status in {"leak", "sizing"})
+            minor_count = sum(1 for d in all_decisions if d.status == "minor")
+            agreement_pct = round((ok_count / total_decisions) * 100.0, 1) if total_decisions else 100.0
+
+            pattern_cards = _build_pattern_cards(all_decisions, pool_stats)
+            patterns = [f"{c['title']} ({c['count_label']}): {c['what']} {c['tip']}" for c in pattern_cards]
+            net_usd_early = round(float(agg["net_usd"]), 2)
+            net_bb_early = round(float(agg["net_bb"]), 2)
+            bb100_early = round((net_bb_early / hands_count) * 100.0, 1) if hands_count else 0.0
+            coach_insights = _build_coach_insights(
+                all_decisions,
+                pool_stats,
+                hands_count=hands_count,
+                agreement_pct=agreement_pct,
+                hero_net_usd=net_usd_early,
+                hero_bb_per_100=bb100_early,
+            )
+
+            top_findings = sorted(
+                [d for d in all_decisions if d.status != "ok"],
+                key=lambda d: d.severity_score,
+                reverse=True,
+            )[:40]
+
+            # Weekly evolution (chronological)
+            weekly_rows = conn.execute(
+                """
+                SELECT
+                    h.played_week AS period,
+                    MIN(h.played_date) AS start_date,
+                    MAX(h.played_date) AS end_date,
+                    COUNT(*) AS hands_count,
+                    ROUND(SUM(h.hero_net_usd), 2) AS net_usd,
+                    ROUND(SUM(h.hero_net_bb), 2) AS net_bb,
+                    SUM(h.hero_vpip) AS h_vpip,
+                    SUM(h.hero_pfr) AS h_pfr,
+                    SUM(h.leaks_count) AS leaks_count,
+                    SUM(h.decisions_count) AS decisions_count,
+                    (
+                        SELECT COUNT(*)
+                        FROM decisions d
+                        JOIN hands h2 ON h2.hand_id = d.hand_id
+                        WHERE h2.played_week = h.played_week AND d.status = 'ok'
+                    ) AS ok_decisions
+                FROM hands h
+                GROUP BY h.played_week
+                ORDER BY h.played_week ASC;
+                """
+            ).fetchall()
+
+            weekly_evolution = []
+            running_week_br = round(starting_bankroll + bankroll_adjustment, 2)
+            for wr in weekly_rows:
+                hc = int(wr["hands_count"])
+                dc = int(wr["decisions_count"])
+                w_net = float(wr["net_usd"])
+                running_week_br = round(running_week_br + w_net, 2)
+                weekly_evolution.append(
+                    {
+                        "period": wr["period"],
+                        "start_date": wr["start_date"],
+                        "end_date": wr["end_date"],
+                        "hands_count": hc,
+                        "net_usd": w_net,
+                        "net_bb": float(wr["net_bb"]),
+                        "ending_bankroll_usd": running_week_br,
+                        "bb_per_100": round((float(wr["net_bb"]) / hc) * 100.0, 1) if hc else 0.0,
+                        "hero_vpip_pct": round((int(wr["h_vpip"]) / hc) * 100.0, 1) if hc else 0.0,
+                        "hero_pfr_pct": round((int(wr["h_pfr"]) / hc) * 100.0, 1) if hc else 0.0,
+                        "leaks_count": int(wr["leaks_count"]),
+                        "decisions_count": dc,
+                        "agreement_pct": round((int(wr["ok_decisions"]) / dc) * 100.0, 1) if dc else 100.0,
+                    }
+                )
+
+            # Daily evolution (chronological)
+            daily_rows = conn.execute(
+                """
+                SELECT
+                    h.played_date AS period,
+                    COUNT(*) AS hands_count,
+                    ROUND(SUM(h.hero_net_usd), 2) AS net_usd,
+                    ROUND(SUM(h.hero_net_bb), 2) AS net_bb,
+                    SUM(h.leaks_count) AS leaks_count,
+                    SUM(h.decisions_count) AS decisions_count,
+                    (
+                        SELECT COUNT(*)
+                        FROM decisions d
+                        JOIN hands h2 ON h2.hand_id = d.hand_id
+                        WHERE h2.played_date = h.played_date AND d.status = 'ok'
+                    ) AS ok_decisions
+                FROM hands h
+                GROUP BY h.played_date
+                ORDER BY h.played_date ASC;
+                """
+            ).fetchall()
+
+            daily_evolution = []
+            running_day_br = round(starting_bankroll + bankroll_adjustment, 2)
+            for dr in daily_rows:
+                hc = int(dr["hands_count"])
+                dc = int(dr["decisions_count"])
+                d_net = float(dr["net_usd"])
+                running_day_br = round(running_day_br + d_net, 2)
+                daily_evolution.append(
+                    {
+                        "period": dr["period"],
+                        "hands_count": hc,
+                        "net_usd": d_net,
+                        "net_bb": float(dr["net_bb"]),
+                        "ending_bankroll_usd": running_day_br,
+                        "bb_per_100": round((float(dr["net_bb"]) / hc) * 100.0, 1) if hc else 0.0,
+                        "leaks_count": int(dr["leaks_count"]),
+                        "decisions_count": dc,
+                        "agreement_pct": round((int(dr["ok_decisions"]) / dc) * 100.0, 1) if dc else 100.0,
+                    }
+                )
+
+            # Recent hands list for "Todas las decisiones" filter (cap 200 most recent decisions for snappy UI)
+            hands_grouped: list[dict[str, Any]] = []
+            by_hand: dict[str, list[dict[str, Any]]] = {}
+            for d in all_decisions[:250]:
+                by_hand.setdefault(d.hand_id, []).append(asdict(d))
+            for hid, dlist in by_hand.items():
+                hands_grouped.append({"hand_id": hid, "decisions": dlist})
+
+            net_usd = round(float(agg["net_usd"]), 2)
+            net_bb = round(float(agg["net_bb"]), 2)
+
+            return {
+                "hands_count": hands_count,
+                "decisions_count": total_decisions,
+                "ok_count": ok_count,
+                "leaks_count": leaks_count,
+                "minor_count": minor_count,
+                "agreement_pct": agreement_pct,
+                "hero_net_usd": net_usd,
+                "hero_net_bb": net_bb,
+                "hero_bb_per_100": round((net_bb / hands_count) * 100.0, 1),
+                "bankroll": self._build_bankroll_summary(starting_bankroll, net_usd, bankroll_adjustment),
+                "bayesian_pool": bayesian_pool,
+                "loss_xray": self.get_loss_xray(
+                    round(starting_bankroll + net_usd + bankroll_adjustment, 2),
+                    coach_insights["coach_profile"].get("postflop_profile"),
+                ),
+                "active_profile": detected_profile,
+                "active_profile_label": detected_label,
+                "pool_stats": pool_stats,
+                "patterns": patterns,
+                "pattern_cards": pattern_cards,
+                "strength_cards": coach_insights["strength_cards"],
+                "street_stats": coach_insights["street_stats"],
+                "coach_profile": coach_insights["coach_profile"],
+                "weekly_evolution": weekly_evolution,
+                "daily_evolution": daily_evolution,
+                "top_findings": [asdict(d) for d in top_findings],
+                "hands": hands_grouped,
+            }

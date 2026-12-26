@@ -1,0 +1,1112 @@
+"""Unit, mathematical, performance (<200 ms), and API tests for poker-advisor."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+import pytest
+
+from app import app
+from core.advisor import PokerAdvisor, advise, analyze_postflop_hand, calculate_pot_odds
+from core.equity import _CANONICAL_COMBOS, calculate_equity, calculate_equity_detailed
+
+
+client = TestClient(app)
+
+
+def test_aa_vs_random_preflop_equity_around_85_percent() -> None:
+    """AA vs 1 random hand preflop should yield ~85.2% equity in <200 ms."""
+    res = calculate_equity_detailed(
+        hero_cards=["As", "Ah"],
+        board_cards=[],
+        num_opponents=1,
+        villain_range=None,
+        iterations=2000,
+        seed=42,
+    )
+    assert 0.82 <= res.equity <= 0.88, f"Expected ~85% equity for AA, got {res.equity:.3f}"
+    assert res.iterations == 2000
+    assert res.elapsed_ms < 200.0, f"Equity calculation exceeded 200 ms: {res.elapsed_ms:.2f} ms"
+
+
+def test_flush_draw_9_outs_on_flop_vs_top_pair_around_35_percent() -> None:
+    """A pure 9-out flush draw on the flop vs top pair should have ~35% equity."""
+    hero = ["8s", "5s"]
+    flop = ["As", "Jd", "2s"]
+
+    analysis = analyze_postflop_hand(hero, flop)
+    assert analysis.flush_draw is True
+    assert analysis.draw_outs == 9
+    assert "9 outs" in analysis.category_es
+
+    equity = calculate_equity(
+        hero_cards=hero,
+        board_cards=flop,
+        num_opponents=1,
+        villain_range="AKo",
+        iterations=2000,
+        seed=123,
+    )
+    assert 0.31 <= equity <= 0.39, f"Expected ~35% equity for 9-out flush draw vs TP, got {equity:.3f}"
+
+
+def test_pot_odds_and_fold_when_equity_below_pot_odds_without_implied_odds() -> None:
+    """Verify exact pot odds formula and FOLD verdict when equity < pot_odds without implied odds."""
+    assert calculate_pot_odds(pot=100.0, bet_to_call=50.0) == pytest.approx(50.0 / 150.0)
+    assert calculate_pot_odds(pot=100.0, bet_to_call=100.0) == pytest.approx(0.50)
+    assert calculate_pot_odds(pot=60.0, bet_to_call=0.0) == 0.0
+
+    # Case 1: 9-out flush draw (~35% equity) facing a bet requiring 39.4% pot odds, with implied_odds=False
+    verdict_no_implied = advise(
+        hero_cards=["8s", "5s"],
+        board_cards=["As", "Jd", "2s"],
+        position="BTN",
+        pot=100.0,
+        bet_to_call=65.0,  # pot_odds = 65 / 165 = 39.39% > ~35% equity
+        table_profile="recreational",
+        villain_range="AKo",
+        implied_odds=False,
+        seed=123,
+    )
+    assert verdict_no_implied.pot_odds == pytest.approx(65.0 / 165.0)
+    assert verdict_no_implied.equity < verdict_no_implied.pot_odds
+    assert verdict_no_implied.ev_call < 0.0
+    assert verdict_no_implied.ev_call == pytest.approx(
+        (verdict_no_implied.equity - verdict_no_implied.pot_odds) * (100.0 + 65.0)
+    )
+    assert verdict_no_implied.implied_odds_bonus == 0.0
+    assert verdict_no_implied.action == "FOLD"
+    assert verdict_no_implied.suggested_size is None
+    assert len(verdict_no_implied.explanation.splitlines()) == 2
+    assert verdict_no_implied.elapsed_ms < 200.0
+
+    # Case 2: River spot (naturally zero implied odds) with weak pair facing half-pot bet vs top pair
+    verdict_river = advise(
+        hero_cards=["4c", "4d"],
+        board_cards=["As", "Kh", "9d", "7s", "2c"],
+        position="CO",
+        pot=100.0,
+        bet_to_call=50.0,  # pot_odds = 33.3%
+        table_profile="standard",
+        villain_range="AQ",
+        seed=7,
+    )
+    assert verdict_river.equity < verdict_river.pot_odds
+    assert verdict_river.implied_odds_bonus == 0.0
+    assert verdict_river.action == "FOLD"
+    assert len(verdict_river.explanation.splitlines()) == 2
+
+
+def test_preflop_ranges_structure_and_exploitative_adjustments() -> None:
+    """Validate preflop_ranges.json schema and TAG exploitative adjustments across profiles."""
+    ranges_file = Path(__file__).resolve().parent.parent / "core" / "preflop_ranges.json"
+    data = json.loads(ranges_file.read_text(encoding="utf-8"))
+
+    valid_hands = set(_CANONICAL_COMBOS.keys())
+    for fmt in ("6-max", "9-max"):
+        assert fmt in data["ranges"]
+        for prof in ("standard", "recreational"):
+            assert prof in data["ranges"][fmt]
+            for pos in ("UTG", "MP", "CO", "BTN", "SB", "BB"):
+                pos_entry = data["ranges"][fmt][prof][pos]
+                for act in ("rfi", "call", "three_bet"):
+                    assert act in pos_entry
+                    hand_list = pos_entry[act]
+                    assert len(hand_list) > 0
+                    invalid = set(hand_list) - valid_hands
+                    assert not invalid, f"Invalid canonical hands in {fmt}/{prof}/{pos}/{act}: {invalid}"
+
+    advisor = PokerAdvisor(ranges_file)
+
+    # Exploitative check: A5s in CO vs open raise -> 3-bet bluff in standard, flat CALL vs calling station
+    std_a5s = advisor.advise(
+        hero_cards=["As", "5s"],
+        board_cards=[],
+        position="CO",
+        pot=4.0,
+        bet_to_call=2.5,
+        table_profile="standard",
+        table_size="6-max",
+        seed=10,
+    )
+    rec_a5s = advisor.advise(
+        hero_cards=["As", "5s"],
+        board_cards=[],
+        position="CO",
+        pot=4.0,
+        bet_to_call=2.5,
+        table_profile="recreational",
+        table_size="6-max",
+        seed=10,
+    )
+    assert std_a5s.action == "RAISE"
+    assert std_a5s.suggested_size is not None
+    assert rec_a5s.action == "CALL"
+
+
+def test_postflop_exploitative_sizing_and_bluff_suppression() -> None:
+    """Verify larger value sizing and zero pure semi-bluffing against calling stations."""
+    # Strong set on flop with bet_to_call = 0 -> larger value bet vs recreational than standard
+    std_set = advise(
+        hero_cards=["7s", "7h"],
+        board_cards=["7d", "Kc", "2s"],
+        position="BTN",
+        pot=20.0,
+        bet_to_call=0.0,
+        table_profile="standard",
+        seed=99,
+    )
+    rec_set = advise(
+        hero_cards=["7s", "7h"],
+        board_cards=["7d", "Kc", "2s"],
+        position="BTN",
+        pot=20.0,
+        bet_to_call=0.0,
+        table_profile="recreational",
+        seed=99,
+    )
+    assert std_set.action == "RAISE" and rec_set.action == "RAISE"
+    assert rec_set.suggested_size > std_set.suggested_size  # type: ignore[operator]
+
+    # Flush draw checked to Hero: standard TAG semi-bluffs (RAISE), recreational profile takes free card (CHECK)
+    std_fd = advise(
+        hero_cards=["8s", "5s"],
+        board_cards=["As", "Jd", "2s"],
+        position="BTN",
+        pot=20.0,
+        bet_to_call=0.0,
+        table_profile="standard",
+        villain_range="top 30%",
+        seed=99,
+    )
+    rec_fd = advise(
+        hero_cards=["8s", "5s"],
+        board_cards=["As", "Jd", "2s"],
+        position="BTN",
+        pot=20.0,
+        bet_to_call=0.0,
+        table_profile="recreational",
+        villain_range="top 30%",
+        seed=99,
+    )
+    assert std_fd.action == "RAISE"
+    assert rec_fd.action == "CHECK"
+
+
+def test_fastapi_endpoints_and_latency_under_200ms() -> None:
+    """Verify web UI serving and /api/advise JSON response under 200 ms."""
+    html_res = client.get("/")
+    assert html_res.status_code == 200
+    assert "Poker Advisor" in html_res.text
+
+    api_res = client.post(
+        "/api/advise",
+        json={
+            "hero_cards": ["As", "Ks"],
+            "board_cards": ["Qs", "Jd", "4s"],
+            "position": "BTN",
+            "pot": 24.0,
+            "bet_to_call": 8.0,
+            "table_profile": "standard",
+            "table_size": "6-max",
+            "num_opponents": 1,
+        },
+    )
+    assert api_res.status_code == 200
+    payload = api_res.json()
+    assert payload["action"] in {"CALL", "RAISE"}
+    assert payload["elapsed_ms"] < 200.0
+    assert len(payload["explanation"].splitlines()) == 2
+
+
+def test_multiway_9max_latency_under_200ms() -> None:
+    """Even against 8 opponents (full 9-max table), 2,000 Monte Carlo sims finish in <200 ms."""
+    verdict = advise(
+        hero_cards=["As", "Ah"],
+        board_cards=["Kh", "9d", "4c"],
+        position="UTG",
+        pot=30.0,
+        bet_to_call=10.0,
+        table_profile="recreational",
+        table_size="9-max",
+        num_opponents=8,
+        seed=2026,
+    )
+    assert verdict.elapsed_ms < 200.0
+    assert verdict.action in {"CALL", "RAISE"}
+
+
+def test_preflop_vs_3bet_and_postflop_facing_raise() -> None:
+    """Verify 4-Bet/Call/Fold vs 3-Bet preflop and Baluga discipline when facing a postflop raise."""
+    # Preflop vs 3-Bet
+    aa_4bet = advise(
+        hero_cards=["As", "Ah"],
+        board_cards=[],
+        position="BTN",
+        pot=12.5,
+        bet_to_call=6.0,
+        preflop_scenario="vs_3bet",
+        seed=42,
+    )
+    aqs_call = advise(
+        hero_cards=["As", "Qs"],
+        board_cards=[],
+        position="BTN",
+        pot=12.5,
+        bet_to_call=6.0,
+        preflop_scenario="vs_3bet",
+        seed=42,
+    )
+    kjo_fold = advise(
+        hero_cards=["Ks", "Jd"],
+        board_cards=[],
+        position="BTN",
+        pot=12.5,
+        bet_to_call=6.0,
+        preflop_scenario="vs_3bet",
+        seed=42,
+    )
+    assert aa_4bet.action == "RAISE" and "4-Bet" in (aa_4bet.suggested_size_label or "")
+    assert aqs_call.action == "CALL"
+    assert kjo_fold.action == "FOLD"
+
+    # Postflop facing a raise from a recreational player: Top Pair should NOT re-raise (Baluga theorem), Set SHOULD
+    tp_vs_raise = advise(
+        hero_cards=["As", "Jd"],
+        board_cards=["Ah", "8c", "3d"],
+        position="BTN",
+        pot=17.5,
+        bet_to_call=7.5,
+        table_profile="recreational",
+        facing_raise=True,
+        seed=42,
+    )
+    set_vs_raise = advise(
+        hero_cards=["8s", "8d"],
+        board_cards=["Ah", "8c", "3d"],
+        position="BTN",
+        pot=17.5,
+        bet_to_call=7.5,
+        table_profile="recreational",
+        facing_raise=True,
+        seed=42,
+    )
+    assert tp_vs_raise.action in {"CALL", "FOLD"}
+    assert set_vs_raise.action == "RAISE"
+
+
+def test_hand_memory_narrows_range_across_streets() -> None:
+    """Prior 3-Bet / flop raise memory should realistically reduce Top Pair equity vs random."""
+    no_mem = advise(
+        hero_cards=["As", "Jd"],
+        board_cards=["Ah", "8c", "3d"],
+        position="BTN",
+        pot=20.0,
+        bet_to_call=0.0,
+        table_profile="standard",
+        seed=42,
+    )
+    pf_3bet_mem = advise(
+        hero_cards=["As", "Jd"],
+        board_cards=["Ah", "8c", "3d"],
+        position="BTN",
+        pot=20.0,
+        bet_to_call=0.0,
+        table_profile="standard",
+        hand_history=["pf_3bet"],
+        seed=42,
+    )
+    double_agg_mem = advise(
+        hero_cards=["As", "Jd"],
+        board_cards=["Ah", "8c", "3d", "6c"],
+        position="BTN",
+        pot=30.0,
+        bet_to_call=10.0,
+        table_profile="recreational",
+        hand_history=["pf_3bet", "flop_raise"],
+        seed=42,
+    )
+    assert no_mem.memory_summary is None
+    assert pf_3bet_mem.memory_summary is not None and "3-Bet" in pf_3bet_mem.memory_summary
+    assert pf_3bet_mem.equity < no_mem.equity - 0.15
+    assert double_agg_mem.memory_summary is not None and "top 8%" in double_agg_mem.memory_summary
+    assert double_agg_mem.action != "RAISE"
+
+
+def test_ggpoker_history_analyzer_endpoint() -> None:
+    """Verify GGPoker .txt parsing, net profit math, and /api/analyze-history JSON report."""
+    sample_gg = """Poker Hand #HD100101: Hold'em No Limit ($0.5/$1($0.2)) - 2026/01/15 10:00:00
+Table 'SampleTable1' 9-max Seat #4 is the button
+Seat 1: p1 ($200 in chips)
+Seat 2: p2 ($200 in chips)
+Seat 4: p3 ($431.37 in chips)
+Seat 5: p4 ($281.51 in chips)
+Seat 6: Hero ($98 in chips)
+Seat 7: p5 ($202.1 in chips)
+Seat 8: p6 ($111.64 in chips)
+Seat 9: p7 ($235.46 in chips)
+p1: posts the ante $0.2
+p5: posts the ante $0.2
+p2: posts the ante $0.2
+p6: posts the ante $0.2
+p7: posts the ante $0.2
+p4: posts the ante $0.2
+p3: posts the ante $0.2
+Hero: posts the ante $0.2
+p4: posts small blind $0.5
+Hero: posts big blind $1
+*** HOLE CARDS ***
+Dealt to Hero [Ad Qc]
+p5: folds
+p6: raises $2 to $3
+p7: folds
+p1: folds
+p2: calls $3
+p3: folds
+p4: folds
+Hero: raises $2 to $5
+p6: calls $2
+p2: calls $2
+*** FLOP *** [Qh 3d Jh]
+Hero: bets $1
+p6: calls $1
+p2: calls $1
+*** TURN *** [Qh 3d Jh] [4d]
+Hero: bets $10.05
+p6: folds
+p2: calls $10.05
+*** RIVER *** [Qh 3d Jh 4d] [7h]
+Hero: bets $1
+p2: raises $34 to $35
+Hero: calls $34
+*** SHOWDOWN ***
+Hero collected $104.4 from pot
+*** SUMMARY ***
+Total pot $110.2 | Rake $5 | Jackpot $0.8 | Bingo $0 | Fortune $0 | Tax $0
+"""
+    res = client.post(
+        "/api/analyze-history",
+        json={"files": [{"name": "sample.txt", "content": sample_gg}], "table_profile": "auto", "save_to_db": False},
+    )
+    assert res.status_code == 200
+    report = res.json()
+    assert report["hands_count"] == 1
+    assert report["hero_net_usd"] == pytest.approx(53.15)
+    assert report["decisions_count"] == 5
+    # Should flag the tiny $1 flop mini-bet into $17+ pot as a sizing issue
+    assert any(d["street"] == "FLOP" and d["status"] == "sizing" for d in report["top_findings"])
+
+
+def test_5bet_preflop_and_4bet_allin_postflop() -> None:
+    """Verify disciplined FOLD/All-in logic against extreme 5-Bet preflop and 4-Bet/All-in postflop."""
+    aa_5b = advise(
+        hero_cards=["As", "Ah"],
+        board_cards=[],
+        position="BTN",
+        pot=45.0,
+        bet_to_call=30.0,
+        preflop_scenario="vs_5bet",
+        seed=42,
+    )
+    jj_5b = advise(
+        hero_cards=["Js", "Jh"],
+        board_cards=[],
+        position="BTN",
+        pot=45.0,
+        bet_to_call=30.0,
+        preflop_scenario="vs_5bet",
+        seed=42,
+    )
+    assert aa_5b.action == "RAISE" and "All-in" in (aa_5b.suggested_size_label or "")
+    assert jj_5b.action == "FOLD"
+
+    # Postflop 4-Bet / All-in (raise_level=2) from recreational player -> Top Pair folds, Set stays strong
+    tp_4b = advise(
+        hero_cards=["As", "Jd"],
+        board_cards=["Ah", "8c", "3d"],
+        position="BTN",
+        pot=30.0,
+        bet_to_call=20.0,
+        table_profile="recreational",
+        raise_level=2,
+        seed=42,
+    )
+    set_4b = advise(
+        hero_cards=["8s", "8d"],
+        board_cards=["Ah", "8c", "3d"],
+        position="BTN",
+        pot=30.0,
+        bet_to_call=20.0,
+        table_profile="recreational",
+        raise_level=2,
+        seed=42,
+    )
+    assert tp_4b.action == "FOLD"
+    assert set_4b.action in {"CALL", "RAISE"}
+
+
+def test_sqlite_history_store_dedup_and_weekly_evolution(tmp_path: Path) -> None:
+    """Verify SQLite persistence, hand_id deduplication, and multi-week evolution aggregation."""
+    from core.history_analyzer import analyze_hand_histories
+    from core.history_store import HistoryStore
+
+    hand_w1 = """Poker Hand #HD100001: Hold'em No Limit ($0.5/$1) - 2026/12/18 20:00:00
+Table 'T1' 6-max Seat #1 is the button
+Seat 1: Hero ($100 in chips)
+Seat 2: v1 ($100 in chips)
+Seat 3: v2 ($100 in chips)
+v1: posts small blind $0.5
+v2: posts big blind $1
+*** HOLE CARDS ***
+Dealt to Hero [As Ks]
+Hero: raises $2 to $3
+v1: folds
+v2: folds
+Uncalled bet ($2) returned to Hero
+*** SHOWDOWN ***
+Hero collected $2.5 from pot
+*** SUMMARY ***
+Total pot $2.5 | Rake $0
+"""
+    hand_w2 = """Poker Hand #HD100002: Hold'em No Limit ($0.5/$1) - 2026/12/25 10:00:00
+Table 'T2' 6-max Seat #1 is the button
+Seat 1: Hero ($100 in chips)
+Seat 2: v1 ($100 in chips)
+Seat 3: v2 ($100 in chips)
+v1: posts small blind $0.5
+v2: posts big blind $1
+*** HOLE CARDS ***
+Dealt to Hero [7s 2d]
+Hero: folds
+v1: calls $0.5
+v2: checks
+*** SUMMARY ***
+Total pot $2 | Rake $0
+"""
+
+    store = HistoryStore(tmp_path / "test_history.db")
+    rep = analyze_hand_histories([hand_w1 + "\n\n" + hand_w2], table_profile="standard", iterations=200)
+
+    first_save = store.save_report(rep)
+    assert first_save == {"saved_new_hands": 2, "skipped_duplicates": 0}
+
+    # Re-importing the exact same hands must deduplicate cleanly
+    second_save = store.save_report(rep)
+    assert second_save == {"saved_new_hands": 0, "skipped_duplicates": 2}
+
+    summary = store.get_summary()
+    assert summary["hands_count"] == 2
+    assert len(summary["weekly_evolution"]) == 2
+    assert summary["weekly_evolution"][0]["period"] == "2026-W51"
+    assert summary["weekly_evolution"][1]["period"] == "2026-W52"
+    assert summary["hero_net_usd"] == pytest.approx(1.5)
+    assert summary["bankroll"]["starting_usd"] == pytest.approx(100.0)
+    assert summary["bankroll"]["current_usd"] == pytest.approx(101.5)
+    assert summary["bankroll"]["status"] == "WIN_NET"
+    assert summary["bankroll"]["roi_pct"] == pytest.approx(1.5)
+    assert summary["weekly_evolution"][-1]["ending_bankroll_usd"] == pytest.approx(101.5)
+
+    store.set_starting_bankroll(250.0)
+    summary_250 = store.get_summary()
+    assert summary_250["bankroll"]["starting_usd"] == pytest.approx(250.0)
+    assert summary_250["bankroll"]["current_usd"] == pytest.approx(251.5)
+
+    deleted = store.clear()
+    assert deleted == 2
+    assert store.get_summary()["hands_count"] == 0
+
+
+def test_pure_air_postflop_fold_and_coach_insights(tmp_path: Path) -> None:
+    """Verify pure unimproved Turn/River air folds vs real bets, while strong pairs still call,
+    and verify strength_cards, street_stats, and coach_profile are produced."""
+    from core.history_analyzer import analyze_hand_histories
+    from core.history_store import HistoryStore
+
+    # 9h 3d (9-high pure air, no pair, no draw) on 5s 5h As 2c Turn facing 50% pot bet -> MUST FOLD
+    air_verdict = advise(
+        hero_cards=["9h", "3d"],
+        board_cards=["5s", "5h", "As", "2c"],
+        position="BB",
+        pot=3.75,
+        bet_to_call=1.25,
+        table_profile="standard",
+        seed=42,
+    )
+    assert air_verdict.action == "FOLD"
+    assert len(air_verdict.explanation.splitlines()) == 2
+
+    # Qd As (2nd pair top kicker) on Qc 6c Kc Flop facing 25% pot bet -> MUST CALL
+    pair_verdict = advise(
+        hero_cards=["Qd", "As"],
+        board_cards=["Qc", "6c", "Kc"],
+        position="MP",
+        pot=11.60,
+        bet_to_call=2.31,
+        table_profile="standard",
+        num_opponents=2,
+        seed=42,
+    )
+    assert pair_verdict.action == "CALL"
+
+    # Build a synthetic multi-hand report to verify coach_profile, street_stats, and strength_cards
+    hands = []
+    for i in range(10):
+        hands.append(
+            f"""Poker Hand #HD2000{i:02d}: Hold'em No Limit ($0.5/$1) - 2026/12/25 11:{i:02d}:00
+Table 'TCoach' 6-max Seat #1 is the button
+Seat 1: Hero ($100 in chips)
+Seat 2: v1 ($100 in chips)
+Seat 3: v2 ($100 in chips)
+v1: posts small blind $0.5
+v2: posts big blind $1
+*** HOLE CARDS ***
+Dealt to Hero [7s 2d]
+Hero: folds
+v1: calls $0.5
+v2: checks
+*** SUMMARY ***
+Total pot $2 | Rake $0
+"""
+        )
+    for i in range(5):
+        hands.append(
+            f"""Poker Hand #HD2001{i:02d}: Hold'em No Limit ($0.5/$1) - 2026/12/25 12:{i:02d}:00
+Table 'TCoach' 6-max Seat #1 is the button
+Seat 1: Hero ($100 in chips)
+Seat 2: v1 ($100 in chips)
+Seat 3: v2 ($100 in chips)
+v1: posts small blind $0.5
+v2: posts big blind $1
+*** HOLE CARDS ***
+Dealt to Hero [As Ks]
+Hero: raises $2 to $3
+v1: folds
+v2: folds
+Uncalled bet ($2) returned to Hero
+*** SHOWDOWN ***
+Hero collected $2.5 from pot
+*** SUMMARY ***
+Total pot $2.5 | Rake $0
+"""
+        )
+
+    rep = analyze_hand_histories(["\n\n".join(hands)], table_profile="standard", iterations=200)
+    assert len(rep["street_stats"]) == 4
+    assert rep["street_stats"][0]["street"] == "PREFLOP"
+    assert rep["street_stats"][0]["pct"] == 100.0
+    assert len(rep["strength_cards"]) >= 2
+    assert rep["coach_profile"]["strengths"]["pf_fold_discipline"] == 100.0
+    assert rep["coach_profile"]["strengths"]["pf_raise_select"] == 100.0
+
+    store = HistoryStore(tmp_path / "coach_test.db")
+    store.save_report(rep)
+    summary = store.get_summary()
+    assert len(summary["strength_cards"]) >= 2
+    assert len(summary["street_stats"]) == 4
+    assert summary["coach_profile"]["hands_count"] == 15
+
+    # Verify Board-Aware Monte Carlo + recompute_all on SQLite
+    recomp = store.recompute_all(iterations=200)
+    assert recomp["recomputed_hands"] == 15
+    assert recomp["recomputed_decisions"] >= 15
+
+    # Monotone 3-spade Turn with Ac Kc (no spade, no pair) facing bet -> Board-Aware MC folds!
+    monotone_turn = advise(
+        hero_cards=["Ac", "Kc"],
+        board_cards=["9s", "5h", "Qs", "6s"],
+        position="BB",
+        pot=19.88,
+        bet_to_call=4.94,
+        table_profile="standard",
+        seed=42,
+    )
+    assert monotone_turn.action == "FOLD"
+    assert monotone_turn.elapsed_ms < 200.0
+
+    # River Top Pair mediocre kicker (Ks 9s) facing 75% River bet -> Board-Aware MC recommends CALL (not RAISE)
+    river_tp = advise(
+        hero_cards=["Ks", "9s"],
+        board_cards=["2c", "7s", "Kc", "6h", "Ts"],
+        position="BTN",
+        pot=11.38,
+        bet_to_call=4.88,
+        table_profile="standard",
+        seed=42,
+    )
+    assert river_tp.action == "CALL"
+    assert river_tp.elapsed_ms < 200.0
+
+    # Bottom pair (2s As on 3c 2d Kc) with no bet -> realistic pot-control CHECK
+    bottom_pair_free = advise(
+        hero_cards=["2s", "As"],
+        board_cards=["3c", "2d", "Kc"],
+        position="CO",
+        pot=5.5,
+        bet_to_call=0.0,
+        table_profile="standard",
+        seed=42,
+    )
+    assert bottom_pair_free.action == "CHECK"
+
+    # Royal Flush (treys rank_class == 0) + monster 15-out combo draw vs recreational must work cleanly
+    rf = advise(
+        hero_cards=["As", "Ks"],
+        board_cards=["Qs", "Js", "Ts"],
+        position="BTN",
+        pot=6.0,
+        bet_to_call=0.0,
+        table_profile="standard",
+        seed=42,
+    )
+    assert rf.action == "RAISE" and rf.equity == pytest.approx(1.0)
+
+    combo_rec = advise(
+        hero_cards=["7s", "8s"],
+        board_cards=["Js", "9s", "5h"],
+        position="BB",
+        pot=2.5,
+        bet_to_call=0.0,
+        table_profile="recreational",
+        seed=42,
+    )
+    assert combo_rec.action == "RAISE"
+
+
+def test_ggpoker_cashout_missed_blind_and_timebank_accounting(tmp_path) -> None:
+    """Verify exact penny accounting for EV Cashout Risk, Receives Cashout, missed blinds, and time bank cards."""
+    from core.history_analyzer import analyze_hand_histories
+    from core.history_store import HistoryStore
+
+    hands_txt = """Poker Hand #HD100201: Hold'em No Limit ($1/$2) - 2026/01/15 15:00:00
+Table 'SampleTable2' 6-max Seat #5 is the button
+Seat 1: p1 ($200 in chips)
+Seat 2: p2 ($180 in chips)
+Seat 3: Hero ($44.09 in chips)
+Seat 4: p4 ($211.55 in chips)
+Seat 5: p5 ($41.98 in chips)
+Seat 6: p6 ($195.05 in chips)
+p6: posts small blind $1
+p1: posts big blind $2
+Hero: posts missed blind $1
+Hero: posts big blind $2
+*** HOLE CARDS ***
+Dealt to Hero [Ad As]
+p2: folds
+Hero: raises $3 to $5
+p4: folds
+p5: folds
+p6: folds
+p1: raises $105 to $110
+Hero: calls $38.09 and is all-in
+Uncalled bet ($66.91) returned to p1
+*** FLOP *** [2c 8c 7d]
+Hero: Chooses to EV Cashout
+*** TURN *** [2c 8c 7d] [4s]
+*** RIVER *** [2c 8c 7d 4s] [Js]
+Hero: Pays Cashout Risk ($11.22)
+*** SHOWDOWN ***
+Hero collected $81.88 from pot
+*** SUMMARY ***
+Total pot $88.18 | Rake $4.3 | Jackpot $2 | Bingo $0 | Fortune $0 | Tax $0
+Seat 3: Hero showed [Ad As] and won ($81.88) with a pair of Aces, Cashout Risk ($11.22)
+
+
+Poker Hand #HD100202: Hold'em No Limit ($0.5/$1) - 2026/01/15 16:10:00
+Table 'SampleTable3' 6-max Seat #2 is the button
+Seat 2: p1 ($100 in chips)
+Seat 3: Hero ($50 in chips)
+Seat 4: p2 ($100 in chips)
+Hero: posts small blind $0.5
+p2: posts big blind $1
+*** HOLE CARDS ***
+Dealt to Hero [7c 2d]
+p1: raises $2 to $3
+Hero: folds
+p2: folds
+Uncalled bet ($2) returned to p1
+*** SHOWDOWN ***
+p1 collected $2.5 from pot
+*** SUMMARY ***
+Seat 3: Hero (small blind) received ($0.25) from time bank card, folded before Flop
+
+
+Poker Hand #HD100203: Hold'em No Limit ($0.5/$1) - 2026/01/15 16:15:00
+Table 'SampleTable3' 6-max Seat #3 is the button
+Seat 2: p1 ($100 in chips)
+Seat 3: Hero ($50 in chips)
+Seat 4: p2 ($100 in chips)
+p2: posts small blind $0.5
+p1: posts big blind $1
+*** HOLE CARDS ***
+Dealt to Hero [Ks Kd]
+Hero: raises $19 to $20 and is all-in
+p2: folds
+p1: calls $19
+*** FLOP *** [7s 4d 2c]
+Hero: Chooses to EV Cashout
+*** TURN *** [7s 4d 2c] [Ah]
+*** RIVER *** [7s 4d 2c Ah] [9s]
+Hero: Receives Cashout ($30.50)
+*** SHOWDOWN ***
+p1 collected $38.50 from pot
+*** SUMMARY ***
+Seat 3: Hero (button) showed [Ks Kd] and lost with a pair of Kings, EV Cashout ($30.50)
+"""
+    report = analyze_hand_histories([hands_txt], table_profile="standard", iterations=200)
+    by_id = {h["hand_id"]: h for h in report["hands"]}
+
+    # Hand 1: $81.88 collected - ($1 missed + $2 bb + $3 raise + $38.09 call + $11.22 cashout risk) = +$26.57
+    assert by_id["HD100201"]["hero_net_usd"] == pytest.approx(26.57)
+    # Hand 2: -$0.50 SB + $0.25 time bank card = -$0.25
+    assert by_id["HD100202"]["hero_net_usd"] == pytest.approx(-0.25)
+    # Hand 3: -$20.00 all-in + $30.50 EV Cashout received = +$10.50
+    assert by_id["HD100203"]["hero_net_usd"] == pytest.approx(10.50)
+    assert report["hero_net_usd"] == pytest.approx(36.82)
+
+    # Verify cashier sync (bankroll_adjustment) persists and tracks future hands accurately
+    store = HistoryStore(db_path=tmp_path / "cashier_sync.db")
+    store.set_starting_bankroll(100.0)
+    store.save_report(report)
+    # Suppose real cashier is $93.66 despite +$36.82 in imported hands -> adjustment = -43.16
+    cal = store.sync_actual_bankroll(93.66)
+    assert cal["current_usd"] == pytest.approx(93.66)
+    assert cal["adjustment_usd"] == pytest.approx(-43.16)
+
+    summary = store.get_summary()
+    br = summary["bankroll"]
+    assert br["starting_usd"] == pytest.approx(100.0)
+    assert br["hands_net_usd"] == pytest.approx(36.82)
+    assert br["adjustment_usd"] == pytest.approx(-43.16)
+    assert br["current_usd"] == pytest.approx(93.66)
+    assert br["net_usd"] == pytest.approx(-6.34)
+    assert br["roi_pct"] == pytest.approx(-6.3)
+    assert br["status"] == "LOSS_NET"
+    assert summary["daily_evolution"][-1]["ending_bankroll_usd"] == pytest.approx(93.66)
+
+
+def test_three_layer_bayesian_engine_and_blockers() -> None:
+    """Verify exact Layer 1 (alpha/MDF/blockers), Layer 2 (Beta-Binomial), and Layer 3 (Delta)."""
+    from core.bayesian_exploit import (
+        METRIC_SPECS,
+        analyze_blockers,
+        build_bayesian_pool_profile,
+        compute_bayesian_estimate,
+    )
+
+    # Layer 2 exact Beta-Binomial posterior & noise gate
+    spec = METRIC_SPECS["fold_to_river_bet"]  # b=0.45, p*=0.42, m=16
+    small_sample = compute_bayesian_estimate(spec, k=3, n=3)
+    assert not small_sample.armed  # Below min_n=6 -> stays on GTO!
+
+    overfold = compute_bayesian_estimate(spec, k=29, n=39)
+    expected_p_hat = (29 + 16 * 0.45) / (39 + 16)
+    assert overfold.p_hat == pytest.approx(expected_p_hat, abs=1e-3)
+    assert overfold.armed is True
+    assert overfold.z_score > 2.0
+    expected_delta = min(spec.cap, spec.kappa * (expected_p_hat - spec.indifference_p)) * (39 / (39 + 15))
+    assert overfold.delta == pytest.approx(expected_delta, abs=1e-3)
+
+    # Layer 1 blockers: As5d blocks nut flush on 3-spade board; Ac5d does not
+    blk_yes = analyze_blockers(["As", "5d"], ["9s", "7s", "3s", "Kd", "2c"], rank_class=9)
+    blk_no = analyze_blockers(["Ac", "5d"], ["9s", "7s", "3s", "Kd", "2c"], rank_class=9)
+    assert blk_yes["nut_flush_blocker"] is True and blk_yes["bluff_bonus"] > 0.04
+    assert blk_no["nut_flush_blocker"] is False and blk_no["bluff_bonus"] == 0.0
+
+    # End-to-end 3-layer advice with alpha/MDF exact check (bet $5 into $10 total = $5 pot before bet -> s=1.0 -> alpha=0.5, MDF=0.5)
+    pool = build_bayesian_pool_profile({"fold_to_river_bet": {"k": 29, "n": 39}})
+    res = advise(
+        hero_cards=["Ks", "9s"],
+        board_cards=["2c", "7s", "Kc", "6h", "Ts"],
+        position="BTN",
+        pot=10.0,
+        bet_to_call=5.0,
+        bayesian_pool=pool,
+        seed=42,
+    )
+    assert res.three_layer is not None
+    assert res.three_layer["layer1_gto"]["alpha"] == pytest.approx(0.5, abs=1e-3)
+    assert res.three_layer["layer1_gto"]["mdf"] == pytest.approx(0.5, abs=1e-3)
+    assert res.elapsed_ms < 200.0
+
+
+def test_river_cfr_solver_exact_card_removal_and_nash_convergence() -> None:
+    """Verify O(N) card-removal showdown matches O(N^2), EV(FOLD)==0, Nash convergence, and API."""
+    from core.equity import parse_cards
+    from core.river_solver import _build_river_range, _eval_showdown_ev, solve_river_cfr
+
+    # 1. Exact O(N) vs naive O(N^2) card-removal showdown check (<1e-12 error)
+    board = ["As", "Kd", "7s", "3s", "2c"]
+    b_ints = parse_cards(board)
+    oop = _build_river_range(board, b_ints, "top 25%", max_combos=55)
+    ip = _build_river_range(board, b_ints, "top 25%", max_combos=55)
+    w_ip = [c.weight for c in ip]
+
+    fast_ev = _eval_showdown_ev(oop, ip, w_ip, 15.0, -5.0)
+    for i, hc in enumerate(oop):
+        naive = 0.0
+        for oc, w in zip(ip, w_ip):
+            if hc.c1 == oc.c1 or hc.c1 == oc.c2 or hc.c2 == oc.c1 or hc.c2 == oc.c2:
+                continue
+            if oc.treys_rank > hc.treys_rank:
+                naive += w * 15.0
+            elif oc.treys_rank < hc.treys_rank:
+                naive += w * (-5.0)
+            else:
+                naive += w * 5.0
+        assert fast_ev[i] == pytest.approx(naive, abs=1e-11)
+
+    # 2. Blocker EV advantage on 3-spade River & low Nash exploitability
+    board_flush = ["9s", "7s", "3s", "Kd", "2c"]
+    r_blk = solve_river_cfr(
+        hero_cards=["As", "5d"],
+        board_cards=board_flush,
+        pot=10.0,
+        bet_size=7.5,
+        hero_is_ip=True,
+        spot="ip_after_check",
+        iterations=160,
+    )
+    r_noblk = solve_river_cfr(
+        hero_cards=["Ac", "5d"],
+        board_cards=board_flush,
+        pot=10.0,
+        bet_size=7.5,
+        hero_is_ip=True,
+        spot="ip_after_check",
+        iterations=160,
+    )
+    assert r_blk["convergence"]["exploitability_pct_pot"] < 0.5
+    bet_ev_blk = next(a["ev_usd"] for a in r_blk["actions"] if a["action"].startswith("BET"))
+    bet_ev_noblk = next(a["ev_usd"] for a in r_noblk["actions"] if a["action"].startswith("BET"))
+    assert bet_ev_blk > bet_ev_noblk + 0.10
+
+    # 3. API endpoints (/api/bayesian-pool and /api/river-solver) + EV(FOLD)==0 invariant
+    bp_resp = client.get("/api/bayesian-pool")
+    assert bp_resp.status_code == 200
+    assert "metrics" in bp_resp.json()
+
+    cfr_resp = client.post(
+        "/api/river-solver",
+        json={
+            "hero_cards": ["Ks", "9s"],
+            "board_cards": ["2c", "7s", "Kc", "6h", "Ts"],
+            "pot": 11.38,
+            "bet_size": 4.88,
+            "hero_is_ip": True,
+            "spot": "facing_bet",
+            "iterations": 150,
+        },
+    )
+    assert cfr_resp.status_code == 200
+    cfr_data = cfr_resp.json()
+    fold_act = next(a for a in cfr_data["actions"] if a["action"] == "FOLD")
+    assert fold_act["ev_usd"] == pytest.approx(0.0)
+    assert cfr_data["convergence"]["exploitability_pct_pot"] < 0.5
+
+
+def test_short_stack_spr_protection_and_loss_xray(tmp_path) -> None:
+    """Verify short-stack (<20 BB) prevents KQs 3bet/4bet traps and jams AKo cleanly."""
+    from core.history_analyzer import analyze_hand_histories
+    from core.history_store import HistoryStore
+
+    # 1. With 12 BB, AKo facing CO open shoves All-in directly (no tiny 3-bet / flat trap)
+    ak_short = advise(
+        hero_cards=["Ac", "Kh"],
+        board_cards=[],
+        position="BB",
+        pot=4.0,
+        bet_to_call=1.5,
+        preflop_scenario="vs_raise",
+        stack_bb=12.0,
+        seed=42,
+    )
+    assert ak_short.action == "RAISE"
+    assert "All-in" in (ak_short.suggested_size_label or "")
+    assert ak_short.suggested_size == pytest.approx(12.0)
+
+    # 2. With 16 BB, KQs in BB facing BTN open flats cheaply instead of 3-bet/trapping 30% of stack
+    kqs_short = advise(
+        hero_cards=["Qc", "Kc"],
+        board_cards=[],
+        position="BB",
+        pot=3.5,
+        bet_to_call=1.0,
+        preflop_scenario="vs_raise",
+        stack_bb=16.0,
+        seed=42,
+    )
+    assert kqs_short.action == "CALL"
+
+    # 3. With 16 BB, KQs OOP facing a 4-bet committing >25% of stack makes disciplined FOLD
+    kqs_4b = advise(
+        hero_cards=["Qc", "Kc"],
+        board_cards=[],
+        position="BB",
+        pot=12.75,
+        bet_to_call=3.75,
+        preflop_scenario="vs_3bet",
+        stack_bb=15.6,
+        seed=42,
+    )
+    assert kqs_4b.action == "FOLD"
+
+    # 4. Loss X-Ray persists rake, jackpot, and stack depth cleanly in SQLite
+    sample = """Poker Hand #HD999001: Hold'em No Limit ($0.5/$1) - 2026/12/26 14:00:00
+Table 'NLHBronze38' 6-max Seat #2 is the button
+Seat 1: Hero ($15 in chips)
+Seat 2: vil1 ($100 in chips)
+Seat 3: vil2 ($100 in chips)
+vil2: posts small blind $0.5
+Hero: posts big blind $1
+*** HOLE CARDS ***
+Dealt to Hero [Ah Ad]
+vil1: raises $2 to $3
+vil2: folds
+Hero: raises $12 to $15 and is all-in
+vil1: calls $12
+*** FLOP *** [2c 7d 9s]
+*** TURN *** [2c 7d 9s] [3h]
+*** RIVER *** [2c 7d 9s 3h] [Kc]
+*** SHOWDOWN ***
+Hero collected $28.5 from pot
+*** SUMMARY ***
+Total pot $30.5 | Rake $1.5 | Jackpot $0.5 | Bingo $0 | Fortune $0 | Tax $0
+"""
+    rep = analyze_hand_histories([sample], table_profile="standard", iterations=200)
+    store = HistoryStore(db_path=tmp_path / "xray.db")
+    store.save_report(rep)
+    summary = store.get_summary()
+    xray = summary["loss_xray"]
+    assert xray["rake_usd"] == pytest.approx(1.5)
+    assert xray["jackpot_usd"] == pytest.approx(0.5)
+    assert xray["total_fees_usd"] == pytest.approx(2.0)
+    assert xray["by_stack"][0]["hands"] == 1  # <25 BB bucket
+
+
+def test_dec26_audit_bugfixes_flop_air_3bet_allin_and_pool_profile() -> None:
+    """Lock down all 6 engine/parser fixes uncovered in the 2026-12-26 forensic audit."""
+    from core.history_analyzer import analyze_hand_histories
+
+    # 1. Pure unpaired K-high / Q-high air with 0 draws MUST FOLD vs half-pot Flop bet
+    kj_flop = advise(
+        hero_cards=["Kc", "Jh"],
+        board_cards=["Td", "6h", "4h"],
+        position="MP",
+        pot=9.90,
+        bet_to_call=3.40,
+        table_profile="standard",
+        seed=42,
+    )
+    assert kj_flop.action == "FOLD"
+    qj_flop = advise(
+        hero_cards=["Jc", "Qc"],
+        board_cards=["Kd", "3d", "2c"],
+        position="BB",
+        pot=6.75,
+        bet_to_call=2.25,
+        table_profile="standard",
+        seed=42,
+    )
+    assert qj_flop.action == "FOLD"
+
+    # 2. BB 3-Bet sizing must multiply villain's total open (not incremental $1 call!) + squeeze callers
+    ak_bb_3bet = advise(
+        hero_cards=["Ks", "As"],
+        board_cards=[],
+        position="BB",
+        pot=5.0,
+        bet_to_call=1.0,
+        table_profile="standard",
+        preflop_scenario="vs_raise",
+        open_raise_to=2.0,
+        seed=42,
+    )
+    assert ak_bb_3bet.action == "RAISE"
+    assert ak_bb_3bet.suggested_size is not None and ak_bb_3bet.suggested_size >= 7.5
+
+    # 3. Oversized 6.5 BB preflop open OOP with 44 in SB MUST FOLD (even under recreational profile)
+    fours_sb = advise(
+        hero_cards=["4s", "4d"],
+        board_cards=[],
+        position="SB",
+        pot=9.0,
+        bet_to_call=6.0,
+        table_profile="recreational",
+        preflop_scenario="vs_raise",
+        open_raise_to=6.5,
+        stack_bb=54.5,
+        seed=42,
+    )
+    assert fours_sb.action == "FOLD"
+
+    # 4. Posted missed blind in CO (pot=$3, 0 limpers) must NOT invent 2 phantom limpers ($5.50 open)
+    sixes_co = advise(
+        hero_cards=["6c", "6s"],
+        board_cards=[],
+        position="CO",
+        pot=3.0,
+        bet_to_call=0.0,
+        table_profile="standard",
+        preflop_scenario="rfi",
+        limpers=0,
+        seed=42,
+    )
+    assert sixes_co.action == "RAISE"
+    assert sixes_co.suggested_size == pytest.approx(2.5)
+
+    # 5. Calling an all-in shove (remaining stack <= bet_to_call) must NEVER be flagged as passive CALL vs RAISE
+    aa_allin_hand = """Poker Hand #HD100301: Hold'em No Limit ($0.5/$1) - 2026/01/15 17:00:00
+Table 'SampleTable4' 6-max Seat #4 is the button
+Seat 1: p1 ($250 in chips)
+Seat 2: p2 ($120 in chips)
+Seat 3: p3 ($140 in chips)
+Seat 4: p4 ($180 in chips)
+Seat 5: vil ($80 in chips)
+Seat 6: Hero ($50.71 in chips)
+vil: posts small blind $0.5
+Hero: posts big blind $1
+*** HOLE CARDS ***
+Dealt to Hero [As Ac]
+p1: folds
+p2: folds
+p3: folds
+p4: folds
+vil: raises $2.5 to $3
+Hero: raises $6 to $9
+vil: calls $6
+*** FLOP *** [5d 2s 9h]
+vil: checks
+Hero: bets $9
+vil: calls $9
+*** TURN *** [5d 2s 9h] [5h]
+vil: checks
+Hero: bets $11.88
+vil: raises $53.4 to $65.28 and is all-in
+Hero: calls $20.83 and is all-in
+Uncalled bet ($32.57) returned to vil
+*** RIVER *** [5d 2s 9h 5h] [Ad]
+*** SHOWDOWN ***
+Hero collected $95.42 from pot
+*** SUMMARY ***
+Total pot $101.42 | Rake $5 | Jackpot $1 | Bingo $0 | Fortune $0 | Tax $0
+"""
+    rep = analyze_hand_histories([aa_allin_hand], table_profile="standard", iterations=200)
+    turn_call = rep["hands"][0]["decisions"][-1]
+    assert turn_call["hero_action"] == "CALL"
+    assert turn_call["bet_to_call"] == pytest.approx(20.83)
+    assert turn_call["recommended_action"] == "CALL"
+    assert turn_call["status"] == "ok"
+
+
+
+
+
+
+
+
+
+
+
+

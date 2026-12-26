@@ -1,0 +1,1685 @@
+/**
+ * Offline Client-Side Poker Engine for Poker Advisor PWA (iPhone & Desktop)
+ * Zero backend required: 7-card bitmask evaluator, 2,000-run Monte Carlo equity,
+ * preflop JSON range lookup, and exploitative TAG postflop decision engine.
+ */
+(function (global) {
+  "use strict";
+
+  const RANKS = "23456789TJQKA";
+  const SUITS = "shdc";
+  const RANK_TO_IDX = {};
+  for (let i = 0; i < RANKS.length; i++) RANK_TO_IDX[RANKS[i]] = i;
+  const SUIT_TO_IDX = { s: 0, h: 1, d: 2, c: 3 };
+
+  const VALID_POSITIONS = ["UTG", "MP", "CO", "BTN", "SB", "BB"];
+
+  const FOUR_BET_STD_EARLY = new Set(["AA", "KK", "QQ", "AKs", "AKo"]);
+  const FOUR_BET_STD_LATE = new Set(["AA", "KK", "QQ", "JJ", "AKs", "AKo", "A5s"]);
+  const FOUR_BET_REC = new Set(["AA", "KK", "QQ", "AKs", "AKo"]);
+  const CALL_3BET_STD_OOP = new Set(["JJ", "TT", "99", "AQs", "AJs", "KQs", "AQo"]);
+  const CALL_3BET_STD_IP = new Set(["JJ", "TT", "99", "88", "AQs", "AJs", "ATs", "KQs", "KJs", "QJs", "JTs", "AQo"]);
+  const CALL_3BET_REC = new Set(["JJ", "TT", "99", "88", "77", "AQs", "AJs", "KQs", "QJs", "JTs", "AQo"]);
+  const DEFAULT_3BET_VILLAIN_RANGE = "TT+, AQs+, AKo, KQs";
+  const DEFAULT_5BET_VILLAIN_RANGE = "QQ+, AKs, AKo";
+  const FIVE_BET_SHOVE = new Set(["AA", "KK"]);
+  const FIVE_BET_CALL_STD = new Set(["QQ", "AKs"]);
+
+  function resolveHistoryRange(handHistory, profile) {
+    if (!Array.isArray(handHistory) || handHistory.length === 0) {
+      return { range: null, summary: null, priorReraise: false };
+    }
+    const events = new Set(handHistory.map((e) => String(e).trim().toLowerCase()).filter(Boolean));
+    const hasPf5Bet = events.has("pf_5bet");
+    const hasPf3Bet = events.has("pf_3bet");
+    const hasPfRaise = events.has("pf_raise");
+    const post4Bets = ["flop_4bet", "turn_4bet", "river_4bet"].filter((k) => events.has(k));
+    const postRaises = ["flop_raise", "turn_raise", "river_raise"].filter((k) => events.has(k));
+    const postBig = ["flop_big_bet", "turn_big_bet", "river_big_bet"].filter((k) => events.has(k));
+
+    if (hasPf5Bet) {
+      return { range: DEFAULT_5BET_VILLAIN_RANGE, summary: "Bote 5-Bet / All-in preflop (QQ+, AK)", priorReraise: true };
+    }
+    if (post4Bets.length > 0) {
+      const rng = profile === "recreational" ? "top 5%" : "top 7%";
+      const st = events.has("turn_4bet") ? "Turn" : "Flop";
+      return { range: rng, summary: `4-Bet / All-in en ${st} (${rng})`, priorReraise: true };
+    }
+    if ((hasPf3Bet && postRaises.length > 0) || postRaises.length >= 2) {
+      const rng = profile === "recreational" ? "top 8%" : "top 10%";
+      const lbl = hasPf3Bet ? "Bote 3-Bet + resubida" : "Múltiples resubidas";
+      return { range: rng, summary: `${lbl} (${rng})`, priorReraise: true };
+    }
+    if (postRaises.length > 0) {
+      const rng = profile === "recreational" ? "top 12%" : "top 16%";
+      const st = events.has("turn_raise") ? "Turn" : "Flop";
+      return { range: rng, summary: `Resubida en ${st} (${rng})`, priorReraise: true };
+    }
+    if (hasPf3Bet) {
+      return { range: DEFAULT_3BET_VILLAIN_RANGE, summary: "Bote 3-Bet preflop (Top 10%)", priorReraise: true };
+    }
+    if (postBig.length > 0) {
+      const rng = profile === "recreational" ? "top 30%" : "top 22%";
+      const st = events.has("turn_big_bet") ? "Turn" : "Flop";
+      return { range: rng, summary: `Apuesta fuerte en ${st} (${rng})`, priorReraise: false };
+    }
+    if (hasPfRaise) {
+      const rng = profile === "recreational" ? "top 32%" : "top 24%";
+      return { range: rng, summary: `Rival abrió preflop (${rng})`, priorReraise: false };
+    }
+    return { range: null, summary: null, priorReraise: false };
+  }
+
+  const ACTION_LABELS_ES = {
+    FOLD: "RETIRARSE",
+    CHECK: "PASAR GRATIS",
+    CALL: "IGUALAR (PAGAR)",
+    RAISE: "SUBIR / APOSTAR",
+  };
+
+  const POSITION_LABELS_ES = {
+    UTG: "UTG (primero en hablar)",
+    MP: "MP (posición media)",
+    CO: "CO (penúltimo)",
+    BTN: "BTN (Botón, mejor posición)",
+    SB: "SB (Ciega Pequeña)",
+    BB: "BB (Ciega Grande)",
+  };
+
+  const RANK_NAMES_ES = {
+    A: "As", K: "Rey", Q: "Reina", J: "Jota", T: "10",
+    "9": "9", "8": "8", "7": "7", "6": "6", "5": "5", "4": "4", "3": "3", "2": "2",
+  };
+
+  const RANK_PLURAL_ES = {
+    A: "Ases", K: "Reyes", Q: "Reinas", J: "Jotas", T: "10s",
+    "9": "9s", "8": "8s", "7": "7s", "6": "6s", "5": "5s", "4": "4s", "3": "3s", "2": "2s",
+  };
+
+  const HAND_ORDER_169 = [
+    "AA", "KK", "QQ", "AKs", "JJ", "AQs", "KQs", "AJs", "KJs", "TT",
+    "AKo", "ATs", "QJs", "KTs", "QTs", "JTs", "99", "AQo", "A9s", "KQo",
+    "88", "K9s", "T9s", "A8s", "Q9s", "J9s", "AJo", "A5s", "77", "A7s",
+    "KJo", "A4s", "A3s", "A6s", "QJo", "66", "K8s", "T8s", "A2s", "98s",
+    "J8s", "ATo", "Q8s", "K7s", "KTo", "55", "JTo", "87s", "QTo", "44",
+    "33", "22", "K6s", "97s", "K5s", "76s", "T7s", "K4s", "K3s", "K2s",
+    "Q7s", "86s", "65s", "J7s", "54s", "Q6s", "75s", "96s", "Q5s", "64s",
+    "Q4s", "Q3s", "T9o", "T6s", "Q2s", "A9o", "53s", "85s", "J6s", "J9o",
+    "K9o", "J5s", "Q9o", "43s", "74s", "J4s", "J3s", "95s", "J2s", "63s",
+    "A8o", "52s", "T5s", "84s", "T4s", "T3s", "42s", "T2s", "98o", "T8o",
+    "A5o", "A7o", "73s", "A4o", "32s", "94s", "93s", "J8o", "A3o", "62s",
+    "92s", "K8o", "A6o", "87o", "Q8o", "83s", "A2o", "82s", "97o", "72s",
+    "76o", "K7o", "65o", "T7o", "K6o", "86o", "54o", "K5o", "J7o", "75o",
+    "Q7o", "K4o", "K3o", "96o", "K2o", "64o", "Q6o", "53o", "85o", "T6o",
+    "Q5o", "43o", "Q4o", "Q3o", "74o", "Q2o", "J6o", "63o", "J5o", "95o",
+    "52o", "J4o", "J3o", "42o", "J2o", "84o", "T5o", "T4o", "32o", "T3o",
+    "73o", "T2o", "62o", "94o", "93o", "92o", "83o", "82o", "72o",
+  ];
+
+  // --- Precomputed 13-bit lookup tables (size 8192 = 2^13) ---
+  const POPCOUNT = new Uint8Array(8192);
+  const STRAIGHT_HIGH = new Uint8Array(8192);
+  const TOP1_RANK = new Uint8Array(8192);
+  const TOP2_SCORE = new Int32Array(8192);
+  const TOP3_SCORE = new Int32Array(8192);
+  const TOP5_SCORE = new Int32Array(8192);
+
+  const STRAIGHT_MASKS = [
+    [0b1111100000000, 12],
+    [0b0111110000000, 11],
+    [0b0011111000000, 10],
+    [0b0001111100000, 9],
+    [0b0000111110000, 8],
+    [0b0000011111000, 7],
+    [0b0000001111100, 6],
+    [0b0000000111110, 5],
+    [0b0000000011111, 4],
+    [0b1000000001111, 3], // Wheel: A-2-3-4-5
+  ];
+
+  (function initLookupTables() {
+    for (let mask = 0; mask < 8192; mask++) {
+      let cnt = 0;
+      const bits = [];
+      for (let r = 12; r >= 0; r--) {
+        if ((mask & (1 << r)) !== 0) {
+          cnt++;
+          if (bits.length < 5) bits.push(r);
+        }
+      }
+      POPCOUNT[mask] = cnt;
+      TOP1_RANK[mask] = bits.length > 0 ? bits[0] : 0;
+      TOP2_SCORE[mask] = bits.length >= 2 ? (bits[0] << 4) | bits[1] : (bits[0] || 0);
+      TOP3_SCORE[mask] =
+        bits.length >= 3
+          ? (bits[0] << 8) | (bits[1] << 4) | bits[2]
+          : TOP2_SCORE[mask];
+      TOP5_SCORE[mask] =
+        bits.length >= 5
+          ? (bits[0] << 16) | (bits[1] << 12) | (bits[2] << 8) | (bits[3] << 4) | bits[4]
+          : TOP3_SCORE[mask];
+
+      for (let i = 0; i < STRAIGHT_MASKS.length; i++) {
+        if ((mask & STRAIGHT_MASKS[i][0]) === STRAIGHT_MASKS[i][0]) {
+          STRAIGHT_HIGH[mask] = STRAIGHT_MASKS[i][1];
+          break;
+        }
+      }
+    }
+  })();
+
+  // Precompute all 1,326 canonical two-card combos (packed as (c1 << 6) | c2 where card = rank*4 + suit)
+  const CANONICAL_COMBOS = {};
+  (function initCanonicalCombos() {
+    for (let c1 = 0; c1 < 52; c1++) {
+      const r1 = c1 >> 2;
+      const s1 = c1 & 3;
+      for (let c2 = c1 + 1; c2 < 52; c2++) {
+        const r2 = c2 >> 2;
+        const s2 = c2 & 3;
+        let key;
+        if (r1 === r2) {
+          key = RANKS[r1] + RANKS[r2];
+        } else {
+          const hi = r1 > r2 ? RANKS[r1] : RANKS[r2];
+          const lo = r1 > r2 ? RANKS[r2] : RANKS[r1];
+          key = hi + lo + (s1 === s2 ? "s" : "o");
+        }
+        if (!CANONICAL_COMBOS[key]) CANONICAL_COMBOS[key] = [];
+        CANONICAL_COMBOS[key].push([c1, c2]);
+      }
+    }
+  })();
+
+  /**
+   * Exact, allocation-free evaluator for 5, 6, or 7 cards (card int 0..51, rank = c>>2, suit = c&3).
+   * Higher score = stronger hand. Category = score >> 20 (0=High Card .. 8=Straight Flush).
+   */
+  function evaluateCards(cards, len) {
+    let s0 = 0, s1 = 0, s2 = 0, s3 = 0;
+    let m1 = 0, m2 = 0, m3 = 0, m4 = 0;
+
+    for (let i = 0; i < len; i++) {
+      const c = cards[i];
+      const b = 1 << (c >> 2);
+      const suit = c & 3;
+      if (suit === 0) s0 |= b;
+      else if (suit === 1) s1 |= b;
+      else if (suit === 2) s2 |= b;
+      else s3 |= b;
+
+      m4 |= m3 & b;
+      m3 |= m2 & b;
+      m2 |= m1 & b;
+      m1 |= b;
+    }
+
+    // Flush / Straight Flush check (impossible to co-occur with Quads or Full House in <= 7 cards)
+    let flushMask = 0;
+    if (POPCOUNT[s0] >= 5) flushMask = s0;
+    else if (POPCOUNT[s1] >= 5) flushMask = s1;
+    else if (POPCOUNT[s2] >= 5) flushMask = s2;
+    else if (POPCOUNT[s3] >= 5) flushMask = s3;
+
+    if (flushMask !== 0) {
+      const sf = STRAIGHT_HIGH[flushMask];
+      if (sf !== 0) return (8 << 20) | sf;
+      return (5 << 20) | TOP5_SCORE[flushMask];
+    }
+
+    if (m4 !== 0) {
+      const qr = TOP1_RANK[m4];
+      const kicker = TOP1_RANK[m1 ^ m4];
+      return (7 << 20) | (qr << 4) | kicker;
+    }
+
+    if (m3 !== 0) {
+      const tr = TOP1_RANK[m3];
+      const remPairs = m2 ^ (1 << tr);
+      if (remPairs !== 0) {
+        const pr = TOP1_RANK[remPairs];
+        return (6 << 20) | (tr << 4) | pr;
+      }
+    }
+
+    const st = STRAIGHT_HIGH[m1];
+    if (st !== 0) return (4 << 20) | st;
+
+    if (m3 !== 0) {
+      const tr = TOP1_RANK[m3];
+      return (3 << 20) | (tr << 8) | TOP2_SCORE[m1 ^ (1 << tr)];
+    }
+
+    if (m2 !== 0) {
+      const hiP = TOP1_RANK[m2];
+      const remP = m2 ^ (1 << hiP);
+      if (remP !== 0) {
+        const loP = TOP1_RANK[remP];
+        const kicker = TOP1_RANK[m1 ^ (1 << hiP) ^ (1 << loP)];
+        return (2 << 20) | (hiP << 8) | (loP << 4) | kicker;
+      }
+      return (1 << 20) | (hiP << 12) | TOP3_SCORE[m1 ^ (1 << hiP)];
+    }
+
+    return TOP5_SCORE[m1];
+  }
+
+  // Fast specialized 7-card evaluator with direct scalar args for zero-overhead Monte Carlo loop
+  function evaluate7(c0, c1, c2, c3, c4, c5, c6) {
+    let s0 = 0, s1 = 0, s2 = 0, s3 = 0;
+    let m1 = 0, m2 = 0, m3 = 0, m4 = 0;
+
+    let b, suit;
+    // Unrolled 7 cards
+    b = 1 << (c0 >> 2); suit = c0 & 3;
+    if (suit === 0) s0 |= b; else if (suit === 1) s1 |= b; else if (suit === 2) s2 |= b; else s3 |= b;
+    m1 = b;
+
+    b = 1 << (c1 >> 2); suit = c1 & 3;
+    if (suit === 0) s0 |= b; else if (suit === 1) s1 |= b; else if (suit === 2) s2 |= b; else s3 |= b;
+    m2 = m1 & b; m1 |= b;
+
+    b = 1 << (c2 >> 2); suit = c2 & 3;
+    if (suit === 0) s0 |= b; else if (suit === 1) s1 |= b; else if (suit === 2) s2 |= b; else s3 |= b;
+    m3 = m2 & b; m2 |= m1 & b; m1 |= b;
+
+    b = 1 << (c3 >> 2); suit = c3 & 3;
+    if (suit === 0) s0 |= b; else if (suit === 1) s1 |= b; else if (suit === 2) s2 |= b; else s3 |= b;
+    m4 = m3 & b; m3 |= m2 & b; m2 |= m1 & b; m1 |= b;
+
+    b = 1 << (c4 >> 2); suit = c4 & 3;
+    if (suit === 0) s0 |= b; else if (suit === 1) s1 |= b; else if (suit === 2) s2 |= b; else s3 |= b;
+    m4 |= m3 & b; m3 |= m2 & b; m2 |= m1 & b; m1 |= b;
+
+    b = 1 << (c5 >> 2); suit = c5 & 3;
+    if (suit === 0) s0 |= b; else if (suit === 1) s1 |= b; else if (suit === 2) s2 |= b; else s3 |= b;
+    m4 |= m3 & b; m3 |= m2 & b; m2 |= m1 & b; m1 |= b;
+
+    b = 1 << (c6 >> 2); suit = c6 & 3;
+    if (suit === 0) s0 |= b; else if (suit === 1) s1 |= b; else if (suit === 2) s2 |= b; else s3 |= b;
+    m4 |= m3 & b; m3 |= m2 & b; m2 |= m1 & b; m1 |= b;
+
+    let flushMask = 0;
+    if (POPCOUNT[s0] >= 5) flushMask = s0;
+    else if (POPCOUNT[s1] >= 5) flushMask = s1;
+    else if (POPCOUNT[s2] >= 5) flushMask = s2;
+    else if (POPCOUNT[s3] >= 5) flushMask = s3;
+
+    if (flushMask !== 0) {
+      const sf = STRAIGHT_HIGH[flushMask];
+      if (sf !== 0) return (8 << 20) | sf;
+      return (5 << 20) | TOP5_SCORE[flushMask];
+    }
+    if (m4 !== 0) {
+      const qr = TOP1_RANK[m4];
+      return (7 << 20) | (qr << 4) | TOP1_RANK[m1 ^ m4];
+    }
+    if (m3 !== 0) {
+      const tr = TOP1_RANK[m3];
+      const remPairs = m2 ^ (1 << tr);
+      if (remPairs !== 0) return (6 << 20) | (tr << 4) | TOP1_RANK[remPairs];
+    }
+    const st = STRAIGHT_HIGH[m1];
+    if (st !== 0) return (4 << 20) | st;
+    if (m3 !== 0) {
+      const tr = TOP1_RANK[m3];
+      return (3 << 20) | (tr << 8) | TOP2_SCORE[m1 ^ (1 << tr)];
+    }
+    if (m2 !== 0) {
+      const hiP = TOP1_RANK[m2];
+      const remP = m2 ^ (1 << hiP);
+      if (remP !== 0) {
+        const loP = TOP1_RANK[remP];
+        return (2 << 20) | (hiP << 8) | (loP << 4) | TOP1_RANK[m1 ^ (1 << hiP) ^ (1 << loP)];
+      }
+      return (1 << 20) | (hiP << 12) | TOP3_SCORE[m1 ^ (1 << hiP)];
+    }
+    return TOP5_SCORE[m1];
+  }
+
+  function normalizeCard(card) {
+    let raw = String(card).trim();
+    if (raw.startsWith("10") && raw.length === 3) raw = "T" + raw[2];
+    if (raw.length !== 2) throw new Error("Carta inválida: " + card);
+    const r = raw[0].toUpperCase();
+    const s = raw[1].toLowerCase();
+    if (!(r in RANK_TO_IDX) || !(s in SUIT_TO_IDX)) throw new Error("Carta inválida: " + card);
+    return r + s;
+  }
+
+  function cardToInt(card) {
+    const norm = normalizeCard(card);
+    return (RANK_TO_IDX[norm[0]] << 2) | SUIT_TO_IDX[norm[1]];
+  }
+
+  function canonicalizeStartingHand(heroCards) {
+    const c1 = normalizeCard(heroCards[0]);
+    const c2 = normalizeCard(heroCards[1]);
+    if (c1 === c2) throw new Error("Carta duplicada en la mano.");
+    const i1 = RANK_TO_IDX[c1[0]], i2 = RANK_TO_IDX[c2[0]];
+    if (i1 === i2) return c1[0] + c2[0];
+    const hi = i1 > i2 ? c1[0] : c2[0];
+    const lo = i1 > i2 ? c2[0] : c1[0];
+    return hi + lo + (c1[1] === c2[1] ? "s" : "o");
+  }
+
+  function describeCanonicalHand(canonical) {
+    if (canonical.length === 2 && canonical[0] === canonical[1]) {
+      return "Pareja de " + RANK_PLURAL_ES[canonical[0]];
+    }
+    const r1 = RANK_NAMES_ES[canonical[0]];
+    const r2 = RANK_NAMES_ES[canonical[1]];
+    return canonical.endsWith("s")
+      ? r1 + " y " + r2 + " del mismo palo"
+      : r1 + " y " + r2 + " de distinto palo";
+  }
+
+  function expandToken(token) {
+    const tok = token.trim();
+    const low = tok.toLowerCase();
+    if (!tok || low === "random" || low === "aleatorio" || low === "any" || low === "100%" || low === "*") {
+      const all = [];
+      for (const k in CANONICAL_COMBOS) all.push(...CANONICAL_COMBOS[k]);
+      return all;
+    }
+
+    const pctMatch = tok.match(/^(?:top\s*)?(\d+(?:\.\d+)?)\s*%$/i);
+    if (pctMatch) {
+      const pct = Math.max(0.5, Math.min(100, parseFloat(pctMatch[1])));
+      const target = Math.max(1, Math.round(1326 * (pct / 100)));
+      const acc = [];
+      for (let i = 0; i < HAND_ORDER_169.length; i++) {
+        acc.push(...CANONICAL_COMBOS[HAND_ORDER_169[i]]);
+        if (acc.length >= target) break;
+      }
+      return acc;
+    }
+
+    const compact = tok.replace(/\s+/g, "");
+    if (
+      compact.length === 4 &&
+      compact[0].toUpperCase() in RANK_TO_IDX &&
+      compact[1].toLowerCase() in SUIT_TO_IDX &&
+      compact[2].toUpperCase() in RANK_TO_IDX &&
+      compact[3].toLowerCase() in SUIT_TO_IDX
+    ) {
+      const c1 = cardToInt(compact.slice(0, 2));
+      const c2 = cardToInt(compact.slice(2, 4));
+      if (c1 === c2) throw new Error("Combo rival duplicado: " + token);
+      return [c1 < c2 ? [c1, c2] : [c2, c1]];
+    }
+
+    if (compact.includes("-")) {
+      const [left, right] = compact.split("-");
+      if (left.length === 2 && right.length === 2 && left[0].toUpperCase() === left[1].toUpperCase() && right[0].toUpperCase() === right[1].toUpperCase()) {
+        const i1 = RANK_TO_IDX[left[0].toUpperCase()], i2 = RANK_TO_IDX[right[0].toUpperCase()];
+        const out = [];
+        for (let idx = Math.min(i1, i2); idx <= Math.max(i1, i2); idx++) {
+          out.push(...CANONICAL_COMBOS[RANKS[idx] + RANKS[idx]]);
+        }
+        return out;
+      }
+      if ((left.length === 2 || left.length === 3) && right.length === left.length && left[0].toUpperCase() === right[0].toUpperCase()) {
+        const hiR = left[0].toUpperCase();
+        const hiIdx = RANK_TO_IDX[hiR];
+        const i1 = RANK_TO_IDX[left[1].toUpperCase()], i2 = RANK_TO_IDX[right[1].toUpperCase()];
+        const suf = left.length === 3 ? left[2].toLowerCase() : "";
+        const out = [];
+        for (let idx = Math.min(i1, i2); idx <= Math.min(hiIdx - 1, Math.max(i1, i2)); idx++) {
+          const r2 = RANKS[idx];
+          if (suf === "s" || suf === "o") out.push(...CANONICAL_COMBOS[hiR + r2 + suf]);
+          else {
+            out.push(...CANONICAL_COMBOS[hiR + r2 + "s"]);
+            out.push(...CANONICAL_COMBOS[hiR + r2 + "o"]);
+          }
+        }
+        return out;
+      }
+    }
+
+    if (compact.endsWith("+")) {
+      const base = compact.slice(0, -1);
+      if (base.length === 2 && base[0].toUpperCase() === base[1].toUpperCase()) {
+        const out = [];
+        for (let idx = RANK_TO_IDX[base[0].toUpperCase()]; idx < 13; idx++) {
+          out.push(...CANONICAL_COMBOS[RANKS[idx] + RANKS[idx]]);
+        }
+        return out;
+      }
+      if (base.length === 2 || base.length === 3) {
+        const r1 = base[0].toUpperCase(), r2 = base[1].toUpperCase();
+        const i1 = RANK_TO_IDX[r1], i2 = RANK_TO_IDX[r2];
+        const hiR = i1 > i2 ? r1 : r2;
+        const loI = Math.min(i1, i2), hiI = Math.max(i1, i2);
+        const suf = base.length === 3 ? base[2].toLowerCase() : "";
+        const out = [];
+        for (let idx = loI; idx < hiI; idx++) {
+          const k = RANKS[idx];
+          if (suf === "s" || suf === "o") out.push(...CANONICAL_COMBOS[hiR + k + suf]);
+          else {
+            out.push(...CANONICAL_COMBOS[hiR + k + "s"]);
+            out.push(...CANONICAL_COMBOS[hiR + k + "o"]);
+          }
+        }
+        return out;
+      }
+    }
+
+    if (compact.length === 2) {
+      const r1 = compact[0].toUpperCase(), r2 = compact[1].toUpperCase();
+      if (r1 === r2) return [...CANONICAL_COMBOS[r1 + r2]];
+      const hi = RANK_TO_IDX[r1] > RANK_TO_IDX[r2] ? r1 : r2;
+      const lo = RANK_TO_IDX[r1] > RANK_TO_IDX[r2] ? r2 : r1;
+      return [...CANONICAL_COMBOS[hi + lo + "s"], ...CANONICAL_COMBOS[hi + lo + "o"]];
+    }
+
+    if (compact.length === 3) {
+      const r1 = compact[0].toUpperCase(), r2 = compact[1].toUpperCase(), suf = compact[2].toLowerCase();
+      const hi = RANK_TO_IDX[r1] > RANK_TO_IDX[r2] ? r1 : r2;
+      const lo = RANK_TO_IDX[r1] > RANK_TO_IDX[r2] ? r2 : r1;
+      return [...CANONICAL_COMBOS[hi + lo + suf]];
+    }
+
+    throw new Error("Rango rival inválido: " + token);
+  }
+
+  function expandVillainRange(villainRange, deadSet) {
+    if (!villainRange) return null;
+    const str = String(villainRange).trim();
+    const low = str.toLowerCase();
+    if (!str || low === "random" || low === "aleatorio" || low === "any" || low === "100%" || low === "*") {
+      return null;
+    }
+    const tokens = str.split(",").map((s) => s.trim()).filter(Boolean);
+    const seen = new Set();
+    const out = [];
+    for (let i = 0; i < tokens.length; i++) {
+      const pairs = expandToken(tokens[i]);
+      for (let j = 0; j < pairs.length; j++) {
+        const c1 = pairs[j][0], c2 = pairs[j][1];
+        if (!deadSet.has(c1) && !deadSet.has(c2)) {
+          const key = (c1 << 6) | c2;
+          if (!seen.has(key)) {
+            seen.add(key);
+            out.push([c1, c2]);
+          }
+        }
+      }
+    }
+    if (out.length === 0) throw new Error("El rango rival no tiene manos posibles con estas cartas.");
+    return out;
+  }
+
+  // Fast Mulberry32 PRNG for optional deterministic seeding; Math.random otherwise
+  function makeRng(seed) {
+    if (seed == null) return Math.random;
+    let a = seed >>> 0;
+    return function () {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const STRAIGHT_MASKS_13 = [0b1000000001111];
+  for (let sh = 0; sh < 9; sh++) STRAIGHT_MASKS_13.push(0b11111 << sh);
+
+  function popcount13(x) {
+    let n = 0;
+    while (x) {
+      x &= x - 1;
+      n++;
+    }
+    return n;
+  }
+
+  function weightCombosForBoard(combos, bInts, boardFilter) {
+    if (!combos || combos.length === 0 || bInts.length < 3 || !boardFilter) return combos;
+    const airW = boardFilter.air_weight ?? 0.25;
+    const drawW = boardFilter.draw_weight ?? 0.85;
+    const underpairW = boardFilter.underpair_weight ?? 0.35;
+    const isRiver = bInts.length === 5;
+
+    const bRankSet = new Set();
+    let bRankMask = 0;
+    const bSuitCounts = [0, 0, 0, 0];
+    for (let i = 0; i < bInts.length; i++) {
+      const r = bInts[i] >> 2;
+      const s = bInts[i] & 3;
+      bRankSet.add(r);
+      bRankMask |= 1 << r;
+      bSuitCounts[s]++;
+    }
+    const sortedUniq = Array.from(bRankSet).sort((a, b) => b - a);
+    const bSecond = sortedUniq.length > 1 ? sortedUniq[1] : sortedUniq[0];
+
+    const weighted = [];
+    for (let i = 0; i < combos.length; i++) {
+      const pair = combos[i];
+      const c1 = pair[0], c2 = pair[1];
+      const r1 = c1 >> 2, s1 = c1 & 3;
+      const r2 = c2 >> 2, s2 = c2 & 3;
+      const fullMask = bRankMask | (1 << r1) | (1 << r2);
+
+      const hitsBoard = bRankSet.has(r1) || bRankSet.has(r2);
+      const strongPp = r1 === r2 && r1 >= bSecond;
+      const madeFlush = (s1 === s2 && bSuitCounts[s1] >= 3) || bSuitCounts[s1] >= 4 || bSuitCounts[s2] >= 4;
+      let madeStraight = false;
+      for (let m = 0; m < STRAIGHT_MASKS_13.length; m++) {
+        const sm = STRAIGHT_MASKS_13[m];
+        if ((fullMask & sm) === sm && (bRankMask & sm) !== sm) {
+          madeStraight = true;
+          break;
+        }
+      }
+
+      let w;
+      if (hitsBoard || strongPp || madeFlush || madeStraight) {
+        w = 1.0;
+      } else if (r1 === r2) {
+        w = underpairW;
+      } else if (!isRiver) {
+        const flushDraw =
+          (s1 === s2 && bSuitCounts[s1] === 2) ||
+          (bSuitCounts[s1] === 3 && r1 >= 8) ||
+          (bSuitCounts[s2] === 3 && r2 >= 8);
+        if (flushDraw) {
+          w = drawW;
+        } else {
+          let completers = 0;
+          for (let m = 0; m < STRAIGHT_MASKS_13.length; m++) {
+            const sm = STRAIGHT_MASKS_13[m];
+            const missing = sm & ~fullMask;
+            if (missing && (missing & (missing - 1)) === 0) {
+              if ((bRankMask & sm) !== (sm & ~missing)) completers |= missing;
+            }
+          }
+          const compCnt = popcount13(completers);
+          if (compCnt >= 2) w = drawW * 0.9;
+          else if (compCnt === 1) w = Math.max(airW * 1.5, 0.32);
+          else if (r1 === 12 || r2 === 12) w = Math.min(0.5, airW * 1.35);
+          else w = airW;
+        }
+      } else {
+        w = airW;
+      }
+
+      const copies = Math.max(1, Math.round(w * 10));
+      for (let k = 0; k < copies; k++) weighted.push(pair);
+    }
+    return weighted.length ? weighted : combos;
+  }
+
+  function calculateEquityDetailed(heroCards, boardCards = [], numOpponents = 1, villainRange = null, iterations = 2000, seed = null, boardFilter = null) {
+    const t0 = performance.now();
+    if (heroCards.length !== 2) throw new Error("Se requieren 2 cartas de mano.");
+    if (![0, 3, 4, 5].includes(boardCards.length)) throw new Error("Las cartas de mesa deben ser 0, 3, 4 o 5.");
+
+    const h0 = cardToInt(heroCards[0]);
+    const h1 = cardToInt(heroCards[1]);
+    const bInts = boardCards.map(cardToInt);
+    const dead = new Set([h0, h1, ...bInts]);
+    if (dead.size !== 2 + bInts.length) throw new Error("Cartas duplicadas detectadas.");
+
+    const rem = new Int32Array(52 - dead.size);
+    let remLen = 0;
+    for (let c = 0; c < 52; c++) {
+      if (!dead.has(c)) rem[remLen++] = c;
+    }
+
+    const boardLen = bInts.length;
+    const boardNeeded = 5 - boardLen;
+    let validCombos = expandVillainRange(villainRange, dead);
+    if (validCombos !== null && boardFilter !== null && boardLen >= 3) {
+      validCombos = weightCombosForBoard(validCombos, bInts, boardFilter);
+    }
+    const rand = makeRng(seed);
+
+    const fixedHeroScore = boardNeeded === 0 ? evaluate7(bInts[0], bInts[1], bInts[2], bInts[3], bInts[4], h0, h1) : -1;
+
+    let wins = 0;
+    let ties = 0;
+    let totalShare = 0;
+
+    if (validCombos === null) {
+      const drawCount = boardNeeded + 2 * numOpponents;
+      const deck = new Int32Array(rem);
+
+      for (let iter = 0; iter < iterations; iter++) {
+        // Partial Fisher-Yates shuffle of first drawCount slots (O(drawCount), zero allocations!)
+        for (let k = 0; k < drawCount; k++) {
+          const j = k + ((rand() * (remLen - k)) | 0);
+          const tmp = deck[k];
+          deck[k] = deck[j];
+          deck[j] = tmp;
+        }
+
+        const b0 = boardLen > 0 ? bInts[0] : deck[0];
+        const b1 = boardLen > 1 ? bInts[1] : deck[1 - boardLen];
+        const b2 = boardLen > 2 ? bInts[2] : deck[2 - boardLen];
+        const b3 = boardLen > 3 ? bInts[3] : deck[3 - boardLen];
+        const b4 = boardLen > 4 ? bInts[4] : deck[4 - boardLen];
+
+        const heroScore = fixedHeroScore !== -1 ? fixedHeroScore : evaluate7(b0, b1, b2, b3, b4, h0, h1);
+
+        let lost = false;
+        let tieVillains = 0;
+        let off = boardNeeded;
+        for (let opp = 0; opp < numOpponents; opp++) {
+          const vScore = evaluate7(b0, b1, b2, b3, b4, deck[off], deck[off + 1]);
+          off += 2;
+          if (vScore > heroScore) {
+            lost = true;
+            break;
+          }
+          if (vScore === heroScore) tieVillains++;
+        }
+
+        if (!lost) {
+          if (tieVillains === 0) {
+            wins++;
+            totalShare += 1.0;
+          } else {
+            ties++;
+            totalShare += 1.0 / (tieVillains + 1);
+          }
+        }
+      }
+    } else {
+      const extraOpps = numOpponents - 1;
+      const extraDraw = boardNeeded + 2 * extraOpps;
+      const comboLen = validCombos.length;
+      const deck = new Int32Array(rem);
+
+      for (let iter = 0; iter < iterations; iter++) {
+        const pair = validCombos[(rand() * comboLen) | 0];
+        const v1c0 = pair[0], v1c1 = pair[1];
+
+        if (extraDraw === 0) {
+          const v1Score = evaluate7(bInts[0], bInts[1], bInts[2], bInts[3], bInts[4], v1c0, v1c1);
+          if (fixedHeroScore > v1Score) {
+            wins++;
+            totalShare += 1.0;
+          } else if (fixedHeroScore === v1Score) {
+            ties++;
+            totalShare += 0.5;
+          }
+          continue;
+        }
+
+        // Sample extraDraw cards avoiding v1c0 and v1c1
+        let picked = 0;
+        let availEnd = remLen;
+        while (picked < extraDraw) {
+          const j = picked + ((rand() * (availEnd - picked)) | 0);
+          const card = deck[j];
+          if (card === v1c0 || card === v1c1) {
+            availEnd--;
+            deck[j] = deck[availEnd];
+            deck[availEnd] = card;
+          } else {
+            deck[j] = deck[picked];
+            deck[picked] = card;
+            picked++;
+          }
+        }
+
+        const b0 = boardLen > 0 ? bInts[0] : deck[0];
+        const b1 = boardLen > 1 ? bInts[1] : deck[1 - boardLen];
+        const b2 = boardLen > 2 ? bInts[2] : deck[2 - boardLen];
+        const b3 = boardLen > 3 ? bInts[3] : deck[3 - boardLen];
+        const b4 = boardLen > 4 ? bInts[4] : deck[4 - boardLen];
+
+        const heroScore = fixedHeroScore !== -1 ? fixedHeroScore : evaluate7(b0, b1, b2, b3, b4, h0, h1);
+        const v1Score = evaluate7(b0, b1, b2, b3, b4, v1c0, v1c1);
+        if (v1Score > heroScore) continue;
+
+        let lost = false;
+        let tieVillains = v1Score === heroScore ? 1 : 0;
+        let off = boardNeeded;
+        for (let opp = 0; opp < extraOpps; opp++) {
+          const vScore = evaluate7(b0, b1, b2, b3, b4, deck[off], deck[off + 1]);
+          off += 2;
+          if (vScore > heroScore) {
+            lost = true;
+            break;
+          }
+          if (vScore === heroScore) tieVillains++;
+        }
+
+        if (!lost) {
+          if (tieVillains === 0) {
+            wins++;
+            totalShare += 1.0;
+          } else {
+            ties++;
+            totalShare += 1.0 / (tieVillains + 1);
+          }
+        }
+      }
+    }
+
+    const elapsedMs = performance.now() - t0;
+    return {
+      equity: totalShare / iterations,
+      win_rate: wins / iterations,
+      tie_rate: ties / iterations,
+      iterations,
+      elapsed_ms: elapsedMs,
+    };
+  }
+
+  function calculatePotOdds(pot, betToCall) {
+    if (betToCall <= 0) return 0.0;
+    const total = pot + betToCall;
+    return total > 0 ? betToCall / total : 0.0;
+  }
+
+  function countStraightOuts(heroNorm, boardNorm) {
+    if (boardNorm.length !== 3 && boardNorm.length !== 4) return 0;
+    let boardMask = 0;
+    for (const c of boardNorm) boardMask |= 1 << RANK_TO_IDX[c[0]];
+    let fullMask = boardMask;
+    for (const c of heroNorm) fullMask |= 1 << RANK_TO_IDX[c[0]];
+
+    if (STRAIGHT_HIGH[fullMask] !== 0) return 0;
+
+    const visible = new Set([...heroNorm, ...boardNorm]);
+    let outs = 0;
+    for (let rIdx = 0; rIdx < 13; rIdx++) {
+      const bit = 1 << rIdx;
+      if (STRAIGHT_HIGH[fullMask | bit] !== 0 && STRAIGHT_HIGH[boardMask | bit] === 0) {
+        for (let s = 0; s < 4; s++) {
+          if (!visible.has(RANKS[rIdx] + SUITS[s])) outs++;
+        }
+      }
+    }
+    return outs;
+  }
+
+  function analyzePostflopHand(heroCards, boardCards) {
+    const heroNorm = heroCards.map(normalizeCard);
+    const boardNorm = boardCards.map(normalizeCard);
+    const allInts = [...heroNorm, ...boardNorm].map(cardToInt);
+    const score = evaluateCards(allInts, allInts.length);
+    const cat = score >> 20; // 0=High Card .. 8=Straight Flush
+    // Map to treys-equivalent rank_class (9=High Card .. 1=Straight Flush)
+    const rankClass = 9 - cat;
+    const handStrength = Math.min(1, Math.max(0.05, (cat + 0.5) / 9.0));
+
+    let flushDraw = false;
+    if ((boardNorm.length === 3 || boardNorm.length === 4) && rankClass > 4) {
+      for (let s = 0; s < 4; s++) {
+        const suitChar = SUITS[s];
+        const heroS = heroNorm.filter((c) => c[1] === suitChar).length;
+        const boardS = boardNorm.filter((c) => c[1] === suitChar).length;
+        if (heroS >= 1 && heroS + boardS === 4) {
+          flushDraw = true;
+          break;
+        }
+      }
+    }
+
+    const straightOuts = rankClass > 5 ? countStraightOuts(heroNorm, boardNorm) : 0;
+    let drawOuts = straightOuts;
+    if (flushDraw && straightOuts > 0) drawOuts = 9 + Math.max(1, Math.round(straightOuts * 0.75));
+    else if (flushDraw) drawOuts = 9;
+
+    const hasStrongDraw = (boardNorm.length === 3 || boardNorm.length === 4) && drawOuts >= 8;
+
+    const heroR = heroNorm.map((c) => RANK_TO_IDX[c[0]]);
+    const boardR = boardNorm.map((c) => RANK_TO_IDX[c[0]]).sort((a, b) => b - a);
+
+    let baseCat;
+    let isTopOrOverpair = false;
+    if (rankClass <= 7) isTopOrOverpair = true;
+    if (rankClass === 1) baseCat = "Escalera de color";
+    else if (rankClass === 2) baseCat = "Póker (4 cartas iguales)";
+    else if (rankClass === 3) baseCat = "Full House (trío + pareja)";
+    else if (rankClass === 4) baseCat = "Color completo (5 del mismo palo)";
+    else if (rankClass === 5) baseCat = "Escalera completa";
+    else if (rankClass === 6) baseCat = "Trío / Set";
+    else if (rankClass === 7) baseCat = "Doble pareja";
+    else if (rankClass === 8) {
+      if (heroR[0] === heroR[1] && heroR[0] > boardR[0]) {
+        baseCat = "Pareja superior a la mesa (Overpair)";
+        isTopOrOverpair = true;
+      } else if (boardR[0] === heroR[0] || boardR[0] === heroR[1]) {
+        baseCat = "Pareja máxima (Top Pair)";
+        isTopOrOverpair = true;
+      } else if (boardR.length > 1 && (boardR[1] === heroR[0] || boardR[1] === heroR[1])) baseCat = "Segunda pareja";
+      else if (heroR[0] === heroR[1]) baseCat = "Pareja en mano (media/baja)";
+      else if (boardR.includes(heroR[0]) || boardR.includes(heroR[1])) baseCat = "Pareja baja";
+      else baseCat = "Solo pareja común en mesa";
+    } else {
+      baseCat = "Carta alta (sin pareja)";
+    }
+
+    let categoryEs = baseCat;
+    if (rankClass === 9) {
+      if (flushDraw && straightOuts >= 4) categoryEs = `Proyecto combinado color + escalera (${drawOuts} outs)`;
+      else if (flushDraw) categoryEs = "Proyecto de color (9 outs / cartas útiles)";
+      else if (straightOuts >= 6) categoryEs = `Proyecto de escalera abierta (${straightOuts} outs)`;
+      else if (straightOuts >= 3) categoryEs = `Proyecto de escalera interna (${straightOuts} outs)`;
+    } else if (hasStrongDraw && rankClass >= 8) {
+      categoryEs = `${baseCat} + proyecto (${drawOuts} outs)`;
+    }
+
+    return {
+      score,
+      rank_class: rankClass,
+      hand_strength: handStrength,
+      category_es: categoryEs,
+      flush_draw: flushDraw,
+      straight_outs: straightOuts,
+      draw_outs: drawOuts,
+      has_strong_draw: hasStrongDraw,
+      is_top_or_overpair: isTopOrOverpair,
+    };
+  }
+
+  function fmtNum(val) {
+    return Math.abs(val - Math.round(val)) >= 0.05 ? val.toFixed(1) : String(Math.round(val));
+  }
+
+  function rangePct(handList) {
+    let combos = 0;
+    for (const h of handList) {
+      combos += h.length === 2 ? 6 : h.endsWith("s") ? 4 : 12;
+    }
+    return (combos / 1326) * 100;
+  }
+
+  // --- 3-Layer GTO + Bayesian Opponent Modeling + Calibrated Exploit (TAG v14) ---
+  const SUIT_SYM = { s: "♠", h: "♥", d: "♦", c: "♣" };
+  const BAYES_SPECS = {
+    vpip: { key: "vpip", short_es: "VPIP", b: 0.26, pStar: 0.25, m: 25, kappa: 0.55, cap: 0.10, minN: 20, zThr: 1.35 },
+    pfr: { key: "pfr", short_es: "PFR", b: 0.18, pStar: 0.19, m: 25, kappa: 0.50, cap: 0.08, minN: 20, zThr: 1.35 },
+    fold_to_3bet: { key: "fold_to_3bet", short_es: "Fold 3-Bet", b: 0.54, pStar: 0.55, m: 18, kappa: 0.60, cap: 0.12, minN: 6, zThr: 1.25 },
+    fold_to_flop_cbet: { key: "fold_to_flop_cbet", short_es: "Fold Flop", b: 0.45, pStar: 0.40, m: 18, kappa: 0.70, cap: 0.14, minN: 8, zThr: 1.25 },
+    fold_to_turn_bet: { key: "fold_to_turn_bet", short_es: "Fold Turn", b: 0.44, pStar: 0.40, m: 16, kappa: 0.70, cap: 0.14, minN: 6, zThr: 1.25 },
+    fold_to_river_bet: { key: "fold_to_river_bet", short_es: "Fold River", b: 0.45, pStar: 0.42, m: 16, kappa: 0.75, cap: 0.15, minN: 6, zThr: 1.25 },
+    postflop_agg: { key: "postflop_agg", short_es: "Agr. T/R", b: 0.33, pStar: 0.34, m: 20, kappa: 0.65, cap: 0.12, minN: 10, zThr: 1.25 },
+    wtsd: { key: "wtsd", short_es: "WTSD", b: 0.29, pStar: 0.28, m: 20, kappa: 0.65, cap: 0.12, minN: 12, zThr: 1.25 },
+  };
+
+  function computeBayesianEstimate(spec, k, n, pStarOverride = null) {
+    const kc = Math.max(0, Math.round(Number(k) || 0));
+    const nc = Math.max(kc, Math.round(Number(n) || 0));
+    const pStar = pStarOverride == null ? spec.pStar : Number(pStarOverride);
+    const denom = nc + spec.m;
+    const pHat = (kc + spec.m * spec.b) / denom;
+    const std = Math.sqrt(Math.max(1e-9, (pHat * (1 - pHat)) / (denom + 1)));
+    const zScore = (pHat - pStar) / std;
+    const rawShift = spec.kappa * (pHat - pStar);
+    const capped = Math.max(-spec.cap, Math.min(spec.cap, rawShift));
+    const damp = nc > 0 ? nc / (nc + 15) : 0;
+    const delta = capped * damp;
+    const armed = nc >= spec.minN && Math.abs(zScore) >= spec.zThr;
+    const direction = !armed ? "neutral" : pHat > pStar ? "over" : "under";
+    return {
+      key: spec.key,
+      short_es: spec.short_es,
+      k: kc,
+      n: nc,
+      p_star: Math.round(pStar * 10000) / 10000,
+      p_hat: Math.round(pHat * 10000) / 10000,
+      std: Math.round(std * 10000) / 10000,
+      z_score: Math.round(zScore * 100) / 100,
+      delta: Math.round(delta * 10000) / 10000,
+      armed,
+      direction,
+    };
+  }
+
+  function buildBayesianPoolProfile(rawCounts) {
+    const counts = rawCounts || {};
+    const metrics = {};
+    let armedCount = 0;
+    let totalObs = 0;
+    for (const key of Object.keys(BAYES_SPECS)) {
+      const pair = counts[key] || {};
+      const est = computeBayesianEstimate(BAYES_SPECS[key], pair.k || 0, pair.n || 0);
+      metrics[key] = est;
+      totalObs += est.n;
+      if (est.armed) armedCount++;
+    }
+    return { metrics, armed_count: armedCount, total_observations: totalObs };
+  }
+
+  function analyzeBlockers(heroCards, boardCards, rankClass) {
+    if (!boardCards || boardCards.length < 3) {
+      return { nut_flush_blocker: false, straight_blocker: false, top_value_blocker: false, unblocks_missed_draws: false, bluff_bonus: 0, call_bonus: 0, tags: [], summary_es: null };
+    }
+    const heroNorm = heroCards.map(normalizeCard);
+    const boardNorm = boardCards.map(normalizeCard);
+    const heroR = heroNorm.map((c) => RANK_TO_IDX[c[0]]);
+    const boardR = boardNorm.map((c) => RANK_TO_IDX[c[0]]);
+    const boardRSet = new Set(boardR);
+    const topBoardR = Math.max(...boardR);
+    const suitCnt = { s: 0, h: 0, d: 0, c: 0 };
+    const suitRanks = { s: new Set(), h: new Set(), d: new Set(), c: new Set() };
+    for (const c of boardNorm) {
+      suitCnt[c[1]]++;
+      suitRanks[c[1]].add(RANK_TO_IDX[c[0]]);
+    }
+    let nutFlush = false, straightBlk = false, topValBlk = false, unblockMiss = false;
+    let bluffBonus = 0, callBonus = 0;
+    const tags = [];
+
+    for (const s of ["s", "h", "d", "c"]) {
+      if (suitCnt[s] >= 3 && rankClass > 4) {
+        let hiAvail = 12;
+        for (let r = 12; r >= 0; r--) {
+          if (!suitRanks[s].has(r)) { hiAvail = r; break; }
+        }
+        for (const c of heroNorm) {
+          if (c[1] === s && RANK_TO_IDX[c[0]] === hiAvail) {
+            nutFlush = true;
+            bluffBonus += boardNorm.length === 5 ? 0.055 : 0.035;
+            callBonus += 0.025;
+            tags.push(`Bloqueas color máximo (${c[0]}${SUIT_SYM[s]})`);
+            break;
+          }
+        }
+      }
+    }
+    if (boardNorm.length >= 4 && rankClass > 5) {
+      const wins = [[12, 0, 1, 2, 3]];
+      for (let st = 0; st < 9; st++) wins.push([st, st + 1, st + 2, st + 3, st + 4]);
+      let bestHits = 0;
+      const comp = new Set();
+      for (const w of wins) {
+        const pres = w.filter((r) => boardRSet.has(r));
+        if (pres.length >= 3) {
+          const miss = w.filter((r) => !boardRSet.has(r));
+          if (pres.length > bestHits) {
+            bestHits = pres.length;
+            comp.clear();
+            miss.forEach((m) => comp.add(m));
+          } else if (pres.length === bestHits) {
+            miss.forEach((m) => comp.add(m));
+          }
+        }
+      }
+      if (bestHits >= 3 && heroR.some((r) => comp.has(r))) {
+        straightBlk = true;
+        bluffBonus += bestHits >= 4 ? 0.035 : 0.02;
+        callBonus += 0.015;
+        const rk = RANKS[heroR.find((r) => comp.has(r))];
+        tags.push(`Bloqueas escalera (${rk})`);
+      }
+    }
+    if (heroR.includes(topBoardR) && rankClass >= 8) {
+      topValBlk = true;
+      callBonus += 0.015;
+      tags.push(`Bloqueas trío/dobles de ${RANKS[topBoardR]}`);
+    }
+    if (boardNorm.length === 5 && rankClass === 8) {
+      const bricked = ["s", "h", "d", "c"].filter((s) => suitCnt[s] === 2);
+      if (bricked.length > 0 && !heroNorm.some((c) => bricked.includes(c[1]))) {
+        unblockMiss = true;
+        callBonus += 0.015;
+        tags.push("No bloqueas faroles fallidos");
+      }
+    }
+    return {
+      nut_flush_blocker: nutFlush,
+      straight_blocker: straightBlk,
+      top_value_blocker: topValBlk,
+      unblocks_missed_draws: unblockMiss,
+      bluff_bonus: Math.round(bluffBonus * 10000) / 10000,
+      call_bonus: Math.round(callBonus * 10000) / 10000,
+      tags,
+      summary_es: tags.length ? tags.join(" · ") : null,
+    };
+  }
+
+  function computeThreeLayerDecision(p) {
+    const basePot = Math.max(p.pot, p.bigBlind);
+    const blockers = analyzeBlockers(p.heroCards, p.boardCards, p.rankClass);
+    const betS = p.betToCall > 0
+      ? p.betToCall / Math.max(p.pot - p.betToCall, p.bigBlind)
+      : (p.baseSize && basePot > 0 ? p.baseSize / basePot : (p.street !== "PREFLOP" ? 0.66 : 2.5));
+    const alpha = betS / (1 + betS);
+    const mdf = 1 - alpha;
+
+    let gtoAction = p.baseAction, gtoSize = p.baseSize, gtoLabel = p.baseSizeLabel;
+    let gtoReason = `Equilibrio: α=${Math.round(alpha * 100)}%, MDF=${Math.round(mdf * 100)}%.`;
+    if (p.street !== "PREFLOP") {
+      if (p.betToCall === 0) {
+        const gs = p.street === "FLOP" ? 0.66 : p.street === "TURN" ? 0.70 : 0.75;
+        if (p.equity >= 0.66 && !p.isUnpairedAir) {
+          gtoAction = "RAISE";
+          gtoSize = Math.round(basePot * gs * 100) / 100;
+          gtoLabel = `${gtoSize.toFixed(1)} (${Math.round(gs * 100)}% bote)`;
+          gtoReason = `Valor GTO (${(p.equity * 100).toFixed(0)}% eq): apuesta ${Math.round(gs * 100)}% (MDF=${Math.round(100 / (1 + gs))}%).`;
+        } else if ((p.equity >= 0.56 && p.isTopOrOverpair) || (p.hasStrongDraw && p.equity >= 0.36)) {
+          gtoAction = "RAISE";
+          gtoSize = Math.round(basePot * 0.50 * 100) / 100;
+          gtoLabel = `${gtoSize.toFixed(1)} (50% bote)`;
+          gtoReason = "Equilibrio GTO: apuesta 50% (α=33%, MDF=67%).";
+        } else if (p.street === "RIVER" && p.isUnpairedAir && blockers.nut_flush_blocker) {
+          gtoAction = "RAISE";
+          gtoSize = Math.round(basePot * 0.75 * 100) / 100;
+          gtoLabel = `${gtoSize.toFixed(1)} (75% farol GTO)`;
+          gtoReason = `Farol GTO con bloqueador (${blockers.summary_es}).`;
+        } else {
+          gtoAction = "CHECK"; gtoSize = null; gtoLabel = null;
+          gtoReason = "Control GTO (Check): preserva rango medio/débil.";
+        }
+      } else {
+        const gtoEff = p.equity + blockers.call_bonus;
+        if (p.raiseLevel >= 2 && p.rankClass >= 8 && p.potOdds >= 0.33) {
+          gtoAction = "FOLD"; gtoSize = null; gtoLabel = null;
+          gtoReason = `GTO ante 4-Bet: defiende solo Doble+ (MDF=${Math.round(mdf * 100)}%).`;
+        } else if (p.isUnpairedAir && !p.hasStrongDraw && p.equity < p.potOdds + 0.05) {
+          gtoAction = "FOLD"; gtoSize = null; gtoLabel = null;
+          gtoReason = `GTO: sin pareja ni proyecto bajo MDF=${Math.round(mdf * 100)}%.`;
+        } else if (gtoEff < p.potOdds) {
+          gtoAction = "FOLD"; gtoSize = null; gtoLabel = null;
+          gtoReason = `GTO: ${(p.equity * 100).toFixed(0)}% < ${(p.potOdds * 100).toFixed(0)}% (MDF=${Math.round(mdf * 100)}%).`;
+        } else if (p.equity >= 0.72 && p.rankClass <= 7) {
+          gtoAction = "RAISE";
+          gtoSize = Math.round(Math.max(p.betToCall * 2.6, (p.pot + p.betToCall) * 0.65) * 100) / 100;
+          gtoLabel = `${gtoSize.toFixed(1)} (valor GTO)`;
+          gtoReason = `GTO: top del rango (${(p.equity * 100).toFixed(0)}% eq) sube por valor.`;
+        } else {
+          gtoAction = "CALL"; gtoSize = null; gtoLabel = null;
+          gtoReason = `Defensa GTO hacia MDF=${Math.round(mdf * 100)}%${blockers.summary_es ? " · " + blockers.summary_es : ""}.`;
+        }
+      }
+    }
+
+    const poolMetrics = (p.bayesianPool && p.bayesianPool.metrics) || {};
+    const relKey = p.street === "PREFLOP"
+      ? (p.betToCall > 0 ? "fold_to_3bet" : "vpip")
+      : (p.betToCall === 0
+        ? ({ FLOP: "fold_to_flop_cbet", TURN: "fold_to_turn_bet", RIVER: "fold_to_river_bet" }[p.street] || "fold_to_flop_cbet")
+        : (p.street === "TURN" || p.street === "RIVER" ? "postflop_agg" : "vpip"));
+    const pStarCtx = (p.street !== "PREFLOP" && p.betToCall === 0) ? alpha : null;
+    const rawM = poolMetrics[relKey] || { k: 0, n: 0 };
+    const activeMetric = computeBayesianEstimate(BAYES_SPECS[relKey], rawM.k || 0, rawM.n || 0, pStarCtx);
+
+    let expAction = p.baseAction, expSize = p.baseSize, expLabel = p.baseSizeLabel;
+    const dVal = activeMetric.delta;
+    const zVal = activeMetric.z_score;
+    const armed = activeMetric.armed;
+    let expReason = "";
+
+    if (armed && p.street !== "PREFLOP") {
+      if (p.betToCall === 0) {
+        if (dVal >= 0.03 && expAction === "CHECK" && ((p.hasStrongDraw && p.equity >= 0.28) || (blockers.bluff_bonus >= 0.03 && p.equity >= 0.22) || (p.equity >= 0.44 && !p.isUnpairedAir) || (dVal >= 0.035 && (p.street === "FLOP" || p.street === "TURN") && p.equity >= 0.38))) {
+          const es = (p.street === "FLOP" && p.isUnpairedAir) ? 0.45 : (p.street !== "RIVER" ? 0.55 : 0.66);
+          expAction = "RAISE";
+          expSize = Math.round(basePot * es * 100) / 100;
+          expLabel = `${expSize.toFixed(1)} (${Math.round(es * 100)}% exploit)`;
+          expReason = `Exploit Fit-or-Fold (Δ+${(dVal * 100).toFixed(1)}%, z=${zVal >= 0 ? "+" : ""}${zVal}): pool foldea ${Math.round(activeMetric.p_hat * 100)}% vs α=${Math.round(alpha * 100)}% → apuesta rentable.`;
+        } else if (dVal <= -0.03) {
+          if (expAction === "RAISE" && p.isUnpairedAir && p.drawOuts < 12) {
+            expAction = "CHECK"; expSize = null; expLabel = null;
+            expReason = `Exploit Bayes (Δ${(dVal * 100).toFixed(1)}%): pool solo foldea ${Math.round(activeMetric.p_hat * 100)}% → cancela farol.`;
+          } else if (expAction === "RAISE" && !p.isUnpairedAir && p.equity >= 0.62) {
+            const bs = Math.min(1.0, betS + Math.min(0.15, Math.abs(dVal)));
+            expSize = Math.round(basePot * bs * 100) / 100;
+            expLabel = `${expSize.toFixed(1)} (${Math.round(bs * 100)}% valor ampliado)`;
+            expReason = `Exploit Bayes (Δ${(dVal * 100).toFixed(1)}%): pool pagador → cobra más grande por valor.`;
+          }
+        }
+      } else if (relKey === "postflop_agg" && dVal <= -0.025) {
+        const reqEq = p.potOdds + Math.min(0.08, Math.abs(dVal));
+        if (expAction === "CALL" && p.rankClass >= 8 && !p.hasStrongDraw && p.equity < reqEq) {
+          expAction = "FOLD"; expSize = null; expLabel = null;
+          expReason = `Exploit Bayes (Δ${(dVal * 100).toFixed(1)}%, z=${zVal}): pool pasivo en ${p.street} (${Math.round(activeMetric.p_hat * 100)}% agr.) → foldea bluff-catcher.`;
+        }
+      } else if (relKey === "postflop_agg" && dVal >= 0.025) {
+        const relEq = Math.max(0.18, p.potOdds - Math.min(0.06, dVal) - blockers.call_bonus);
+        if (expAction === "FOLD" && p.rankClass === 8 && !p.isUnpairedAir && p.equity >= relEq && p.raiseLevel === 0) {
+          expAction = "CALL"; expSize = null; expLabel = null;
+          expReason = `Exploit Bayes (Δ+${(dVal * 100).toFixed(1)}%): pool sobre-farolea en ${p.street} → defiende hacia MDF.`;
+        }
+      }
+    }
+    if (!expReason) {
+      expReason = armed
+        ? `Bayes activo (${activeMetric.short_es} ${Math.round(activeMetric.p_hat * 100)}%, z=${zVal >= 0 ? "+" : ""}${zVal}, Δ=${dVal >= 0 ? "+" : ""}${(dVal * 100).toFixed(1)}%): refuerza ${expAction}.`
+        : `Sin desvío fuerte (n=${activeMetric.n}, z=${zVal >= 0 ? "+" : ""}${zVal}): sigue línea GTO.`;
+    }
+    return {
+      layer1_gto: { action: gtoAction, size: gtoSize, size_label: gtoLabel, bet_s: Math.round(betS * 1000) / 1000, alpha: Math.round(alpha * 10000) / 10000, mdf: Math.round(mdf * 10000) / 10000, blockers, reason_es: gtoReason },
+      layer2_bayes: activeMetric,
+      layer3_exploit: { action: expAction, size: expSize, size_label: expLabel, delta: Math.round(dVal * 10000) / 10000, armed, diverges_from_gto: expAction !== gtoAction, reason_es: expReason },
+    };
+  }
+
+  function createAdvisor(rangesData) {
+    const sets = {};
+    const pcts = {};
+    for (const tSize of Object.keys(rangesData.ranges)) {
+      sets[tSize] = {};
+      pcts[tSize] = {};
+      for (const prof of Object.keys(rangesData.ranges[tSize])) {
+        sets[tSize][prof] = {};
+        pcts[tSize][prof] = {};
+        for (const pos of Object.keys(rangesData.ranges[tSize][prof])) {
+          sets[tSize][prof][pos] = {};
+          pcts[tSize][prof][pos] = {};
+          for (const act of Object.keys(rangesData.ranges[tSize][prof][pos])) {
+            const list = rangesData.ranges[tSize][prof][pos][act];
+            sets[tSize][prof][pos][act] = new Set(list);
+            pcts[tSize][prof][pos][act] = rangePct(list);
+          }
+        }
+      }
+    }
+
+    function advise(opts) {
+      const t0 = performance.now();
+      const heroCards = opts.hero_cards;
+      const boardCards = opts.board_cards || [];
+      const pos = (opts.position || "BTN").toUpperCase();
+      const pot = Math.max(0, Number(opts.pot ?? 1.5));
+      const betToCall = Math.max(0, Number(opts.bet_to_call ?? 0));
+      const profile = opts.table_profile === "recreational" ? "recreational" : "standard";
+      const tSize = opts.table_size === "9-max" ? "9-max" : "6-max";
+      const numOpponents = Math.max(1, Math.min(8, Number(opts.num_opponents || 1)));
+      const villainRange = opts.villain_range || null;
+      const bigBlind = Math.max(0.01, Number(opts.big_blind || 1.0));
+      const preflopScenario = (opts.preflop_scenario || "auto").toLowerCase();
+      const raiseLevel = Math.max(Number(opts.raise_level || 0), opts.facing_raise ? 1 : 0);
+      const facingRaise = raiseLevel >= 1;
+      const facing4Bet = raiseLevel >= 2;
+      const handHistory = opts.hand_history || null;
+      const impliedOdds = opts.implied_odds ?? null;
+      const bayesianPool = opts.bayesian_pool || null;
+      const stackBb = Math.max(1, Number(opts.stack_bb ?? 100));
+      const stackChips = stackBb * bigBlind;
+      const iterations = opts.iterations || 2000;
+      const seed = opts.seed ?? null;
+
+      const potOdds = calculatePotOdds(pot, betToCall);
+      const canonical = canonicalizeStartingHand(heroCards);
+      const canonicalEs = describeCanonicalHand(canonical);
+      const posEs = POSITION_LABELS_ES[pos] || pos;
+
+      const streetMap = { 0: "PREFLOP", 3: "FLOP", 4: "TURN", 5: "RIVER" };
+      const street = streetMap[boardCards.length];
+
+      const histInfo = street !== "PREFLOP" ? resolveHistoryRange(handHistory, profile) : { range: null, summary: null, priorReraise: false };
+
+      let effectiveVillainRange = villainRange;
+      let boardFilter = null;
+      if (!effectiveVillainRange) {
+        if (street === "PREFLOP" && (preflopScenario === "vs_5bet" || preflopScenario === "5bet")) {
+          effectiveVillainRange = DEFAULT_5BET_VILLAIN_RANGE;
+        } else if (street === "PREFLOP" && (preflopScenario === "vs_3bet" || preflopScenario === "3bet")) {
+          effectiveVillainRange = DEFAULT_3BET_VILLAIN_RANGE;
+        } else if (street !== "PREFLOP" && facing4Bet && betToCall > 0) {
+          effectiveVillainRange = profile === "recreational" ? "top 5%" : "top 7%";
+          boardFilter = { air_weight: 0.08, draw_weight: 0.65, underpair_weight: 0.15 };
+        } else if (street !== "PREFLOP" && facingRaise && betToCall > 0) {
+          if (histInfo.priorReraise) {
+            effectiveVillainRange = profile === "recreational" ? "top 8%" : "top 10%";
+          } else {
+            effectiveVillainRange = profile === "recreational" ? "top 12%" : "top 18%";
+          }
+          boardFilter = {
+            air_weight: street === "FLOP" ? 0.12 : 0.08,
+            draw_weight: street !== "RIVER" ? 0.75 : 0.15,
+            underpair_weight: street === "FLOP" ? 0.25 : 0.10,
+          };
+        } else if (street !== "PREFLOP" && histInfo.range) {
+          effectiveVillainRange = histInfo.range;
+          if (betToCall > 0) {
+            boardFilter = {
+              air_weight: street === "FLOP" ? 0.22 : street === "TURN" ? 0.16 : 0.12,
+              draw_weight: street !== "RIVER" ? 0.85 : 0.18,
+              underpair_weight: street === "FLOP" ? 0.40 : street === "TURN" ? 0.22 : 0.10,
+            };
+          }
+        } else if (street !== "PREFLOP" && betToCall > 0) {
+          // Board-Aware Monte Carlo calibrated to real $0.50/$1 (~29% VPIP) tables
+          const potBeforeBet = Math.max(pot - betToCall, bigBlind);
+          const betRatio = betToCall / potBeforeBet;
+          const isBig = betRatio >= 0.65;
+          let airW;
+          if (profile === "recreational") {
+            effectiveVillainRange = isBig ? "top 40%" : "top 50%";
+            airW = street === "FLOP" ? 0.24 : street === "TURN" ? 0.16 : 0.10;
+          } else {
+            if (street === "RIVER" && isBig) effectiveVillainRange = "top 24%";
+            else if (isBig) effectiveVillainRange = "top 30%";
+            else effectiveVillainRange = "top 38%";
+            if (street === "FLOP") airW = isBig ? 0.24 : 0.32;
+            else if (street === "TURN") airW = isBig ? 0.16 : 0.22;
+            else airW = isBig ? 0.13 : 0.18;
+          }
+          boardFilter = {
+            air_weight: airW,
+            draw_weight: street !== "RIVER" ? 0.85 : 0.18,
+            underpair_weight: street === "FLOP" ? 0.45 : street === "TURN" ? 0.25 : 0.10,
+          };
+        }
+      }
+
+      const eqRes = calculateEquityDetailed(heroCards, boardCards, numOpponents, effectiveVillainRange, iterations, seed, boardFilter);
+      const equity = eqRes.equity;
+      const evCall = equity * (pot + betToCall) - betToCall;
+
+      let action, suggestedSize = null, suggestedLabel = null, handCat, handStrength, impliedBonus = 0;
+      let line1, line2;
+
+      if (street === "PREFLOP") {
+        const posRanges = sets[tSize][profile][pos];
+        const posPcts = pcts[tSize][profile][pos];
+        const profMeta = rangesData.metadata.profiles[profile];
+        const profName = profile === "recreational" ? "mesa recreativa (rivales pagadores)" : "mesa estándar";
+        handStrength = equity;
+
+        const isVs5Bet = preflopScenario === "vs_5bet" || preflopScenario === "5bet";
+        const isVs3Bet = !isVs5Bet && (preflopScenario === "vs_3bet" || preflopScenario === "3bet");
+        const isRfi =
+          !isVs5Bet &&
+          !isVs3Bet &&
+          (preflopScenario === "rfi" ||
+            (preflopScenario === "auto" && (betToCall <= 0 || (betToCall <= bigBlind && pot <= 3.5 * bigBlind))));
+
+        if (isVs5Bet) {
+          if (FIVE_BET_SHOVE.has(canonical)) {
+            action = "RAISE";
+            suggestedSize = Math.round(Math.max(betToCall * 2, pot + betToCall) * 100) / 100;
+            suggestedLabel = "All-in (máximo valor)";
+            handCat = `Monstruo ante 5-Bet / All-in: ${canonicalEs}`;
+            line1 = `Preflop ante 5-Bet / All-in: ${canonical} (${canonicalEs}) tiene ${(equity * 100).toFixed(1)}% incluso frente a rango monstruo (QQ+, AK).`;
+            line2 = `Ve All-in por valor máximo (mínimo exigido: ${(potOdds * 100).toFixed(1)}%).`;
+          } else if (
+            (FIVE_BET_CALL_STD.has(canonical) && profile === "standard" && equity >= potOdds - 0.02) ||
+            equity >= potOdds + 0.02
+          ) {
+            action = "CALL";
+            handCat = `Pagar 5-Bet / All-in por precio: ${canonicalEs}`;
+            line1 = `Preflop ante 5-Bet / All-in: ${canonical} (${canonicalEs}) tiene ${(equity * 100).toFixed(1)}% frente a rango extremo (QQ+, AK) y el bote pide ${(potOdds * 100).toFixed(1)}%.`;
+            line2 = `Por el precio que ya ofrece el bote, iguala (CALL) el All-in.`;
+          } else {
+            action = "FOLD";
+            handCat = `Retirada disciplinada ante 5-Bet / All-in (${canonicalEs})`;
+            line1 = `Preflop ante 5-Bet / All-in: ${canonical} (${canonicalEs}) solo tiene ${(equity * 100).toFixed(1)}% frente a QQ+, AK (pide ${(potOdds * 100).toFixed(1)}%).`;
+            line2 = `Contra una 5-Bet / All-in estas manos van muy dominadas: haz FOLD y protege tus fichas.`;
+          }
+        } else if (isVs3Bet) {
+          const isIp = pos === "CO" || pos === "BTN";
+          const fourBetSet =
+            profile === "recreational"
+              ? FOUR_BET_REC
+              : pos === "CO" || pos === "BTN" || pos === "SB"
+                ? FOUR_BET_STD_LATE
+                : FOUR_BET_STD_EARLY;
+          const call3BetSet =
+            profile === "recreational" ? CALL_3BET_REC : isIp ? CALL_3BET_STD_IP : CALL_3BET_STD_OOP;
+          const fbMult = isIp ? 2.4 : 2.7;
+          const fbSize = Math.round(Math.min(stackChips, Math.max(betToCall, bigBlind * 8) * fbMult) * 100) / 100;
+          const isShortTrap = stackBb <= 24 && betToCall >= 0.22 * stackChips;
+
+          if (fourBetSet.has(canonical)) {
+            action = "RAISE";
+            if (stackBb <= 28) {
+              suggestedSize = Math.round(stackChips * 100) / 100;
+              suggestedLabel = `All-in (${Math.round(stackBb)} BB — valor)`;
+              line2 = `Con stack corto (${Math.round(stackBb)} BB), mete All-in por valor máximo.`;
+            } else {
+              suggestedSize = fbSize;
+              suggestedLabel = `${fmtNum(fbSize)} (4-Bet ${fbMult.toFixed(1)}x su 3-Bet)`;
+              line2 = `Vuelve a subir (4-Bet) a ${fbMult.toFixed(1)}x su 3-Bet para jugar por el bote grande por valor.`;
+            }
+            handCat = `4-Bet por valor (resubir su 3-Bet): ${canonicalEs}`;
+            line1 = `Preflop ante 3-Bet desde ${posEs}: ${canonical} (${canonicalEs}) tiene ${(equity * 100).toFixed(1)}% frente a rango fuerte de resubida en ${profName}.`;
+          } else if (isShortTrap && !isIp && !["JJ", "TT", "AQs"].includes(canonical)) {
+            action = "FOLD";
+            handCat = `Trampa de stack corto (${Math.round(stackBb)} BB) ante 4-Bet/3-Bet`;
+            line1 = `Con stack corto (${Math.round(stackBb)} BB), pagar con ${canonical} compromete >45% de tu caja contra rango fuerte (QQ+, AK).`;
+            line2 = `Evita pagar media caja fuera de posición con manos dominables: haz FOLD disciplinado.`;
+          } else if (call3BetSet.has(canonical) && !(potOdds > 0.45 && equity < potOdds)) {
+            action = "CALL";
+            handCat = `Defensa vs 3-Bet (pagar): ${canonicalEs}`;
+            line1 = `Preflop ante 3-Bet desde ${posEs}: ${canonical} (${canonicalEs}) tiene ${(equity * 100).toFixed(1)}% frente a rango de 3-Bet (pide ${(potOdds * 100).toFixed(1)}%).`;
+            line2 = `Iguala (CALL) la resubida para ver el flop con buena jugabilidad sin sobrecomprometer el bote.`;
+          } else {
+            action = "FOLD";
+            handCat = `Fuera de defensa ante 3-Bet (${canonicalEs})`;
+            line1 = `Preflop ante 3-Bet desde ${posEs}: ${canonical} (${canonicalEs}) solo tiene ${(equity * 100).toFixed(1)}% frente al rango fuerte que te resubió.`;
+            line2 = `Pagar una resubida con mano dominada pierde fichas a largo plazo: retírate (FOLD).`;
+          }
+        } else if (isRfi) {
+          const rfiPct = posPcts.rfi;
+          const baseMult = stackBb <= 25 ? Math.min(profMeta.open_size_bb[pos], 2.2) : profMeta.open_size_bb[pos];
+          const extraLimpers = Math.max(0, Math.round((pot - 1.5 * bigBlind) / bigBlind));
+          const openSize = Math.round(Math.min(stackChips, (baseMult + extraLimpers) * bigBlind) * 100) / 100;
+
+          if (posRanges.rfi.has(canonical)) {
+            action = "RAISE";
+            suggestedSize = openSize;
+            const sizeBb = openSize / bigBlind;
+            suggestedLabel = `${fmtNum(openSize)} (${sizeBb.toFixed(1)} BB)`;
+            handCat = `Mano de apertura (RFI): ${canonicalEs} — top ${rfiPct.toFixed(1)}% en ${pos}`;
+            line1 = `Preflop desde ${posEs}: ${canonical} (${canonicalEs}) entra en rango de apertura (${rfiPct.toFixed(1)}% en ${profName}) con ${(equity * 100).toFixed(1)}% de probabilidad de ganar.`;
+            line2 = `Sube (RAISE) a ${sizeBb.toFixed(1)} BB para tomar la iniciativa y sacar valor.`;
+          } else if (pos === "BB" && betToCall === 0) {
+            action = "CHECK";
+            handCat = `Opción gratis en Ciega Grande: ${canonicalEs}`;
+            line1 = `Preflop desde ${posEs}: ${canonical} (${(equity * 100).toFixed(1)}% de probabilidad) queda fuera del rango de subida por valor (${rfiPct.toFixed(1)}%).`;
+            line2 = `No hay apuesta que pagar (0% requerido): pasa gratis (CHECK) para ver el flop.`;
+          } else {
+            action = "FOLD";
+            handCat = `Fuera de rango de apertura (${canonicalEs} en ${pos})`;
+            line1 = `Preflop desde ${posEs}: ${canonical} (${canonicalEs}, ${(equity * 100).toFixed(1)}% prob.) queda fuera del rango selectivo (${rfiPct.toFixed(1)}% en ${profName}).`;
+            line2 = `Entrar desde ${pos} con esta mano te deja dominado: retírate (FOLD) y espera mejor ocasión.`;
+          }
+        } else {
+          const tbPct = posPcts.three_bet;
+          const callPct = posPcts.call;
+          const isIp = pos === "CO" || pos === "BTN";
+          const tbMult = isIp ? profMeta.three_bet_mult_ip : profMeta.three_bet_mult_oop;
+          const tbSize = Math.round(Math.min(stackChips, betToCall * tbMult) * 100) / 100;
+          const shortJam = new Set(["AA", "KK", "QQ", "JJ", "TT", "AKs", "AKo", "AQs"]);
+          const shortFlat = new Set(["KQs", "AJs", "ATs", "KJs", "QJs", "JTs", "99", "88", "77", "AQo"]);
+
+          if (stackBb <= 18 && shortJam.has(canonical)) {
+            action = "RAISE";
+            suggestedSize = Math.round(stackChips * 100) / 100;
+            suggestedLabel = `All-in (${Math.round(stackBb)} BB — Push por valor)`;
+            handCat = `All-in Directo con stack corto (${Math.round(stackBb)} BB): ${canonicalEs}`;
+            line1 = `Con solo ${Math.round(stackBb)} BB en ${posEs}, ${canonical} (${(equity * 100).toFixed(1)}%) NO debe hacer 3-Bet corto ni solo pagar.`;
+            line2 = `Mete All-in directo: cobras el bote muerto si foldean o vas por delante sin quedar atrapado en el flop.`;
+          } else if (stackBb <= 20 && shortFlat.has(canonical) && posRanges.three_bet.has(canonical)) {
+            action = "CALL";
+            handCat = `Pago disciplinado con stack corto (${Math.round(stackBb)} BB): ${canonicalEs}`;
+            line1 = `Con ${Math.round(stackBb)} BB, hacer 3-Bet con ${canonical} compromete ~30% de tu caja y te atrapa ante 4-Bet.`;
+            line2 = `Iguala barato (CALL) para ver el flop con buena jugabilidad sin arriesgar toda tu caja preflop.`;
+          } else if (posRanges.three_bet.has(canonical)) {
+            action = "RAISE";
+            suggestedSize = tbSize;
+            suggestedLabel = `${fmtNum(tbSize)} (${tbMult.toFixed(1)}x la subida rival)`;
+            handCat = `Mano de resubida (3-Bet): ${canonicalEs} — top ${tbPct.toFixed(1)}% en ${pos}`;
+            line1 = `Preflop desde ${posEs}: ${canonical} (${canonicalEs}) entra en rango de 3-Bet (${tbPct.toFixed(1)}% en ${profName}) con ${(equity * 100).toFixed(1)}% de probabilidad.`;
+            line2 = `Resube (3-Bet) a ${tbMult.toFixed(1)}x la apuesta rival para castigar y aislar con ventaja.`;
+          } else if (posRanges.call.has(canonical) && !(potOdds > 0.44 && equity < potOdds)) {
+            action = "CALL";
+            handCat = `Mano para pagar (CALL): ${canonicalEs} — rango ${callPct.toFixed(1)}%`;
+            line1 = `Preflop desde ${posEs}: ${canonical} (${canonicalEs}) entra en rango de pago (${callPct.toFixed(1)}% en ${profName}) con ${(equity * 100).toFixed(1)}% de probabilidad.`;
+            line2 = `Iguala (CALL) para ver el flop con buena jugabilidad y potencial de mejora.`;
+          } else {
+            action = "FOLD";
+            handCat = `Fuera de rango frente a subida (${canonicalEs})`;
+            line1 = `Preflop desde ${posEs}: ${canonical} (${(equity * 100).toFixed(1)}% prob.) no entra en 3-Bet (${tbPct.toFixed(1)}%) ni en pagar (${callPct.toFixed(1)}%) en ${profName}.`;
+            line2 = `Pagar contra una subida compromete fichas sin ventaja (exige ${(potOdds * 100).toFixed(1)}%): retírate (FOLD).`;
+          }
+        }
+      } else {
+        const analysis = analyzePostflopHand(heroCards, boardCards);
+        handCat = analysis.category_es;
+        handStrength = analysis.hand_strength;
+        const profName = profile === "recreational" ? "rivales pagadores" : "mesa estándar";
+        const basePot = Math.max(pot, bigBlind);
+
+        if (betToCall <= 0 || street === "RIVER" || impliedOdds === false || facing4Bet) impliedBonus = 0;
+        else if (impliedOdds === true) impliedBonus = profile === "recreational" ? 0.05 : 0.025;
+        else if (analysis.has_strong_draw && betToCall <= 0.75 * Math.max(pot, 0.01)) {
+          impliedBonus = profile === "recreational" ? 0.045 : 0.02;
+        }
+
+        // Equity Realization Factor on Flop/Turn multiway or OOP
+        let realization = 1.0;
+        if (betToCall > 0 && (street === "FLOP" || street === "TURN")) {
+          if (numOpponents >= 2) {
+            realization = analysis.rank_class >= 8 && !analysis.has_strong_draw ? (street === "FLOP" ? 0.86 : 0.90) : 0.96;
+          } else if (["SB", "BB", "UTG", "MP"].includes(pos) && analysis.rank_class >= 8 && !analysis.has_strong_draw && !analysis.is_top_or_overpair) {
+            realization = 0.92;
+          }
+        }
+        const effectiveEq = equity * realization + impliedBonus;
+        const edgePct = (equity - potOdds) * 100;
+
+        const heroNormRanks = heroCards.map((c) => c[0].toUpperCase());
+        const boardNormRanks = new Set(boardCards.map((c) => c[0].toUpperCase()));
+        const heroRankIndices = heroNormRanks.map((r) => RANK_TO_IDX[r]);
+        const hasAceHigh = heroRankIndices.includes(12);
+        const maxHeroRank = Math.max(...heroRankIndices);
+        const heroHasOwnPair =
+          heroNormRanks[0] === heroNormRanks[1] ||
+          boardNormRanks.has(heroNormRanks[0]) ||
+          boardNormRanks.has(heroNormRanks[1]);
+        const isUnpairedAir = analysis.rank_class === 9 || (analysis.rank_class === 8 && !heroHasOwnPair);
+
+        if (betToCall === 0) {
+          if (profile === "recreational") {
+            if (equity >= 0.65 && (!isUnpairedAir || analysis.draw_outs >= 12)) {
+              action = "RAISE";
+              suggestedSize = Math.round(basePot * 0.8 * 100) / 100;
+              suggestedLabel = `${fmtNum(suggestedSize)} (80% del bote)`;
+              line1 = `${street}: Tu mano (${handCat}) tiene ${(equity * 100).toFixed(1)}% de probabilidad de ganar contra ${numOpponents} rival(es).`;
+              line2 = `Contra ${profName}, apuesta fuerte por valor (80% del bote) porque pagan con manos peores.`;
+            } else if (equity >= 0.54 && ((analysis.rank_class <= 8 && !isUnpairedAir) || analysis.draw_outs >= 12)) {
+              action = "RAISE";
+              suggestedSize = Math.round(basePot * 0.65 * 100) / 100;
+              suggestedLabel = `${fmtNum(suggestedSize)} (65% del bote)`;
+              line1 = `${street}: Tu mano (${handCat}) alcanza ${(equity * 100).toFixed(1)}% de probabilidad de ganar sin apuesta previa.`;
+              line2 = `Saca valor contra jugadores pagadores apostando 65% del bote.`;
+            } else {
+              action = "CHECK";
+              line1 = `${street}: Tu mano (${handCat}) tiene ${(equity * 100).toFixed(1)}% de probabilidad de ganar.`;
+              line2 = `Contra ${profName} los faroles no funcionan: pasa gratis (CHECK) y controla el bote.`;
+            }
+          } else {
+            if (equity >= 0.68 && !isUnpairedAir) {
+              action = "RAISE";
+              suggestedSize = Math.round(basePot * 0.7 * 100) / 100;
+              suggestedLabel = `${fmtNum(suggestedSize)} (70% del bote)`;
+              line1 = `${street}: Tu mano (${handCat}) domina con ${(equity * 100).toFixed(1)}% de probabilidad de ganar.`;
+              line2 = `Construye bote por valor apostando 70% del bote.`;
+            } else if (
+              (equity >= 0.56 && analysis.is_top_or_overpair) ||
+              (equity >= 0.64 && !isUnpairedAir) ||
+              (analysis.has_strong_draw && equity >= 0.36 && numOpponents <= 2)
+            ) {
+              action = "RAISE";
+              suggestedSize = Math.round(basePot * 0.55 * 100) / 100;
+              suggestedLabel = `${fmtNum(suggestedSize)} (55% del bote)`;
+              const motive = isUnpairedAir ? "semi-farol con proyecto" : "valor y protección";
+              line1 = `${street}: Tu mano (${handCat}) suma ${(equity * 100).toFixed(1)}% de probabilidad en ${profName}.`;
+              line2 = `Presiona por ${motive} apostando 55% del bote.`;
+            } else {
+              action = "CHECK";
+              line1 = `${street}: Tu mano (${handCat}) tiene ${(equity * 100).toFixed(1)}% de probabilidad de ganar.`;
+              line2 = `Sin apuesta rival (0%), controla el tamaño del bote pasando gratis (CHECK).`;
+            }
+          }
+        } else {
+          const singlePair4b = facing4Bet && analysis.rank_class >= 8 && potOdds >= (profile === "recreational" ? 0.25 : 0.35);
+          const pureAirFold =
+            isUnpairedAir &&
+            (((street === "TURN" || street === "RIVER") && !analysis.has_strong_draw && !hasAceHigh && potOdds >= 0.16) ||
+              ((street === "TURN" || street === "RIVER") && !analysis.has_strong_draw && hasAceHigh && potOdds >= 0.28 && equity < potOdds + 0.12) ||
+              (street === "FLOP" && analysis.draw_outs < 4 && !hasAceHigh && numOpponents >= 2 && potOdds >= 0.16) ||
+              (street === "FLOP" && analysis.draw_outs < 4 && !hasAceHigh && maxHeroRank < 10 && potOdds >= 0.22));
+
+          if (effectiveEq < potOdds || singlePair4b || pureAirFold) {
+            action = "FOLD";
+            const ctx = facing4Bet ? "Ante 4-Bet / All-in rival (rango monstruo)" : facingRaise ? "Ante resubida rival (rango fuerte)" : street;
+            if (singlePair4b) {
+              line1 = `${ctx}: Un 4-Bet / All-in en ${street} representa Doble pareja, Trío/Set o mejor (${handCat} suele ir dominada, pide ${(potOdds * 100).toFixed(1)}%).`;
+              line2 = `Con una sola pareja ante fuerza extrema en ${street}, haz FOLD disciplinado y protege tu stack.`;
+            } else if (pureAirFold) {
+              line1 = `${ctx}: Solo llevas ${handCat} sin pareja ni proyecto frente a una apuesta real (pide ${(potOdds * 100).toFixed(1)}%).`;
+              line2 = `Un rival que apuesta en ${street} rara vez tiene menos que pareja o proyecto: haz FOLD disciplinado.`;
+            } else {
+              line1 = `${ctx}: Tu probabilidad (${(equity * 100).toFixed(1)}%) no compensa el mínimo del bote (${(potOdds * 100).toFixed(1)}%, margen ${edgePct.toFixed(1)}%, ${handCat}).`;
+              line2 = facing4Bet
+                ? `Contra fuerza extrema en ${street}, igualar arriesga demasiado (EV ${evCall >= 0 ? "+" : ""}${evCall.toFixed(2)}): haz FOLD.`
+                : `Igualar pierde fichas a largo plazo (EV ${evCall >= 0 ? "+" : ""}${evCall.toFixed(2)}): retírate (FOLD).`;
+            }
+          } else {
+          let raiseRec, raiseStd;
+          if (facing4Bet) {
+            raiseRec = profile === "recreational" && equity >= 0.75 && analysis.rank_class <= 6;
+            raiseStd = profile === "standard" && equity >= 0.72 && analysis.rank_class <= 6;
+          } else if (facingRaise || histInfo.priorReraise) {
+            raiseRec = profile === "recreational" && equity >= 0.74 && analysis.rank_class <= 7;
+            raiseStd =
+              profile === "standard" &&
+              ((equity >= 0.72 && analysis.rank_class <= 7) ||
+                (street === "FLOP" && analysis.draw_outs >= 12 && equity >= 0.5));
+          } else {
+            raiseRec = profile === "recreational" && equity >= 0.72 && analysis.rank_class <= 8;
+            raiseStd =
+              profile === "standard" &&
+              (equity >= 0.7 ||
+                (street === "FLOP" && analysis.draw_outs >= 12 && equity >= 0.45 && betToCall <= 0.6 * Math.max(pot, 0.01)));
+          }
+
+          if (raiseRec || raiseStd) {
+            if (facing4Bet) {
+              suggestedSize = Math.round(Math.max(betToCall * 2.2, (pot + betToCall) * 0.8) * 100) / 100;
+              action = "RAISE";
+              suggestedLabel = "All-in (valor máximo)";
+              line1 = `Ante 4-Bet / All-in rival: Tu ${handCat} domina con ${(equity * 100).toFixed(1)}% incluso frente al rango más fuerte (pide ${(potOdds * 100).toFixed(1)}%).`;
+              line2 = `Ve All-in por valor máximo (EV de igualar: ${evCall >= 0 ? "+" : ""}${evCall.toFixed(2)}).`;
+            } else {
+              const mult = facingRaise ? (raiseRec ? 2.6 : 2.5) : raiseRec ? 3.2 : 2.8;
+              suggestedSize = Math.round(Math.max(betToCall * mult, (pot + betToCall) * (raiseRec ? 0.75 : 0.65)) * 100) / 100;
+              action = "RAISE";
+              suggestedLabel = facingRaise
+                ? `${fmtNum(suggestedSize)} (${(suggestedSize / betToCall).toFixed(1)}x resubida)`
+                : `${fmtNum(suggestedSize)} (${(suggestedSize / betToCall).toFixed(1)}x apuesta rival)`;
+              const ctx = facingRaise ? "Ante resubida rival" : street;
+              line1 = `${ctx}: Tu probabilidad (${(equity * 100).toFixed(1)}%) supera ampliamente el ${(potOdds * 100).toFixed(1)}% exigido (${handCat}).`;
+              line2 = raiseRec
+                ? `Aprovecha que paga de más subiendo a ${(suggestedSize / betToCall).toFixed(1)}x su apuesta por máximo valor.`
+                : `Juega agresivo resubiendo a ${(suggestedSize / betToCall).toFixed(1)}x su apuesta (EV base de pagar: ${evCall >= 0 ? "+" : ""}${evCall.toFixed(2)}).`;
+            }
+          } else {
+            action = "CALL";
+            const impNote = impliedBonus > 0 && equity < potOdds ? ` (+${(impliedBonus * 100).toFixed(1)}% implícitas)` : "";
+            const ctx = facing4Bet ? "Ante 4-Bet / All-in rival" : facingRaise ? "Ante resubida rival (rango fuerte)" : street;
+            line1 = `${ctx}: Tu probabilidad (${(equity * 100).toFixed(1)}%${impNote}) cubre el ${(potOdds * 100).toFixed(1)}% del bote (${handCat}).`;
+            line2 = facingRaise
+              ? `Iguala (CALL) la resubida para controlar el bote sin inflarlo de más.`
+              : `Iguala (CALL) para ver la siguiente carta con expectativa positiva.`;
+          }
+          }
+        }
+      }
+
+      const postInfo = street !== "PREFLOP" ? analyzePostflopHand(heroCards, boardCards) : null;
+      const hRanks = heroCards.map((c) => normalizeCard(c)[0]);
+      const bRankSet = new Set(boardCards.map((c) => normalizeCard(c)[0]));
+      const hOwnPair = hRanks[0] === hRanks[1] || bRankSet.has(hRanks[0]) || bRankSet.has(hRanks[1]);
+      const isAirForTL = postInfo ? (postInfo.rank_class === 9 || (postInfo.rank_class === 8 && !hOwnPair)) : false;
+
+      const threeLayer = computeThreeLayerDecision({
+        street,
+        pot,
+        betToCall,
+        bigBlind,
+        equity,
+        potOdds,
+        rankClass: postInfo ? postInfo.rank_class : 9,
+        isUnpairedAir: isAirForTL,
+        hasStrongDraw: postInfo ? postInfo.has_strong_draw : false,
+        drawOuts: postInfo ? postInfo.draw_outs : 0,
+        isTopOrOverpair: postInfo ? postInfo.is_top_or_overpair : false,
+        raiseLevel,
+        heroCards,
+        boardCards,
+        baseAction: action,
+        baseSize: suggestedSize,
+        baseSizeLabel: suggestedLabel,
+        profile,
+        bayesianPool,
+      });
+
+      if (bayesianPool && threeLayer.layer3_exploit.armed) {
+        const l3 = threeLayer.layer3_exploit;
+        if (l3.action !== action || (l3.size != null && l3.size !== suggestedSize)) {
+          action = l3.action;
+          suggestedSize = l3.size;
+          suggestedLabel = l3.size_label;
+          line2 = l3.reason_es;
+        }
+      }
+
+      const spr = Math.round((stackChips / Math.max(pot, bigBlind)) * 100) / 100;
+      if (
+        street !== "PREFLOP" &&
+        stackBb <= 25 &&
+        spr <= 2.2 &&
+        betToCall > 0 &&
+        action === "CALL" &&
+        postInfo &&
+        ((postInfo.draw_outs >= 12 && (street === "FLOP" || street === "TURN")) || (postInfo.is_top_or_overpair && equity >= 0.58))
+      ) {
+        action = "RAISE";
+        suggestedSize = Math.round(stackChips * 100) / 100;
+        suggestedLabel = `All-in (SPR ${spr.toFixed(1)} — compromete caja)`;
+        line2 = `Con SPR bajo (${spr.toFixed(1)}, ${Math.round(stackBb)} BB) y ${Math.round(equity * 100)}% de equity, ve All-in para maximizar fold equity.`;
+      }
+      if (suggestedSize != null && suggestedSize > stackChips) {
+        suggestedSize = Math.round(stackChips * 100) / 100;
+        suggestedLabel = `All-in (${fmtNum(suggestedSize)} — ${Math.round(stackBb)} BB)`;
+      }
+
+      return {
+        action,
+        action_es: ACTION_LABELS_ES[action],
+        suggested_size: suggestedSize,
+        suggested_size_label: suggestedLabel,
+        explanation: `${line1}\n${line2}`,
+        street,
+        canonical_hand: canonical,
+        canonical_hand_es: canonicalEs,
+        hand_category: handCat,
+        hand_strength: handStrength,
+        equity,
+        win_rate: eqRes.win_rate,
+        tie_rate: eqRes.tie_rate,
+        pot_odds: potOdds,
+        implied_odds_bonus: impliedBonus,
+        ev_call: evCall,
+        position: pos,
+        position_es: posEs,
+        table_profile: profile,
+        table_size: tSize,
+        num_opponents: numOpponents,
+        memory_summary: histInfo.summary,
+        three_layer: threeLayer,
+        stack_bb: Math.round(stackBb * 10) / 10,
+        spr,
+        elapsed_ms: Math.round((performance.now() - t0) * 10) / 10,
+      };
+    }
+
+    return { advise };
+  }
+
+  const PokerEngine = {
+    evaluateCards,
+    evaluate7,
+    cardToInt,
+    canonicalizeStartingHand,
+    describeCanonicalHand,
+    calculatePotOdds,
+    calculateEquityDetailed,
+    analyzePostflopHand,
+    analyzeBlockers,
+    computeBayesianEstimate,
+    buildBayesianPoolProfile,
+    createAdvisor,
+  };
+
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = PokerEngine;
+  } else {
+    global.PokerEngine = PokerEngine;
+  }
+})(typeof window !== "undefined" ? window : globalThis);

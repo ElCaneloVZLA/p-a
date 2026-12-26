@@ -1,0 +1,245 @@
+"""FastAPI backend serving the local Texas Hold'em TAG Poker Advisor."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from core.advisor import _DEFAULT_ADVISOR, advise
+from core.equity import calculate_equity_detailed
+from core.history_analyzer import analyze_hand_histories
+from core.history_store import HistoryStore
+from core.river_solver import solve_river_cfr
+
+BASE_DIR = Path(__file__).resolve().parent
+STATIC_DIR = BASE_DIR / "static"
+_HISTORY_STORE = HistoryStore()
+
+app = FastAPI(
+    title="Poker Advisor — Exploitative TAG NLHE",
+    description="Motor local <200 ms para decisiones Tight-Aggressive en Texas Hold'em No-Limit.",
+    version="1.0.0",
+)
+
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+class EquityRequest(BaseModel):
+    hero_cards: list[str] = Field(..., min_length=2, max_length=2)
+    board_cards: list[str] = Field(default_factory=list, max_length=5)
+    num_opponents: int = Field(default=1, ge=1, le=8)
+    villain_range: str | None = Field(default=None)
+    iterations: int = Field(default=2000, ge=100, le=10000)
+
+
+class AdviseRequest(BaseModel):
+    hero_cards: list[str] = Field(..., min_length=2, max_length=2)
+    board_cards: list[str] = Field(default_factory=list, max_length=5)
+    position: Literal["UTG", "MP", "CO", "BTN", "SB", "BB"] = "BTN"
+    pot: float = Field(default=1.5, ge=0.0)
+    bet_to_call: float = Field(default=0.0, ge=0.0)
+    table_profile: str = Field(default="standard")
+    table_size: Literal["6-max", "9-max"] = "6-max"
+    num_opponents: int = Field(default=1, ge=1, le=8)
+    villain_range: str | None = Field(default=None)
+    big_blind: float = Field(default=1.0, gt=0.0)
+    preflop_scenario: Literal["auto", "rfi", "vs_raise", "vs_3bet", "vs_5bet"] = "auto"
+    facing_raise: bool = False
+    raise_level: int = Field(default=0, ge=0, le=2)
+    hand_history: list[str] = Field(default_factory=list)
+    implied_odds: bool | None = Field(default=None)
+    use_bayesian_pool: bool = Field(default=True)
+    stack_bb: float = Field(default=100.0, ge=1.0, le=500.0)
+
+
+class RiverSolverRequest(BaseModel):
+    hero_cards: list[str] = Field(..., min_length=2, max_length=2)
+    board_cards: list[str] = Field(..., min_length=5, max_length=5)
+    pot: float = Field(..., gt=0.0)
+    bet_size: float | None = Field(default=None, gt=0.0)
+    effective_stack: float | None = Field(default=None, gt=0.0)
+    hero_is_ip: bool = Field(default=True)
+    spot: Literal["root_oop", "ip_after_check", "facing_bet", "facing_raise", "bet_or_check"] = "facing_bet"
+    oop_range: str = Field(default="top 30%")
+    ip_range: str = Field(default="top 28%")
+    iterations: int = Field(default=180, ge=40, le=500)
+
+
+@app.get("/", include_in_schema=False)
+def serve_index() -> FileResponse:
+    return FileResponse(
+        STATIC_DIR / "index.html",
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"},
+    )
+
+
+@app.get("/api/health")
+def health_check() -> dict[str, str]:
+    return {"status": "ok", "strategy": "Tight-Aggressive Exploitative"}
+
+
+@app.get("/api/ranges")
+def get_preflop_ranges_summary() -> dict:
+    return {
+        "metadata": _DEFAULT_ADVISOR.metadata,
+        "range_percentages": _DEFAULT_ADVISOR.range_pcts,
+    }
+
+
+@app.post("/api/equity")
+def compute_equity(payload: EquityRequest) -> dict:
+    try:
+        res = calculate_equity_detailed(
+            hero_cards=payload.hero_cards,
+            board_cards=payload.board_cards,
+            num_opponents=payload.num_opponents,
+            villain_range=payload.villain_range,
+            iterations=payload.iterations,
+        )
+        return {
+            "equity": res.equity,
+            "win_rate": res.win_rate,
+            "tie_rate": res.tie_rate,
+            "iterations": res.iterations,
+            "elapsed_ms": round(res.elapsed_ms, 2),
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+class HistoryFileItem(BaseModel):
+    name: str = "historial.txt"
+    content: str = Field(..., min_length=1)
+
+
+class AnalyzeHistoryRequest(BaseModel):
+    files: list[HistoryFileItem] = Field(..., min_length=1)
+    table_profile: str = Field(default="auto")
+    save_to_db: bool = Field(default=True)
+
+
+@app.post("/api/analyze-history")
+def analyze_history(payload: AnalyzeHistoryRequest) -> dict:
+    try:
+        raw_texts = [f.content for f in payload.files]
+        report = analyze_hand_histories(
+            raw_texts=raw_texts,
+            table_profile=payload.table_profile,
+        )
+        if payload.save_to_db:
+            sync_info = _HISTORY_STORE.save_report(report)
+            report["db_sync"] = sync_info
+            report["cumulative"] = _HISTORY_STORE.get_summary()
+        return report
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+class BankrollUpdateRequest(BaseModel):
+    starting_bankroll: float | None = Field(default=None, ge=0.0, le=1000000.0)
+    actual_current_bankroll: float | None = Field(default=None, ge=0.0, le=1000000.0)
+    reset_adjustment: bool = Field(default=False)
+
+
+@app.get("/api/history/summary")
+def get_saved_history_summary() -> dict:
+    return _HISTORY_STORE.get_summary()
+
+
+@app.get("/api/bayesian-pool")
+def get_bayesian_pool() -> dict:
+    return _HISTORY_STORE.get_bayesian_pool()
+
+
+@app.post("/api/river-solver")
+def run_river_solver(payload: RiverSolverRequest) -> dict:
+    try:
+        return solve_river_cfr(
+            hero_cards=payload.hero_cards,
+            board_cards=payload.board_cards,
+            pot=payload.pot,
+            bet_size=payload.bet_size,
+            effective_stack=payload.effective_stack,
+            hero_is_ip=payload.hero_is_ip,
+            spot=payload.spot,
+            oop_range=payload.oop_range,
+            ip_range=payload.ip_range,
+            iterations=payload.iterations,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.put("/api/history/bankroll")
+def update_starting_bankroll(payload: BankrollUpdateRequest) -> dict:
+    if (
+        payload.starting_bankroll is None
+        and payload.actual_current_bankroll is None
+        and not payload.reset_adjustment
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Envía starting_bankroll, actual_current_bankroll o reset_adjustment.",
+        )
+    if payload.starting_bankroll is not None:
+        _HISTORY_STORE.set_starting_bankroll(payload.starting_bankroll)
+    if payload.reset_adjustment:
+        _HISTORY_STORE.set_bankroll_adjustment(0.0)
+    if payload.actual_current_bankroll is not None:
+        _HISTORY_STORE.sync_actual_bankroll(payload.actual_current_bankroll)
+    summary = _HISTORY_STORE.get_summary()
+    return {
+        "starting_bankroll": summary["bankroll"]["starting_usd"],
+        "bankroll": summary["bankroll"],
+        "cumulative": summary,
+    }
+
+
+@app.post("/api/history/recompute")
+def recompute_saved_history() -> dict:
+    stats = _HISTORY_STORE.recompute_all()
+    return {
+        **stats,
+        "cumulative": _HISTORY_STORE.get_summary(),
+    }
+
+
+@app.delete("/api/history")
+def clear_saved_history() -> dict:
+    deleted = _HISTORY_STORE.clear()
+    return {"deleted_hands": deleted}
+
+
+@app.post("/api/advise")
+def get_advice(payload: AdviseRequest) -> dict:
+    try:
+        pool_model = _HISTORY_STORE.get_bayesian_pool() if payload.use_bayesian_pool else None
+        result = advise(
+            hero_cards=payload.hero_cards,
+            board_cards=payload.board_cards,
+            position=payload.position,
+            pot=payload.pot,
+            bet_to_call=payload.bet_to_call,
+            table_profile=payload.table_profile,
+            table_size=payload.table_size,
+            num_opponents=payload.num_opponents,
+            villain_range=payload.villain_range,
+            big_blind=payload.big_blind,
+            preflop_scenario=payload.preflop_scenario,
+            facing_raise=payload.facing_raise,
+            raise_level=payload.raise_level,
+            hand_history=payload.hand_history or None,
+            implied_odds=payload.implied_odds,
+            bayesian_pool=pool_model,
+            stack_bb=payload.stack_bb,
+        )
+        data = result.to_dict()
+        data["elapsed_ms"] = round(result.elapsed_ms, 2)
+        return data
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
