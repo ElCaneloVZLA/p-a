@@ -231,8 +231,16 @@ def _extract_pool_stats(hand_blocks: Sequence[str]) -> dict[str, Any]:
     h_pfr_pct = (hero_pfr / hero_hands * 100.0) if hero_hands else 0.0
     h_3bet_pct = (hero_3bets / hero_3bet_opps * 100.0) if hero_3bet_opps else 0.0
 
-    # Calling-station / recreational pool signature: high VPIP (>=30%) or wide passive gap (VPIP - PFR >= 14%)
-    detected_profile = "recreational" if (r_vpip_pct >= 30.0 or (r_vpip_pct - r_pfr_pct) >= 14.0) else "standard"
+    # Calling-station / recreational pool signature: genuinely loose-passive pool
+    # (VPIP >= 36% with passive gap >= 12%, OR wide passive gap VPIP - PFR >= 16% with VPIP >= 30%)
+    detected_profile = (
+        "recreational"
+        if (
+            (r_vpip_pct >= 36.0 and (r_vpip_pct - r_pfr_pct) >= 12.0)
+            or (r_vpip_pct >= 30.0 and (r_vpip_pct - r_pfr_pct) >= 16.0)
+        )
+        else "standard"
+    )
 
     return {
         "hero_hands": hero_hands,
@@ -871,6 +879,7 @@ def _analyze_single_hand(
 
     # Street-level state for accurate preflop scenario, facing_raise, and hand_history
     pf_raises_count = 0
+    pf_limpers_count = 0
     hero_acted_agg_this_street = False
     prior_history: list[str] = []
     street_events: dict[str, str | None] = {"PREFLOP": None, "FLOP": None, "TURN": None, "RIVER": None}
@@ -1037,7 +1046,12 @@ def _analyze_single_hand(
 
         if pl == "Hero" and len(hero_cards) == 2 and len(board_cards) in (0, 3, 4, 5):
             hero_put_before = street_contrib.get("Hero", 0.0)
-            bet_to_call = max(0.0, round(current_max_bet - hero_put_before, 4))
+            hero_remaining = max(0.0, round(hero_start_stack - hero_invested, 4))
+            raw_bet_to_call = max(0.0, round(current_max_bet - hero_put_before, 4))
+            uncallable_excess = max(0.0, round(raw_bet_to_call - hero_remaining, 4))
+            bet_to_call = min(raw_bet_to_call, hero_remaining)
+            eff_pot = max(0.0, round(pot - uncallable_excess, 4))
+            eff_stack_bb = max(0.5, hero_remaining / bb) if bb > 0 else hero_stack_bb
             num_opps = max(1, min(8, len(active_players) - 1))
 
             if street == "PREFLOP":
@@ -1067,7 +1081,7 @@ def _analyze_single_hand(
                 hero_cards=hero_cards,
                 board_cards=board_cards,
                 position=hero_pos,
-                pot=pot,
+                pot=eff_pot,
                 bet_to_call=bet_to_call,
                 table_profile=profile,
                 table_size=table_size,
@@ -1076,7 +1090,9 @@ def _analyze_single_hand(
                 preflop_scenario=pf_scen,
                 facing_raise=facing_raise,
                 hand_history=list(prior_history),
-                stack_bb=hero_stack_bb,
+                stack_bb=eff_stack_bb,
+                open_raise_to=current_max_bet if (street == "PREFLOP" and pf_raises_count >= 1) else None,
+                limpers=pf_limpers_count if (street == "PREFLOP" and pf_raises_count == 0) else None,
                 iterations=iterations,
                 seed=abs(hash((hand_id, street, len(decisions)))) % (2**31),
             )
@@ -1086,7 +1102,7 @@ def _analyze_single_hand(
                 preflop_scenario=pf_scen,
                 hero_action=h_act,
                 hero_amount=h_amt,
-                pot=pot,
+                pot=eff_pot,
                 bet_to_call=bet_to_call,
                 bb=bb,
                 rec_action=rec.action,
@@ -1108,7 +1124,7 @@ def _analyze_single_hand(
                     position=hero_pos,
                     hero_cards=list(hero_cards),
                     board_cards=list(board_cards),
-                    pot=round(pot, 2),
+                    pot=round(eff_pot, 2),
                     bet_to_call=round(bet_to_call, 2),
                     num_opponents=num_opps,
                     hero_action=h_act,
@@ -1173,6 +1189,8 @@ def _analyze_single_hand(
                     hero_3bet = True
             if verb in {"calls", "raises", "bets"}:
                 pf_vpip_players.add(pl)
+            if pl != "Hero" and pf_raises_count == 0 and verb == "calls":
+                pf_limpers_count += 1
             if verb == "raises":
                 pf_pfr_players.add(pl)
 

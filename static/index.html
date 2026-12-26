@@ -1613,11 +1613,53 @@
     }
 
     .hand-summary-badge {
-      margin-top: 9px;
-      font-size: 0.84rem;
+      margin-top: 7px;
+      font-size: 0.82rem;
       font-weight: 700;
       color: #dbeafe;
     }
+
+    .plain-order-box {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 9px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      text-align: left;
+      font-size: 0.88rem;
+      line-height: 1.42;
+      color: #f8fafc;
+    }
+
+    .plain-order-box b { color: #ffffff; }
+    .plain-order-next {
+      margin-top: 5px;
+      font-size: 0.76rem;
+      color: #93c5fd;
+      font-weight: 600;
+    }
+
+    details.tech-drawer {
+      background: #0e1624;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 11px;
+    }
+
+    details.tech-drawer summary {
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--subtle);
+    }
+
+    details.tech-drawer summary::-webkit-details-marker { display: none; }
+    details.tech-drawer[open] summary { color: var(--accent); margin-bottom: 8px; }
+    .tech-drawer-body { display: grid; gap: 8px; }
 
     /* Core 2-Number Math Comparison */
     .compare-card {
@@ -1833,8 +1875,8 @@
   <div class="container">
     <header>
       <div class="brand">
-        <div class="brand-badge">TAG v16</div>
-        <h1>Poker Advisor <span>GTO + Bayes + Stack SPR + CFR+</span></h1>
+        <div class="brand-badge">TAG v18</div>
+        <h1>Poker Advisor <span>Modo Claro • Decisión en 1 segundo</span></h1>
       </div>
       <div class="nav-tabs">
         <button type="button" class="nav-tab active" id="tabCalc">Calculadora Rápida</button>
@@ -1932,7 +1974,7 @@
                 <button type="button" class="pot-pill" data-potbb="20">$20</button>
                 <button type="button" id="btnPotUp" class="pot-nudge" title="Aumentar bote total (tecla +)">+</button>
               </div>
-              <button type="button" id="btnFacingRaise" class="raise-toggle" title="Atajo: tecla Q">¿Te resubió?</button>
+              <button type="button" id="btnFacingRaise" class="raise-toggle" title="Atajo: tecla Q">¿Me subieron?</button>
               <small id="actionRowHint">Sin escribir números: 1 solo clic</small>
             </div>
 
@@ -1946,17 +1988,17 @@
                 <span>Rival subió</span>
                 <span class="sub" id="pfRaiseSub">~$2.50 (2.5 BB)</span>
               </button>
-              <button type="button" class="pill bet-3bet" id="btnPfReraise" data-preset="pf_3bet" title="Atajo: tecla 3 (2º→5-Bet)">
+              <button type="button" class="pill bet-3bet" id="btnPfReraise" data-preset="pf_3bet" title="Atajo: tecla 3 (2º→All-in)">
                 <span id="pfReraiseMain">Me resubieron</span>
-                <span class="sub" id="pfReraiseSub">3-Bet ~$9</span>
+                <span class="sub" id="pfReraiseSub">Otra subida ~$9</span>
               </button>
             </div>
 
             <!-- Postflop mode (3, 4, or 5 board cards) — calibrated 1:1 to real $0.50/$1 GGPoker bet sizes -->
             <div class="pill-group" id="postflopActionGroup" style="display:none;">
-              <button type="button" class="pill bet-zero active" data-preset="post_check" title="Atajo: tecla 1">
-                <span>Libre</span>
-                <span class="sub">$0 (0%)</span>
+              <button type="button" class="pill bet-zero active" data-preset="post_check" title="Atajo: tecla 1 (nadie apostó todavía)">
+                <span>Nadie apostó</span>
+                <span class="sub">$0 • Pasar/Apostar</span>
               </button>
               <button type="button" class="pill bet-danger" data-preset="post_mini" title="Atajo: tecla 2 (¼–⅓ bote, pide 18%)">
                 <span>Chica</span>
@@ -2065,16 +2107,19 @@
           <div class="verdict-eng" id="actionEng">ELIGE TUS 2 CARTAS</div>
           <div class="verdict-size-pill" id="sizeLabel"></div>
           <div class="hand-summary-badge" id="handCatLabel"></div>
+          <div class="plain-order-box" id="plainOrderBox">
+            <b>👉 Paso 1:</b> Toca tus 2 cartas a la izquierda para ver la jugada recomendada paso a paso.
+          </div>
         </div>
 
         <div class="compare-card">
           <div class="compare-nums">
             <div class="num-pill eq">
-              <div class="lbl">Prob. de Ganar</div>
+              <div class="lbl">Tu % de Ganar</div>
               <div class="val" id="equityVal">—</div>
             </div>
             <div class="num-pill po">
-              <div class="lbl">Mínimo para Pagar</div>
+              <div class="lbl" id="potOddsLbl">Mínimo para Pagar</div>
               <div class="val" id="potOddsVal">—</div>
             </div>
           </div>
@@ -2085,20 +2130,7 @@
           </div>
 
           <div class="verdict-chip" id="barSummary">
-            Si tu % de ganar supera el mínimo, pagar es rentable.
-          </div>
-        </div>
-
-        <div class="three-layer-strip" id="threeLayerStrip">
-          <div class="tl-card gto" id="tlGtoCard">
-            <div class="tl-head"><span>Capa 1 · GTO</span><span id="tlAlphaMdf">α — · MDF —</span></div>
-            <div class="tl-act" id="tlGtoAct">—</div>
-            <div class="tl-blocker" id="tlBlocker"></div>
-          </div>
-          <div class="tl-card exploit" id="tlExploitCard">
-            <div class="tl-head"><span>Capa 2-3 · Bayes</span><span id="tlBayesStat">z —</span></div>
-            <div class="tl-act" id="tlExploitAct">—</div>
-            <div class="tl-meta" id="tlExploitMeta">—</div>
+            Si tu % de ganar es mayor al mínimo, pagar gana dinero.
           </div>
         </div>
 
@@ -2109,9 +2141,30 @@
 
         <div class="coach-alert" id="coachAlertBar"></div>
 
-        <div class="explanation-box" id="explanationBox">
-          <div><span class="exp-tag">Resumen</span>Aquí verás en 2 líneas el motivo matemático y el plan.</div>
-        </div>
+        <details class="tech-drawer" id="techDrawer">
+          <summary>
+            <span>▸ Ver fórmulas avanzadas y detalle (GTO / Bayes)</span>
+            <span id="techQuickTag" style="font-size:0.7rem;color:var(--subtle);">Opcional</span>
+          </summary>
+          <div class="tech-drawer-body">
+            <div class="three-layer-strip" id="threeLayerStrip">
+              <div class="tl-card gto" id="tlGtoCard">
+                <div class="tl-head"><span>Capa 1 · GTO</span><span id="tlAlphaMdf">α — · MDF —</span></div>
+                <div class="tl-act" id="tlGtoAct">—</div>
+                <div class="tl-blocker" id="tlBlocker"></div>
+              </div>
+              <div class="tl-card exploit" id="tlExploitCard">
+                <div class="tl-head"><span>Capa 2-3 · Bayes</span><span id="tlBayesStat">z —</span></div>
+                <div class="tl-act" id="tlExploitAct">—</div>
+                <div class="tl-meta" id="tlExploitMeta">—</div>
+              </div>
+            </div>
+
+            <div class="explanation-box" id="explanationBox">
+              <div><span class="exp-tag">Resumen</span>Aquí verás el detalle técnico completo.</div>
+            </div>
+          </div>
+        </details>
 
         <div class="meta-footer">
           <span id="canonicalTag">Mano: —</span>
@@ -2631,40 +2684,31 @@
 
       if (data.street !== "PREFLOP") {
         if (po > 0 && (data.action === "CALL" || data.action === "RAISE") && effEq >= po + 0.02 && (pfProf.fold_to_bet_pct || 0) >= 55) {
-          return { type: "danger", text: `🛡️ ANTI-FOLD: Te tiras el ${pfProf.fold_to_bet_pct}% postflop (regalas botes) — aquí tu ${Math.round(eq * 100)}% supera el ${Math.round(po * 100)}%, ¡NO FOLDEES!` };
+          return { type: "danger", text: `🛡️ ¡NO te retires aquí! Tu ${Math.round(eq * 100)}% gana al ${Math.round(po * 100)}% que pide el bote — pulsa ${data.action === "RAISE" ? "SUBIR" : "PAGAR"}.` };
         }
         if (po === 0 && data.action === "RAISE" && (pfProf.bet_pct || 100) <= 35 && eq >= 0.42) {
-          const sizeTxt = state.sessionBB > 0 && data.suggested_size != null ? ` (~${formatMoney(data.suggested_size)})` : "";
-          return { type: "leak", text: `🔥 ANTI-PASIVO: Solo apuestas el ${pfProf.bet_pct}% postflop contra rivales que foldean de más — ¡APUESTA${sizeTxt} ahora!` };
+          const sizeTxt = state.sessionBB > 0 && data.suggested_size != null ? ` ${formatMoney(data.suggested_size)}` : "";
+          return { type: "leak", text: `🔥 ¡NO pases gratis! Nadie apostó y tienes ventaja — pulsa APOSTAR${sizeTxt} ahora.` };
         }
         if (po === 0 && data.action === "RAISE" && eq >= 0.55 && (leaks.missed_value || 0) > 0) {
-          const sizeTxt = state.sessionBB > 0 && data.suggested_size != null ? ` (~${formatMoney(data.suggested_size)})` : "";
-          if ((leaks.mini_bet || 0) > 0 && eq >= 0.62) {
-            return { type: "leak", text: `⚡ TU FUGA #1 (${leaks.missed_value}x): NO hagas Check ni mini-apuestes — ¡cobra valor${sizeTxt}!` };
-          }
-          return { type: "leak", text: `⚡ TU FUGA #1 (${leaks.missed_value}x): Sueles pasar aquí — ¡NO hagas Check, apuesta${sizeTxt} por valor!` };
+          const sizeTxt = state.sessionBB > 0 && data.suggested_size != null ? ` ${formatMoney(data.suggested_size)}` : "";
+          return { type: "leak", text: `⚡ Tienes buena mano y nadie apostó: NO hagas Check — pulsa APOSTAR${sizeTxt} para cobrar.` };
         }
         if (po > 0 && data.action === "RAISE" && eq >= 0.70 && (leaks.passive_call || 0) > 0) {
-          return { type: "leak", text: `⚡ CAPITALIZA (${leaks.passive_call}x): Tienes mano dominante — ¡SUBE por valor, no solo pagues!` };
+          return { type: "leak", text: `⚡ Mano muy fuerte: NO solo pagues — pulsa SUBIR para cobrar el bote grande.` };
         }
         if (po > 0 && data.action === "CALL" && effEq >= po + 0.03 && (leaks.tight_fold || 0) > 0) {
-          return { type: "leak", text: `⚡ TU FUGA #2 (${leaks.tight_fold}x): Sueles tirarte ante apuestas baratas — tu ${Math.round(eq * 100)}% supera al ${Math.round(po * 100)}%, ¡PAGA!` };
+          return { type: "leak", text: `⚡ Apuesta barata para tu mano (${Math.round(eq * 100)}% vs ${Math.round(po * 100)}%) — pulsa PAGAR, no te retires.` };
         }
         if (po > 0 && data.action === "FOLD" && (leaks.post_bad_call || 0) > 0) {
-          return { type: "danger", text: `🛑 DISCIPLINA: Apuesta cara para tu ${Math.round(eq * 100)}% — ¡FOLD y protege tu stack!` };
+          return { type: "danger", text: `🛑 Apuesta muy cara para tu ${Math.round(eq * 100)}% — pulsa FOLD y ahorra esas fichas.` };
         }
       } else {
         if (po > 0 && data.action === "FOLD" && (leaks.pf_bad_call || 0) > 0) {
-          return { type: "danger", text: `🛑 TU FUGA #3 (${leaks.pf_bad_call}x): Sueles pagar preflop con mano dominada — ¡FOLD y ahorra!` };
+          return { type: "danger", text: `🛑 Mano débil ante subida rival — pulsa FOLD y guarda tus fichas.` };
         }
         if (po === 0 && (data.position === "UTG" || data.position === "MP") && data.action === "FOLD" && (leaks.pf_bad_raise || 0) > 0) {
-          return { type: "danger", text: "🛑 DISCIPLINA UTG/MP: Mano demasiado débil para abrir temprano — ¡FOLD!" };
-        }
-        if (data.action === "RAISE" && (strengths.pf_raise_select || 0) >= 80) {
-          return { type: "strength", text: `★ TU PUNTO FUERTE (${Math.round(strengths.pf_raise_select)}%): Excelente selección al subir — si ligas en el Flop, ¡apuesta por valor!` };
-        }
-        if (data.action === "FOLD" && (data.position === "BTN" || data.position === "SB") && (strengths.pf_fold_discipline || 0) >= 88) {
-          return { type: "strength", text: `★ TU PUNTO FUERTE (${Math.round(strengths.pf_fold_discipline)}%): Disciplina élite al foldear preflop — sigue así.` };
+          return { type: "danger", text: `🛑 Mano muy floja para hablar primero — pulsa FOLD.` };
         }
       }
       return null;
@@ -2777,14 +2821,14 @@
       btnPfReraise.classList.toggle("level-5bet", is5);
       btnPfReraise.classList.toggle("active", is3 || is5);
       if (is5) {
-        pfReraiseMain.textContent = "5-Bet / All-in";
-        pfReraiseSub.textContent = "QQ+, AK";
+        pfReraiseMain.textContent = "All-in rival";
+        pfReraiseSub.textContent = "Solo manos top";
       } else if (is3) {
         pfReraiseMain.textContent = "Me resubieron";
-        pfReraiseSub.textContent = "3-Bet (2º→All-in)";
+        pfReraiseSub.textContent = "Otra subida (2º→All-in)";
       } else {
         pfReraiseMain.textContent = "Me resubieron";
-        pfReraiseSub.textContent = isMoney ? `3-Bet ~${formatMoney(9 * bb)}` : "3-Bet / 5-Bet";
+        pfReraiseSub.textContent = isMoney ? `Otra subida ~${formatMoney(9 * bb)}` : "Resubida / All-in";
       }
     }
 
@@ -2850,9 +2894,9 @@
     function updateFacingRaiseBtn() {
       btnFacingRaise.classList.toggle("active", state.raiseLevel === 1);
       btnFacingRaise.classList.toggle("level-2", state.raiseLevel >= 2);
-      if (state.raiseLevel >= 2) btnFacingRaise.textContent = "4-Bet / All-in";
-      else if (state.raiseLevel === 1) btnFacingRaise.textContent = "✓ Me resubió (2º→All-in)";
-      else btnFacingRaise.textContent = "¿Te resubió?";
+      if (state.raiseLevel >= 2) btnFacingRaise.textContent = "All-in rival";
+      else if (state.raiseLevel === 1) btnFacingRaise.textContent = "✓ Me subieron (2º→All-in)";
+      else btnFacingRaise.textContent = "¿Me subieron?";
     }
 
     btnFacingRaise.addEventListener("click", () => {
@@ -2917,8 +2961,8 @@
       potEstCtrl.classList.toggle("visible", isPostflop);
       document.getElementById("actionRowHint").style.display = isPostflop ? "none" : "inline";
       document.getElementById("actionRowTitle").textContent = isPostflop
-        ? "3. Apuesta rival"
-        : "3. Situación de apuestas";
+        ? "3. ¿Alguien apostó ya?"
+        : "3. ¿Qué hicieron antes que tú?";
 
       if (bc < 5) { state.streetMemory.RIVER = null; state.streetBetRatio.RIVER = 0; state.streetRaiseMult.RIVER = 1; }
       if (bc < 4) { state.streetMemory.TURN = null; state.streetBetRatio.TURN = 0; state.streetRaiseMult.TURN = 1; }
@@ -3423,25 +3467,124 @@
       return data.pot_odds === 0 ? `→ Apuesta ${rel}` : `→ Sube a ${rel}`;
     }
 
+    function cleanHandLabelEs(raw) {
+      return String(raw || "")
+        .replace(/\s*\(Overpair\)/gi, "")
+        .replace(/\s*\(Top Pair\)/gi, "")
+        .replace(/outs\s*\/\s*cartas útiles/gi, "cartas buenas")
+        .replace(/\bouts\b/gi, "cartas buenas")
+        .replace(/Mano de apertura \(RFI\):\s*/i, "")
+        .replace(/Mano de resubida \(3-Bet\):\s*/i, "")
+        .replace(/Mano para igualar \(CALL\):\s*/i, "")
+        .replace(/\s*—\s*entra en el mejor.*$/i, "")
+        .replace(/\s*—\s*rango.*$/i, "")
+        .replace(/\s*—\s*top.*$/i, "")
+        .trim();
+    }
+
+    function buildPlainOrder(data, betToCall) {
+      const eq = Math.round((data.equity || 0) * 100);
+      const po = Math.round((data.pot_odds || 0) * 100);
+      const isPf = data.street === "PREFLOP";
+      const isFree = (data.pot_odds || 0) === 0;
+      const isAllin = Boolean(data.suggested_size_label && data.suggested_size_label.startsWith("All-in"));
+      const money = state.sessionBB > 0 && data.suggested_size != null ? formatMoney(data.suggested_size) : "";
+      const callMoney = state.sessionBB > 0 && betToCall > 0 ? formatMoney(betToCall) : "";
+      const hand = cleanHandLabelEs(data.hand_category) || data.canonical_hand_es || data.canonical_hand;
+
+      let mainWord = ACTION_MAIN_ES[data.action] || data.action;
+      let btnSub = "";
+      let orderHtml = "";
+      let nextStep = "";
+
+      if (data.action === "FOLD") {
+        mainWord = "RETÍRATE";
+        btnSub = "Pulsa FOLD en tu mesa";
+        if (isPf) {
+          orderHtml = `<b>👉 Pulsa FOLD (Retirarse).</b> Tu mano no es suficiente desde este asiento: guarda tus fichas para una mejor.`;
+        } else if (/Carta alta|Solo pareja común/i.test(data.hand_category || "")) {
+          orderHtml = `<b>👉 Pulsa FOLD (Retirarse).</b> No ligaste pareja ni proyecto frente a su apuesta: no regales más fichas.`;
+        } else {
+          orderHtml = `<b>👉 Pulsa FOLD (Retirarse).</b> Tienes <b>${eq}%</b> de ganar y el bote exige <b>${po}%</b>: pagar aquí pierde dinero.`;
+        }
+      } else if (data.action === "CHECK") {
+        mainWord = "PASA GRATIS";
+        btnSub = "Pulsa CHECK en tu mesa";
+        orderHtml = isPf
+          ? `<b>👉 Pulsa CHECK (Pasar gratis).</b> Nadie subió: mira el Flop gratis sin poner más fichas.`
+          : `<b>👉 Pulsa CHECK (Pasar gratis).</b> Nadie apostó todavía y llevas mano media/débil (${hand}): mira la siguiente carta gratis.`;
+        nextStep = isPf ? "" : "Si alguien apuesta después de ti, toca el tamaño de su apuesta abajo.";
+      } else if (data.action === "CALL") {
+        mainWord = isAllin ? "PAGA ALL-IN" : "PAGA";
+        btnSub = callMoney ? `Pulsa CALL (${callMoney}) en tu mesa` : "Pulsa CALL en tu mesa";
+        if (isAllin) {
+          orderHtml = `<b>👉 Pulsa CALL (All-in).</b> Vas con ventaja (<b>${eq}%</b> vs <b>${po}%</b> mínimo): iguala con el resto de tus fichas.`;
+        } else if (isPf) {
+          orderHtml = `<b>👉 Pulsa CALL${callMoney ? " (" + callMoney + ")" : ""}.</b> Buena mano para ver el Flop sin inflar el bote antes de tiempo.`;
+        } else if (/Proyecto/i.test(data.hand_category || "")) {
+          orderHtml = `<b>👉 Pulsa CALL${callMoney ? " (" + callMoney + ")" : ""} — ¡NO te retires!</b> Llevas <b>${hand}</b> (<b>${eq}%</b>) y el rival cobra barato (pide <b>${po}%</b>).`;
+        } else {
+          orderHtml = `<b>👉 Pulsa CALL${callMoney ? " (" + callMoney + ")" : ""} — ¡NO te retires!</b> Llevas <b>${hand}</b>: tu <b>${eq}%</b> supera al <b>${po}%</b> mínimo del bote.`;
+        }
+      } else if (data.action === "RAISE") {
+        const isPostBet = !isPf && isFree;
+        if (isAllin) {
+          mainWord = "VE ALL-IN";
+          btnSub = money ? `Mete todas tus fichas (~${money})` : "Mete todas tus fichas";
+          orderHtml = `<b>👉 Mete ALL-IN${money ? " (" + money + ")" : ""}.</b> Llevas <b>${hand}</b> (<b>${eq}%</b> de ganar): ir con todo ahora es la jugada más rentable.`;
+        } else if (isPostBet) {
+          mainWord = "APUESTA";
+          btnSub = money ? `Pulsa APOSTAR / BET (~${money})` : "Pulsa APOSTAR / BET en tu mesa";
+          const l3 = data.three_layer && data.three_layer.layer3_exploit;
+          if (l3 && l3.armed && l3.diverges_from_gto) {
+            orderHtml = `<b>👉 Pulsa APOSTAR${money ? " " + money : ""}.</b> Nadie apostó y tus rivales se retiran seguido aquí: apuesta para llevarte el bote ahora.`;
+          } else {
+            orderHtml = `<b>👉 Pulsa APOSTAR${money ? " " + money : ""}.</b> Nadie apostó todavía y llevas <b>${hand}</b> (<b>${eq}%</b>): cobra ahora y no regales carta gratis.`;
+          }
+          nextStep = "Si el rival te sube después, toca «¿Me subieron?» abajo para recalcular.";
+        } else if (isPf && isFree) {
+          mainWord = "SUBE";
+          btnSub = money ? `Pulsa SUBIR / RAISE a ~${money}` : "Pulsa SUBIR / RAISE en tu mesa";
+          orderHtml = `<b>👉 Pulsa SUBIR${money ? " a " + money : ""}.</b> Nadie subió antes que tú y llevas buena mano para tu asiento: entra mandando tú.`;
+          nextStep = "Si alguien te resube después, toca «Me resubieron» abajo.";
+        } else {
+          mainWord = "SUBE";
+          btnSub = money ? `Pulsa SUBIR / RAISE a ~${money}` : "Pulsa SUBIR / RAISE en tu mesa";
+          orderHtml = isPf
+            ? `<b>👉 Pulsa SUBIR${money ? " a " + money : ""}.</b> Tu mano es muy fuerte (<b>${eq}%</b>): resube al rival para aislarlo y jugar un bote grande.`
+            : `<b>👉 Pulsa SUBIR${money ? " a " + money : ""}.</b> Llevas <b>${hand}</b> dominante (<b>${eq}%</b>): sube su apuesta para sacar el máximo valor.`;
+          nextStep = isPf ? "Si vuelve a resubirte, toca «Me resubieron»." : "Si te resube fuerte, toca «¿Me subieron?» abajo.";
+        }
+      }
+
+      return { mainWord, btnSub, orderHtml, nextStep };
+    }
+
     function renderVerdict(data) {
       const heroBox = document.getElementById("verdictHero");
       heroBox.className = `verdict-hero action-${data.action}`;
 
       document.getElementById("streetLabel").textContent = `${data.street} • ${data.position}`;
 
-      let mainWord = ACTION_MAIN_ES[data.action] || data.action;
-      if (data.action === "RAISE" && data.street !== "PREFLOP" && data.pot_odds === 0) {
-        mainWord = "APOSTAR";
-      }
-      document.getElementById("actionMain").textContent = mainWord;
-      document.getElementById("actionEng").textContent = data.action;
+      const betVal = Math.max(0, parseFloat(betInput.value) || 0);
+      const plain = buildPlainOrder(data, betVal);
+      document.getElementById("actionMain").textContent = plain.mainWord;
+      document.getElementById("actionEng").textContent = plain.btnSub;
       document.getElementById("sizeLabel").textContent = formatQuickSize(data);
-      document.getElementById("handCatLabel").textContent = data.hand_category;
+      document.getElementById("handCatLabel").textContent = cleanHandLabelEs(data.hand_category);
+      document.getElementById("plainOrderBox").innerHTML =
+        plain.orderHtml + (plain.nextStep ? `<div class="plain-order-next">↪ ${escapeHtml(plain.nextStep)}</div>` : "");
 
       const eqPct = (data.equity * 100).toFixed(0);
       const poPct = (data.pot_odds * 100).toFixed(0);
       document.getElementById("equityVal").textContent = `${eqPct}%`;
-      document.getElementById("potOddsVal").textContent = `${poPct}%`;
+      if (data.pot_odds === 0) {
+        document.getElementById("potOddsLbl").textContent = "Apuesta del Rival";
+        document.getElementById("potOddsVal").textContent = "$0";
+      } else {
+        document.getElementById("potOddsLbl").textContent = "Mínimo para Pagar";
+        document.getElementById("potOddsVal").textContent = `${poPct}%`;
+      }
 
       document.getElementById("equityBar").style.width = `${Math.min(100, Math.max(0, data.equity * 100))}%`;
       document.getElementById("potOddsMarker").style.left = `${Math.min(99.5, Math.max(0, data.pot_odds * 100))}%`;
@@ -3449,18 +3592,18 @@
       const chip = document.getElementById("barSummary");
       chip.className = "verdict-chip";
       if (data.pot_odds === 0) {
-        chip.textContent = `Sin apuesta rival (0% requerido) • Tienes ${eqPct}% de ganar`;
+        chip.textContent = `Nadie ha apostado todavía ($0) • Tienes ${eqPct}% de ganar`;
       } else if (data.equity >= data.pot_odds) {
         const diff = Math.round((data.equity - data.pot_odds) * 100);
         chip.classList.add("good");
-        chip.textContent = `✓ Rentable: tu ${eqPct}% supera el ${poPct}% mínimo (+${diff}%)`;
+        chip.textContent = `✓ Pagar gana dinero: tu ${eqPct}% supera el ${poPct}% mínimo (+${diff}%)`;
       } else if (data.equity + (data.implied_odds_bonus || 0) >= data.pot_odds) {
         chip.classList.add("good");
-        chip.textContent = `✓ Paga por proyecto: ganas fichas extra si completas`;
+        chip.textContent = `✓ Pagar conviene: si completas tu proyecto ganas mucho más`;
       } else {
         const diff = Math.round((data.pot_odds - data.equity) * 100);
         chip.classList.add("bad");
-        chip.textContent = `✗ No conviene: te falta ${diff}% (${eqPct}% vs ${poPct}% requerido)`;
+        chip.textContent = `✗ Pagar pierde dinero: te falta ${diff}% (${eqPct}% vs ${poPct}% mínimo)`;
       }
 
       if (data.memory_summary && !rangeSelect.value) {

@@ -1194,8 +1194,10 @@
       const handHistory = opts.hand_history || null;
       const impliedOdds = opts.implied_odds ?? null;
       const bayesianPool = opts.bayesian_pool || null;
-      const stackBb = Math.max(1, Number(opts.stack_bb ?? 100));
+      const stackBb = Math.max(0.5, Number(opts.stack_bb ?? 100));
       const stackChips = stackBb * bigBlind;
+      const openRaiseTo = opts.open_raise_to ?? null;
+      const limpers = opts.limpers ?? null;
       const iterations = opts.iterations || 2000;
       const seed = opts.seed ?? null;
 
@@ -1354,7 +1356,12 @@
         } else if (isRfi) {
           const rfiPct = posPcts.rfi;
           const baseMult = stackBb <= 25 ? Math.min(profMeta.open_size_bb[pos], 2.2) : profMeta.open_size_bb[pos];
-          const extraLimpers = Math.max(0, Math.round((pot - 1.5 * bigBlind) / bigBlind));
+          const extraLimpers =
+            limpers != null
+              ? Math.max(0, Math.min(4, Math.floor(limpers)))
+              : betToCall === 0 && pos !== "BB" && pot <= 3.5 * bigBlind
+                ? 0
+                : Math.max(0, Math.min(4, Math.floor(Math.max(0, pot - 1.5 * bigBlind) / bigBlind)));
           const openSize = Math.round(Math.min(stackChips, (baseMult + extraLimpers) * bigBlind) * 100) / 100;
 
           if (posRanges.rfi.has(canonical)) {
@@ -1381,7 +1388,23 @@
           const callPct = posPcts.call;
           const isIp = pos === "CO" || pos === "BTN";
           const tbMult = isIp ? profMeta.three_bet_mult_ip : profMeta.three_bet_mult_oop;
-          const tbSize = Math.round(Math.min(stackChips, betToCall * tbMult) * 100) / 100;
+          let villainOpen;
+          if (openRaiseTo != null && openRaiseTo > 0) {
+            villainOpen = Math.max(Number(openRaiseTo), 2 * bigBlind);
+          } else if (pos === "BB" && betToCall <= 1.5 * bigBlind) {
+            villainOpen = Math.max(2 * bigBlind, betToCall + bigBlind);
+          } else if (pos === "SB" && betToCall <= 1.75 * bigBlind) {
+            villainOpen = Math.max(2 * bigBlind, betToCall + 0.5 * bigBlind);
+          } else {
+            villainOpen = Math.max(betToCall, 2 * bigBlind);
+          }
+          const squeezeExtra = Math.max(0, Math.min(3, Math.round((pot - 1.5 * bigBlind - villainOpen) / Math.max(villainOpen, bigBlind))));
+          const tbSize = Math.round(Math.min(stackChips, villainOpen * tbMult + squeezeExtra * villainOpen) * 100) / 100;
+          const isOversizedOpen = villainOpen >= 4.5 * bigBlind;
+          const tightCallSet = isIp ? CALL_3BET_STD_IP : CALL_3BET_STD_OOP;
+          const oversizedCallOk =
+            tightCallSet.has(canonical) ||
+            (posRanges.call.has(canonical) && equity >= potOdds + 0.04 && stackBb >= (villainOpen / bigBlind) * 15);
           const shortJam = new Set(["AA", "KK", "QQ", "JJ", "TT", "AKs", "AKo", "AQs"]);
           const shortFlat = new Set(["KQs", "AJs", "ATs", "KJs", "QJs", "JTs", "99", "88", "77", "AQo"]);
 
@@ -1404,7 +1427,7 @@
             handCat = `Mano de resubida (3-Bet): ${canonicalEs} — top ${tbPct.toFixed(1)}% en ${pos}`;
             line1 = `Preflop desde ${posEs}: ${canonical} (${canonicalEs}) entra en rango de 3-Bet (${tbPct.toFixed(1)}% en ${profName}) con ${(equity * 100).toFixed(1)}% de probabilidad.`;
             line2 = `Resube (3-Bet) a ${tbMult.toFixed(1)}x la apuesta rival para castigar y aislar con ventaja.`;
-          } else if (posRanges.call.has(canonical) && !(potOdds > 0.44 && equity < potOdds)) {
+          } else if (posRanges.call.has(canonical) && !(potOdds > 0.44 && equity < potOdds) && (!isOversizedOpen || oversizedCallOk)) {
             action = "CALL";
             handCat = `Mano para pagar (CALL): ${canonicalEs} — rango ${callPct.toFixed(1)}%`;
             line1 = `Preflop desde ${posEs}: ${canonical} (${canonicalEs}) entra en rango de pago (${callPct.toFixed(1)}% en ${profName}) con ${(equity * 100).toFixed(1)}% de probabilidad.`;
@@ -1502,7 +1525,8 @@
             (((street === "TURN" || street === "RIVER") && !analysis.has_strong_draw && !hasAceHigh && potOdds >= 0.16) ||
               ((street === "TURN" || street === "RIVER") && !analysis.has_strong_draw && hasAceHigh && potOdds >= 0.28 && equity < potOdds + 0.12) ||
               (street === "FLOP" && analysis.draw_outs < 4 && !hasAceHigh && numOpponents >= 2 && potOdds >= 0.16) ||
-              (street === "FLOP" && analysis.draw_outs < 4 && !hasAceHigh && maxHeroRank < 10 && potOdds >= 0.22));
+              (street === "FLOP" && analysis.draw_outs < 4 && !hasAceHigh && potOdds >= 0.22) ||
+              (street === "FLOP" && analysis.draw_outs < 4 && hasAceHigh && potOdds >= 0.28 && equity < potOdds + 0.12));
 
           if (effectiveEq < potOdds || singlePair4b || pureAirFold) {
             action = "FOLD";
@@ -1623,6 +1647,11 @@
         suggestedSize = Math.round(stackChips * 100) / 100;
         suggestedLabel = `All-in (SPR ${spr.toFixed(1)} — compromete caja)`;
         line2 = `Con SPR bajo (${spr.toFixed(1)}, ${Math.round(stackBb)} BB) y ${Math.round(equity * 100)}% de equity, ve All-in para maximizar fold equity.`;
+      }
+      if (betToCall > 0 && betToCall >= stackChips - 1e-6 && action === "RAISE") {
+        action = "CALL";
+        suggestedSize = null;
+        suggestedLabel = "All-in (igualar resto de tu caja)";
       }
       if (suggestedSize != null && suggestedSize > stackChips) {
         suggestedSize = Math.round(stackChips * 100) / 100;

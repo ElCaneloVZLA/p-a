@@ -439,6 +439,8 @@ class PokerAdvisor:
         implied_odds: bool | None = None,
         bayesian_pool: dict[str, Any] | None = None,
         stack_bb: float = 100.0,
+        open_raise_to: float | None = None,
+        limpers: int | None = None,
         iterations: int = 2000,
         seed: int | None = None,
     ) -> AdviceResult:
@@ -551,7 +553,9 @@ class PokerAdvisor:
                 pot_odds=pot_odds,
                 ev_call=ev_call,
                 bayesian_pool=bayesian_pool,
-                stack_bb=max(1.0, float(stack_bb)),
+                stack_bb=max(0.5, float(stack_bb)),
+                open_raise_to=open_raise_to,
+                limpers=limpers,
                 t0=t0,
             )
 
@@ -573,7 +577,7 @@ class PokerAdvisor:
             memory_summary=memory_summary,
             implied_odds=implied_odds,
             bayesian_pool=bayesian_pool,
-            stack_bb=max(1.0, float(stack_bb)),
+            stack_bb=max(0.5, float(stack_bb)),
             equity=equity,
             win_rate=eq_res.win_rate,
             tie_rate=eq_res.tie_rate,
@@ -603,6 +607,8 @@ class PokerAdvisor:
         ev_call: float,
         bayesian_pool: dict[str, Any] | None,
         stack_bb: float,
+        open_raise_to: float | None,
+        limpers: int | None,
         t0: float,
     ) -> AdviceResult:
         pos_ranges = self.ranges[t_size][profile][pos]
@@ -748,7 +754,13 @@ class PokerAdvisor:
             base_mult = float(prof_meta["open_size_bb"][pos])
             if stack_bb <= 25.0:
                 base_mult = min(base_mult, 2.2)
-            extra_limpers = max(0.0, round((pot - 1.5 * big_blind) / big_blind))
+            if limpers is not None:
+                extra_limpers = max(0, min(4, int(limpers)))
+            elif bet_to_call == 0 and pos != "BB" and pot <= 3.5 * big_blind:
+                # Posted missed/live blind in CO/MP creates dead pot without actual limpers
+                extra_limpers = 0
+            else:
+                extra_limpers = max(0, min(4, int((pot - 1.5 * big_blind) // big_blind)))
             open_size = round(min(stack_bb * big_blind, (base_mult + extra_limpers) * big_blind), 2)
 
             if canonical in rfi_set:
@@ -799,7 +811,29 @@ class PokerAdvisor:
             is_ip = pos in {"CO", "BTN"}
             tb_mult = float(prof_meta["three_bet_mult_ip"] if is_ip else prof_meta["three_bet_mult_oop"])
             stack_chips = stack_bb * big_blind
-            tb_size = round(min(stack_chips, bet_to_call * tb_mult), 2)
+            if open_raise_to is not None and open_raise_to > 0:
+                villain_open = max(float(open_raise_to), 2.0 * big_blind)
+            elif pos == "BB" and bet_to_call <= 1.5 * big_blind:
+                villain_open = max(2.0 * big_blind, bet_to_call + big_blind)
+            elif pos == "SB" and bet_to_call <= 1.75 * big_blind:
+                villain_open = max(2.0 * big_blind, bet_to_call + 0.5 * big_blind)
+            else:
+                villain_open = max(bet_to_call, 2.0 * big_blind)
+            squeeze_extra = max(
+                0,
+                min(3, int(round((pot - 1.5 * big_blind - villain_open) / max(villain_open, big_blind)))),
+            )
+            tb_size = round(min(stack_chips, villain_open * tb_mult + squeeze_extra * villain_open), 2)
+            is_oversized_open = villain_open >= 4.5 * big_blind
+            tight_call_set = _CALL_3BET_STANDARD_IP if is_ip else _CALL_3BET_STANDARD_OOP
+            oversized_call_ok = (
+                canonical in tight_call_set
+                or (
+                    canonical in call_set
+                    and equity >= pot_odds + 0.04
+                    and stack_bb >= (villain_open / big_blind) * 15.0
+                )
+            )
             short_jam_set = {"AA", "KK", "QQ", "JJ", "TT", "AKs", "AKo", "AQs"}
             short_flat_set = {"KQs", "AJs", "ATs", "KJs", "QJs", "JTs", "99", "88", "77", "AQo"}
 
@@ -839,10 +873,10 @@ class PokerAdvisor:
                     f"(3-Bet: {tb_pct:.1f}% en {prof_name}) con {equity * 100:.1f}% de probabilidad vs {pot_odds * 100:.1f}% requerido."
                 )
                 line2 = (
-                    f"Resube (3-Bet) a {_fmt_num(tb_size)} ({tb_mult:.1f}x la apuesta rival de {_fmt_num(bet_to_call)}) "
+                    f"Resube (3-Bet) a {_fmt_num(tb_size)} ({tb_mult:.1f}x la subida rival de {_fmt_num(villain_open)}) "
                     f"para castigar y aislar con ventaja matemática."
                 )
-            elif canonical in call_set and not (pot_odds > 0.44 and equity < pot_odds):
+            elif canonical in call_set and not (pot_odds > 0.44 and equity < pot_odds) and (not is_oversized_open or oversized_call_ok):
                 action = "CALL"
                 suggested_size = None
                 suggested_label = None
@@ -868,6 +902,12 @@ class PokerAdvisor:
                     f"Pagar {_fmt_num(bet_to_call)} por bote {_fmt_num(pot)} (exige {pot_odds * 100:.1f}% de éxito) "
                     f"es poco rentable ante una subida: retírate (FOLD)."
                 )
+
+        # If calling puts Hero all-in (0 chips behind), Hero physically cannot raise
+        if bet_to_call > 0 and bet_to_call >= stack_bb * big_blind - 1e-6 and action == "RAISE":
+            action = "CALL"
+            suggested_size = None
+            suggested_label = "All-in (igualar resto de tu caja)"
 
         three_layer = compute_three_layer_decision(
             street="PREFLOP",
@@ -1098,7 +1138,8 @@ class PokerAdvisor:
                 (street in {"TURN", "RIVER"} and not analysis.has_strong_draw and not has_ace_high and pot_odds >= 0.16)
                 or (street in {"TURN", "RIVER"} and not analysis.has_strong_draw and has_ace_high and pot_odds >= 0.28 and equity < pot_odds + 0.12)
                 or (street == "FLOP" and analysis.draw_outs < 4 and not has_ace_high and num_opponents >= 2 and pot_odds >= 0.16)
-                or (street == "FLOP" and analysis.draw_outs < 4 and not has_ace_high and max_hero_rank < 10 and pot_odds >= 0.22)
+                or (street == "FLOP" and analysis.draw_outs < 4 and not has_ace_high and pot_odds >= 0.22)
+                or (street == "FLOP" and analysis.draw_outs < 4 and has_ace_high and pot_odds >= 0.28 and equity < pot_odds + 0.12)
             )
             if effective_equity < pot_odds or single_pair_4bet_fold or pure_air_fold:
                 action = "FOLD"
@@ -1221,6 +1262,12 @@ class PokerAdvisor:
                         f"(EV directo: {ev_call:+.2f} en {prof_name})."
                     )
 
+        # If calling puts Hero all-in (0 chips behind), Hero physically cannot raise
+        if bet_to_call > 0 and bet_to_call >= stack_bb * big_blind - 1e-6 and action == "RAISE":
+            action = "CALL"
+            suggested_size = None
+            suggested_label = "All-in (igualar resto de tu caja)"
+
         three_layer = compute_three_layer_decision(
             street=street,
             pot=pot,
@@ -1268,6 +1315,12 @@ class PokerAdvisor:
                 f"Con SPR bajo ({spr:.1f}, {stack_bb:.0f} BB) y {equity * 100:.0f}% de equity, "
                 f"ve All-in para maximizar fold equity y realizar toda tu equity sin quedar a medias."
             )
+
+        # If calling puts Hero all-in (0 chips behind), Hero physically cannot raise
+        if bet_to_call > 0 and bet_to_call >= stack_chips - 1e-6 and action == "RAISE":
+            action = "CALL"
+            suggested_size = None
+            suggested_label = "All-in (igualar resto de tu caja)"
 
         # Cap any suggested bet/raise to Hero's effective stack
         if suggested_size is not None and suggested_size > stack_chips:
@@ -1326,6 +1379,8 @@ def advise(
     implied_odds: bool | None = None,
     bayesian_pool: dict[str, Any] | None = None,
     stack_bb: float = 100.0,
+    open_raise_to: float | None = None,
+    limpers: int | None = None,
     iterations: int = 2000,
     seed: int | None = None,
 ) -> AdviceResult:
@@ -1348,6 +1403,8 @@ def advise(
         implied_odds=implied_odds,
         bayesian_pool=bayesian_pool,
         stack_bb=stack_bb,
+        open_raise_to=open_raise_to,
+        limpers=limpers,
         iterations=iterations,
         seed=seed,
     )

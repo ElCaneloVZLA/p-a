@@ -529,9 +529,10 @@ class HistoryStore:
         with self._connect() as conn:
             rows = conn.execute(
                 """
-                SELECT d.*, h.active_profile
+                SELECT d.*, h.active_profile, COALESCE(x.hero_stack_bb, 100.0) AS hero_stack_bb
                 FROM decisions d
                 JOIN hands h ON h.hand_id = d.hand_id
+                LEFT JOIN hand_xray x ON x.hand_id = h.hand_id
                 ORDER BY d.id ASC;
                 """
             ).fetchall()
@@ -559,6 +560,7 @@ class HistoryStore:
                     preflop_scenario=r["preflop_scenario"],
                     facing_raise=bool(r["facing_raise"]),
                     hand_history=hand_hist or None,
+                    stack_bb=float(r["hero_stack_bb"]),
                     iterations=iterations,
                     seed=42,
                 )
@@ -691,7 +693,14 @@ class HistoryStore:
             r_samples = int(agg["r_samples"])
             r_vpip_pct = round((agg["r_vpip"] / r_samples) * 100.0, 1) if r_samples else 0.0
             r_pfr_pct = round((agg["r_pfr"] / r_samples) * 100.0, 1) if r_samples else 0.0
-            detected_profile = "recreational" if (r_vpip_pct >= 30.0 or (r_vpip_pct - r_pfr_pct) >= 14.0) else "standard"
+            detected_profile = (
+                "recreational"
+                if (
+                    (r_vpip_pct >= 36.0 and (r_vpip_pct - r_pfr_pct) >= 12.0)
+                    or (r_vpip_pct >= 30.0 and (r_vpip_pct - r_pfr_pct) >= 16.0)
+                )
+                else "standard"
+            )
             detected_label = (
                 "Recreativa / Pagadora (Calling Station)"
                 if detected_profile == "recreational"

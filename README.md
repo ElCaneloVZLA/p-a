@@ -2,7 +2,7 @@
 
 [![Live Demo PWA](https://img.shields.io/badge/Live_Demo-iPhone_%26_Web_PWA-10b981?style=for-the-badge)](https://elcanelovzla.github.io/poker-advisor/)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3b82f6?style=for-the-badge)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/Tests-17%2F17_Passing-22c55e?style=for-the-badge)](#running-tests)
+[![Tests](https://img.shields.io/badge/Tests-18%2F18_Passing-22c55e?style=for-the-badge)](#running-tests)
 [![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge)](./LICENSE)
 
 A **100% local, zero-LLM, sub-200 ms** Texas Hold'em No-Limit (NLHE) study engine, offline iPhone PWA, and post-session hand-history auditor. Built for rapid decision training, leak detection, and mathematical calibration — with **zero external APIs** and **zero screen scraping**.
@@ -62,7 +62,7 @@ poker-advisor/
 │   ├── sw.js
 │   └── manifest.webmanifest
 └── tests/
-    └── test_engine.py         # 17 unit & integration tests (equity, Bayes, CFR+, accounting)
+    └── test_engine.py         # 18 unit & integration tests (equity, Bayes, CFR+, accounting)
 ```
 
 ---

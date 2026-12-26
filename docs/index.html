@@ -453,6 +453,24 @@
       gap: 4px;
     }
 
+    .plain-order-mobile {
+      margin-top: 6px;
+      padding: 7px 9px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      font-size: 0.78rem;
+      line-height: 1.35;
+      color: #f8fafc;
+    }
+    .plain-order-mobile b { color: #ffffff; }
+    .plain-order-next {
+      margin-top: 3px;
+      font-size: 0.68rem;
+      color: #93c5fd;
+      font-weight: 600;
+    }
+
     .exp-tag {
       font-size: 0.62rem;
       font-weight: 800;
@@ -1094,8 +1112,8 @@
   <div class="container">
     <header>
       <div class="brand">
-        <div class="brand-badge">TAG v17</div>
-        <h1>Poker <small id="offlineBadge">v17</small></h1>
+        <div class="brand-badge">TAG v18</div>
+        <h1>Poker <small id="offlineBadge">v18</small></h1>
       </div>
       <div class="header-actions">
         <select id="stackSelect" class="bb-select" title="Tu stack efectivo en BB (evita trampas con stack corto <25 BB)">
@@ -1199,7 +1217,7 @@
                 <button type="button" class="pot-pill" data-potbb="20">$20</button>
                 <button type="button" id="btnPotUp" class="pot-nudge" title="Aumentar bote total">+</button>
               </div>
-              <button type="button" id="btnFacingRaise" class="raise-toggle">¿Te resubió?</button>
+              <button type="button" id="btnFacingRaise" class="raise-toggle">¿Me subieron?</button>
               <small id="actionRowSub">1 toque</small>
             </div>
 
@@ -1214,13 +1232,13 @@
               </button>
               <button type="button" class="pill bet-3bet" id="btnPfReraise" data-preset="pf_3bet">
                 <span id="pfReraiseMain">Me resubieron</span>
-                <span class="sub" id="pfReraiseSub">3-Bet ~$9</span>
+                <span class="sub" id="pfReraiseSub">Otra subida ~$9</span>
               </button>
             </div>
 
             <div class="pill-group" id="postflopActionGroup" style="display:none;">
               <button type="button" class="pill bet-zero active" data-preset="post_check">
-                <span>Libre</span>
+                <span>Nadie apostó</span>
                 <span class="sub">$0</span>
               </button>
               <button type="button" class="pill bet-danger" data-preset="post_mini">
@@ -1342,10 +1360,14 @@
                 <div class="mv" id="equityVal">—</div>
               </div>
               <div class="mini-stat po">
-                <div class="ml">Pide</div>
+                <div class="ml" id="potOddsLbl">Pide</div>
                 <div class="mv" id="potOddsVal">—</div>
               </div>
             </div>
+          </div>
+
+          <div class="plain-order-mobile" id="plainOrderBox">
+            <b>👉 Toca tus 2 cartas abajo</b> para ver la jugada recomendada.
           </div>
 
           <div class="v-bar-row">
@@ -1358,22 +1380,22 @@
               <span id="latencyTag">Offline • 0 ms</span>
             </div>
           </div>
-          <div class="tl-mini-line" id="tlMiniLine"></div>
           <div class="coach-pill" id="coachPill"></div>
         </div>
 
-        <!-- Collapsible "Por qué y Plan" — collapsed on phone, open on desktop -->
+        <!-- Collapsible Technical Formulas (GTO / Bayes) — collapsed by default -->
         <details class="explain-drawer" id="explainDrawer">
           <summary>
-            <span id="explainSummaryLabel">Ver por qué y plan</span>
+            <span id="explainSummaryLabel">Ver fórmulas técnicas (GTO / Bayes)</span>
             <span class="mem-badge" id="memBadge">
               <span id="memText"></span>
               <button type="button" class="mem-clear" id="btnClearMem" title="Borrar memoria de esta mano">✕</button>
             </span>
             <span id="explainToggleIcon">▾</span>
           </summary>
+          <div class="tl-mini-line" id="tlMiniLine"></div>
           <div class="explain-body" id="explanationBox">
-            <div><span class="exp-tag">Por qué</span>Selecciona tus 2 cartas privadas para calcular en ~2 ms.</div>
+            <div><span class="exp-tag">Detalle</span>Selecciona tus 2 cartas privadas para ver el cálculo técnico.</div>
           </div>
         </details>
       </section>
@@ -1428,8 +1450,8 @@
     </div>
   </div>
 
-  <script src="./ranges.js?v=17"></script>
-  <script src="./engine.js?v=17"></script>
+  <script src="./ranges.js?v=18"></script>
+  <script src="./engine.js?v=18"></script>
   <script>
     const advisor = window.PokerEngine.createAdvisor(window.PREFLOP_RANGES);
 
@@ -1693,38 +1715,29 @@
 
       if (data.street !== "PREFLOP") {
         if (po > 0 && (data.action === "CALL" || data.action === "RAISE") && effEq >= po + 0.02 && (pfProf.fold_to_bet_pct || 0) >= 55) {
-          return { type: "danger", text: `🛡️ ANTI-FOLD: Foldeas ${Math.round(pfProf.fold_to_bet_pct)}% postflop — tu ${Math.round(eq * 100)}% supera al ${Math.round(po * 100)}%, ¡NO TE TIRES!` };
+          return { type: "danger", text: `🛡️ ¡NO te retires! Tu ${Math.round(eq * 100)}% gana al ${Math.round(po * 100)}% — pulsa ${data.action === "RAISE" ? "SUBIR" : "PAGAR"}.` };
         }
         if (po === 0 && data.action === "RAISE" && (pfProf.bet_pct || 100) <= 35 && eq >= 0.42) {
-          return { type: "leak", text: `🔥 ANTI-PASIVO: Solo apuestas ${Math.round(pfProf.bet_pct)}% postflop — ¡APUESTA ahora!` };
+          return { type: "leak", text: `🔥 ¡NO pases gratis! Nadie apostó y vas por delante — pulsa APOSTAR.` };
         }
         if (po === 0 && data.action === "RAISE" && eq >= 0.55 && (leaks.missed_value || 0) > 0) {
-          if ((leaks.mini_bet || 0) > 0 && eq >= 0.62) {
-            return { type: "leak", text: "⚡ FUGA #1: NO hagas Check ni mini-apuestes — ¡cobra valor ahora!" };
-          }
-          return { type: "leak", text: "⚡ FUGA #1: Sueles pasar aquí — ¡NO hagas Check, apuesta por valor!" };
+          return { type: "leak", text: `⚡ Tienes buena mano y nadie apostó: NO pases — pulsa APOSTAR.` };
         }
         if (po > 0 && data.action === "RAISE" && eq >= 0.70 && (leaks.passive_call || 0) > 0) {
-          return { type: "leak", text: "⚡ CAPITALIZA: Mano dominante — ¡SUBE por valor, no solo pagues!" };
+          return { type: "leak", text: `⚡ Mano muy fuerte: NO solo pagues — pulsa SUBIR.` };
         }
         if (po > 0 && data.action === "CALL" && effEq >= po + 0.03 && (leaks.tight_fold || 0) > 0) {
-          return { type: "leak", text: "⚡ FUGA #2: Sueles tirarte ante apuesta barata — tu % gana, ¡PAGA!" };
+          return { type: "leak", text: `⚡ Apuesta barata (${Math.round(eq * 100)}% vs ${Math.round(po * 100)}%) — pulsa PAGAR.` };
         }
         if (po > 0 && data.action === "FOLD" && (leaks.post_bad_call || 0) > 0) {
-          return { type: "danger", text: "🛑 DISCIPLINA: Precio caro para tu probabilidad — ¡FOLD y ahorra!" };
+          return { type: "danger", text: `🛑 Apuesta cara para tu mano — pulsa FOLD y ahorra.` };
         }
       } else {
         if (po > 0 && data.action === "FOLD" && (leaks.pf_bad_call || 0) > 0) {
-          return { type: "danger", text: "🛑 FUGA #3: Sueles pagar aquí con mano dominada — ¡FOLD!" };
+          return { type: "danger", text: `🛑 Mano débil ante subida — pulsa FOLD.` };
         }
         if (po === 0 && (data.position === "UTG" || data.position === "MP") && data.action === "FOLD" && (leaks.pf_bad_raise || 0) > 0) {
-          return { type: "danger", text: "🛑 DISCIPLINA UTG/MP: Muy débil para abrir temprano — ¡FOLD!" };
-        }
-        if (data.action === "RAISE" && (strengths.pf_raise_select || 0) >= 80) {
-          return { type: "strength", text: `★ TU FUERTE (${Math.round(strengths.pf_raise_select)}%): Gran subida — si ligas en Flop, ¡apuesta!` };
-        }
-        if (data.action === "FOLD" && (data.position === "BTN" || data.position === "SB") && (strengths.pf_fold_discipline || 0) >= 88) {
-          return { type: "strength", text: `★ TU FUERTE (${Math.round(strengths.pf_fold_discipline)}%): Disciplina élite preflop — sigue así.` };
+          return { type: "danger", text: `🛑 Mano floja para hablar primero — pulsa FOLD.` };
         }
       }
       return null;
@@ -1830,14 +1843,14 @@
       btnPfReraise.classList.toggle("level-5bet", is5);
       btnPfReraise.classList.toggle("active", is3 || is5);
       if (is5) {
-        pfReraiseMain.textContent = "5-Bet / All-in";
-        pfReraiseSub.textContent = "QQ+, AK";
+        pfReraiseMain.textContent = "All-in rival";
+        pfReraiseSub.textContent = "Solo top";
       } else if (is3) {
         pfReraiseMain.textContent = "Me resubieron";
-        pfReraiseSub.textContent = "3-Bet (2º→All-in)";
+        pfReraiseSub.textContent = "2º→All-in";
       } else {
         pfReraiseMain.textContent = "Me resubieron";
-        pfReraiseSub.textContent = isMoney ? `3-Bet ~${formatMoney(9 * bb)}` : "3-Bet / 5-Bet";
+        pfReraiseSub.textContent = isMoney ? `Otra ~${formatMoney(9 * bb)}` : "Subida / All-in";
       }
     }
 
@@ -1905,9 +1918,9 @@
     function updateFacingRaiseBtn() {
       btnFacingRaise.classList.toggle("active", state.raiseLevel === 1);
       btnFacingRaise.classList.toggle("level-2", state.raiseLevel >= 2);
-      if (state.raiseLevel >= 2) btnFacingRaise.textContent = "4-Bet / All-in";
-      else if (state.raiseLevel === 1) btnFacingRaise.textContent = "✓ Me resubió (2º→All-in)";
-      else btnFacingRaise.textContent = "¿Te resubió?";
+      if (state.raiseLevel >= 2) btnFacingRaise.textContent = "All-in rival";
+      else if (state.raiseLevel === 1) btnFacingRaise.textContent = "✓ Me subieron";
+      else btnFacingRaise.textContent = "¿Me subieron?";
     }
 
     btnFacingRaise.addEventListener("click", () => {
@@ -1925,10 +1938,8 @@
       runAdvise();
     });
 
-    // Keep "Por qué y Plan" open on Desktop, collapsed on Phone so everything fits in 1 screen!
-    if (window.innerWidth >= 821) {
-      explainDrawer.open = true;
-    }
+    // Keep technical GTO/Bayes formulas collapsed by default so the main screen stays 100% clutter-free
+    explainDrawer.open = false;
 
     function updatePickerVisibility() {
       const isThumb = state.pickerMode === "thumb";
@@ -2351,7 +2362,9 @@
       document.getElementById("actionMain").textContent = title;
       document.getElementById("sizeLabel").textContent = "";
       document.getElementById("handCatLabel").textContent = sub;
+      document.getElementById("plainOrderBox").innerHTML = `<b>👉 ${escapeHtml(sub)}</b>`;
       document.getElementById("equityVal").textContent = "—";
+      document.getElementById("potOddsLbl").textContent = "Pide";
       document.getElementById("potOddsVal").textContent = "—";
       document.getElementById("equityBar").style.width = "0%";
       document.getElementById("potOddsMarker").style.left = "0%";
@@ -2420,32 +2433,109 @@
       }
     }
 
+    function cleanHandLabelEs(raw) {
+      return String(raw || "")
+        .replace(/\s*\(Overpair\)/gi, "")
+        .replace(/\s*\(Top Pair\)/gi, "")
+        .replace(/outs\s*\/\s*cartas útiles/gi, "cartas buenas")
+        .replace(/\bouts\b/gi, "cartas buenas")
+        .replace(/Mano de apertura \(RFI\):\s*/i, "")
+        .replace(/Mano de resubida \(3-Bet\):\s*/i, "")
+        .replace(/Mano para pagar \(CALL\):\s*/i, "")
+        .replace(/\s*—\s*top.*$/i, "")
+        .replace(/\s*—\s*rango.*$/i, "")
+        .trim();
+    }
+
+    function buildPlainOrder(data, betToCall) {
+      const eq = Math.round((data.equity || 0) * 100);
+      const po = Math.round((data.pot_odds || 0) * 100);
+      const isPf = data.street === "PREFLOP";
+      const isFree = (data.pot_odds || 0) === 0;
+      const isAllin = Boolean(data.suggested_size_label && data.suggested_size_label.startsWith("All-in"));
+      const money = state.sessionBB > 0 && data.suggested_size != null ? formatMoney(data.suggested_size) : "";
+      const callMoney = state.sessionBB > 0 && betToCall > 0 ? formatMoney(betToCall) : "";
+      const hand = cleanHandLabelEs(data.hand_category) || data.canonical_hand_es || data.canonical_hand;
+
+      let mainWord = ACTION_MAIN_ES[data.action] || data.action;
+      let orderHtml = "";
+      let nextStep = "";
+
+      if (data.action === "FOLD") {
+        mainWord = "RETÍRATE";
+        if (isPf) orderHtml = `<b>👉 Pulsa FOLD.</b> Mano débil para tu asiento: guarda fichas y espera otra.`;
+        else if (/Carta alta|Solo pareja común/i.test(data.hand_category || "")) orderHtml = `<b>👉 Pulsa FOLD.</b> Sin pareja ni proyecto frente a su apuesta: guarda tus fichas.`;
+        else orderHtml = `<b>👉 Pulsa FOLD.</b> Tienes <b>${eq}%</b> y el bote pide <b>${po}%</b>: pagar pierde dinero.`;
+      } else if (data.action === "CHECK") {
+        mainWord = "PASA GRATIS";
+        orderHtml = isPf
+          ? `<b>👉 Pulsa CHECK.</b> Nadie subió: mira el Flop gratis sin riesgo.`
+          : `<b>👉 Pulsa CHECK.</b> Nadie apostó y llevas ${hand}: mira la siguiente carta gratis.`;
+      } else if (data.action === "CALL") {
+        mainWord = isAllin ? "PAGA ALL-IN" : "PAGA";
+        if (isAllin) orderHtml = `<b>👉 Pulsa CALL (All-in).</b> Vas con ventaja (<b>${eq}%</b> vs <b>${po}%</b>): iguala con todo.`;
+        else if (isPf) orderHtml = `<b>👉 Pulsa CALL${callMoney ? " (" + callMoney + ")" : ""}.</b> Buena mano para ver el Flop sin subir de más.`;
+        else if (/Proyecto/i.test(data.hand_category || "")) orderHtml = `<b>👉 Pulsa CALL${callMoney ? " (" + callMoney + ")" : ""} — ¡NO te tires!</b> Llevas <b>${hand}</b> (<b>${eq}%</b>) vs <b>${po}%</b> barato.`;
+        else orderHtml = `<b>👉 Pulsa CALL${callMoney ? " (" + callMoney + ")" : ""} — ¡NO te tires!</b> Llevas <b>${hand}</b>: tu <b>${eq}%</b> gana al <b>${po}%</b> mínimo.`;
+      } else if (data.action === "RAISE") {
+        const isPostBet = !isPf && isFree;
+        if (isAllin) {
+          mainWord = "VE ALL-IN";
+          orderHtml = `<b>👉 Mete ALL-IN${money ? " (" + money + ")" : ""}.</b> Llevas <b>${hand}</b> (<b>${eq}%</b>): ir con todo ahora es la mejor jugada.`;
+        } else if (isPostBet) {
+          mainWord = "APUESTA";
+          const l3 = data.three_layer && data.three_layer.layer3_exploit;
+          orderHtml = (l3 && l3.armed && l3.diverges_from_gto)
+            ? `<b>👉 Pulsa APOSTAR${money ? " " + money : ""}.</b> Nadie apostó y tus rivales se tiran seguido aquí: llévate el bote.`
+            : `<b>👉 Pulsa APOSTAR${money ? " " + money : ""}.</b> Nadie apostó y llevas <b>${hand}</b> (<b>${eq}%</b>): cobra ahora sin regalar carta.`;
+          nextStep = "Si te sube después, toca «¿Me subieron?» abajo.";
+        } else if (isPf && isFree) {
+          mainWord = "SUBE";
+          orderHtml = `<b>👉 Pulsa SUBIR${money ? " a " + money : ""}.</b> Nadie subió antes: buena mano para entrar mandando tú.`;
+        } else {
+          mainWord = "SUBE";
+          orderHtml = isPf
+            ? `<b>👉 Pulsa SUBIR${money ? " a " + money : ""}.</b> Mano fuerte (<b>${eq}%</b>): resube al rival para aislarlo.`
+            : `<b>👉 Pulsa SUBIR${money ? " a " + money : ""}.</b> Llevas <b>${hand}</b> dominante (<b>${eq}%</b>): sube para cobrar más.`;
+        }
+      }
+      return { mainWord, orderHtml, nextStep };
+    }
+
     function renderVerdict(data) {
       const heroBox = document.getElementById("verdictHero");
       heroBox.className = `verdict-hero action-${data.action}`;
 
-      let mainWord = ACTION_MAIN_ES[data.action] || data.action;
-      if (data.action === "RAISE" && data.street !== "PREFLOP" && data.pot_odds === 0) mainWord = "APOSTAR";
-      document.getElementById("actionMain").textContent = mainWord;
+      const betVal = Math.max(0, parseFloat(betInput.value) || 0);
+      const plain = buildPlainOrder(data, betVal);
+      document.getElementById("actionMain").textContent = plain.mainWord;
       document.getElementById("sizeLabel").textContent = formatQuickSize(data);
-      document.getElementById("handCatLabel").textContent = `${data.street} ${data.position} • ${data.hand_category}`;
+      document.getElementById("handCatLabel").textContent = `${data.street} ${data.position} • ${cleanHandLabelEs(data.hand_category)}`;
+      document.getElementById("plainOrderBox").innerHTML =
+        plain.orderHtml + (plain.nextStep ? `<div class="plain-order-next">↪ ${escapeHtml(plain.nextStep)}</div>` : "");
 
       const eqPct = Math.round(data.equity * 100);
       const poPct = Math.round(data.pot_odds * 100);
       document.getElementById("equityVal").textContent = `${eqPct}%`;
-      document.getElementById("potOddsVal").textContent = `${poPct}%`;
+      if (data.pot_odds === 0) {
+        document.getElementById("potOddsLbl").textContent = "Rival";
+        document.getElementById("potOddsVal").textContent = "$0";
+      } else {
+        document.getElementById("potOddsLbl").textContent = "Pide";
+        document.getElementById("potOddsVal").textContent = `${poPct}%`;
+      }
       document.getElementById("equityBar").style.width = `${Math.min(100, Math.max(0, eqPct))}%`;
       document.getElementById("potOddsMarker").style.left = `${Math.min(99.5, Math.max(0, poPct))}%`;
 
       const summary = document.getElementById("barSummary");
       if (data.pot_odds === 0) {
-        summary.innerHTML = `<span>Sin apuesta rival (0%) • ${eqPct}% de ganar</span>`;
+        summary.innerHTML = `<span>Nadie apostó ($0) • ${eqPct}% de ganar</span>`;
       } else if (data.equity >= data.pot_odds) {
-        summary.innerHTML = `<span class="good">✓ Rentable (+${eqPct - poPct}% sobre el mínimo)</span>`;
+        summary.innerHTML = `<span class="good">✓ Pagar gana (+${eqPct - poPct}% sobre el mínimo)</span>`;
       } else if (data.equity + (data.implied_odds_bonus || 0) >= data.pot_odds) {
-        summary.innerHTML = `<span class="good">✓ Rentable por proyecto (odds implícitas)</span>`;
+        summary.innerHTML = `<span class="good">✓ Conviene pagar por tu proyecto</span>`;
       } else {
-        summary.innerHTML = `<span class="bad">✗ No conviene (-${poPct - eqPct}% bajo el mínimo)</span>`;
+        summary.innerHTML = `<span class="bad">✗ Pagar pierde (-${poPct - eqPct}% bajo el mínimo)</span>`;
       }
 
       document.getElementById("latencyTag").textContent = `${data.elapsed_ms} ms`;
@@ -2478,10 +2568,10 @@
       if (data.memory_summary && !rangeSelect.value) {
         memText.textContent = `Memoria: ${data.memory_summary}`;
         memBadge.classList.add("show");
-        document.getElementById("explainSummaryLabel").textContent = "Plan";
+        document.getElementById("explainSummaryLabel").textContent = "Fórmulas (GTO / Bayes)";
       } else {
         memBadge.classList.remove("show");
-        document.getElementById("explainSummaryLabel").textContent = "Ver por qué y plan";
+        document.getElementById("explainSummaryLabel").textContent = "Ver fórmulas técnicas (GTO / Bayes)";
       }
 
       const lines = (data.explanation || "").split("\n");
@@ -2534,7 +2624,7 @@
           .register("./sw.js")
           .then((reg) => {
             reg.update();
-            document.getElementById("offlineBadge").textContent = "v16";
+            document.getElementById("offlineBadge").textContent = "v18";
           })
           .catch(() => {});
       });
