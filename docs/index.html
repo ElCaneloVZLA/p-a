@@ -8,7 +8,13 @@
   <meta name="apple-mobile-web-app-title" content="Poker Advisor" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#0b111b" />
-  <title>Poker Advisor — TAG NLHE Offline</title>
+  <title>Poker Advisor — Local NLHE Study Engine & Offline Trainer</title>
+  <meta name="description" content="100% local, offline NLHE poker study engine (<50ms): 3-Layer GTO + Bayesian Exploit model, exact outs explainer, 7-point coherence auditor, and offline training gym (MIT)." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Poker Advisor — Local NLHE Study Engine & Offline Trainer (TAG v19)" />
+  <meta property="og:description" content="Board-Aware Monte Carlo (<50ms), 3-Layer GTO + Bayes, pure-Python River CFR+ Nash solver, exact outs + coherence auditor, and offline poker training gym. 100% Open Source (MIT)." />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:creator" content="@ElCaneloVZLA" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
@@ -470,6 +476,81 @@
       color: #93c5fd;
       font-weight: 600;
     }
+
+    .outs-pill {
+      display: none;
+      margin-top: 6px;
+      padding: 6px 8px;
+      border-radius: 7px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      color: #bae6fd;
+      font-size: 0.72rem;
+      font-weight: 700;
+      line-height: 1.32;
+    }
+    .outs-pill.show { display: block; }
+
+    .btn-train-toggle.on {
+      background: rgba(16, 185, 129, 0.22);
+      border-color: #34d399;
+      color: #d1fae5;
+    }
+
+    .mobile-trainer {
+      display: none;
+      gap: 10px;
+    }
+    .mobile-trainer.active { display: grid; }
+    .mt-modes { display: flex; gap: 5px; flex-wrap: wrap; }
+    .mt-mode-btn {
+      padding: 5px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #101927;
+      color: var(--muted);
+      font-size: 0.7rem;
+      font-weight: 800;
+    }
+    .mt-mode-btn.active {
+      background: rgba(16, 185, 129, 0.2);
+      border-color: #34d399;
+      color: #d1fae5;
+    }
+    .mt-felt {
+      background: radial-gradient(circle at 50% 30%, #114034, #09201a 84%);
+      border: 1.5px solid #1e5948;
+      border-radius: 12px;
+      padding: 12px;
+      display: grid;
+      gap: 10px;
+    }
+    .mt-meta { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 0.72rem; font-weight: 800; color: #cbd5e1; }
+    .mt-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .mt-chip { background: rgba(9, 15, 25, 0.72); border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 7px; padding: 4px 8px; font-size: 0.74rem; font-weight: 800; color: #f8fafc; }
+    .mt-chip.bet { border-color: rgba(245, 158, 11, 0.65); color: #fcd34d; }
+    .mt-cards-wrap { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .mt-card-row { display: flex; gap: 4px; }
+    .mt-card {
+      width: 40px; height: 56px; border-radius: 7px; background: #f8fafc; border: 1.5px solid #cbd5e1;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 900;
+    }
+    .mt-card.empty { background: rgba(0, 0, 0, 0.22); border: 1px dashed rgba(255, 255, 255, 0.25); color: rgba(255, 255, 255, 0.35); font-size: 0.6rem; }
+    .mt-card .r { font-size: 1.05rem; line-height: 1; }
+    .mt-card .s { font-size: 0.92rem; line-height: 1; }
+    .mt-story { background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 8px; padding: 8px 10px; font-size: 0.8rem; line-height: 1.38; color: #f1f5f9; }
+    .mt-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(95px, 1fr)); gap: 7px; }
+    .mt-act { padding: 11px 8px; border-radius: 9px; font-size: 0.84rem; font-weight: 900; border: 2px solid transparent; }
+    .mt-act.fold { background: rgba(239, 68, 68, 0.2); border-color: #ef4444; color: #fecaca; }
+    .mt-act.check { background: rgba(59, 130, 246, 0.2); border-color: #3b82f6; color: #bfdbfe; }
+    .mt-act.call { background: rgba(245, 158, 11, 0.22); border-color: #f59e0b; color: #fde68a; }
+    .mt-act.raise { background: rgba(16, 185, 129, 0.24); border-color: #10b981; color: #d1fae5; }
+    .mt-act:disabled { opacity: 0.45; }
+    .mt-fb { display: none; border-radius: 10px; padding: 10px 12px; border: 2px solid var(--border); background: #0e1624; gap: 6px; }
+    .mt-fb.show { display: grid; }
+    .mt-fb.ok { border-color: #10b981; background: rgba(16, 185, 129, 0.12); }
+    .mt-fb.bad { border-color: #ef4444; background: rgba(239, 68, 68, 0.12); }
+    .mt-next { padding: 10px; border-radius: 9px; background: #10b981; border: 1px solid #34d399; color: #052e16; font-weight: 900; font-size: 0.86rem; }
 
     .exp-tag {
       font-size: 0.62rem;
@@ -1112,10 +1193,11 @@
   <div class="container">
     <header>
       <div class="brand">
-        <div class="brand-badge">TAG v18</div>
-        <h1>Poker <small id="offlineBadge">v18</small></h1>
+        <div class="brand-badge">TAG v19</div>
+        <h1>Poker <small id="offlineBadge">v19</small></h1>
       </div>
       <div class="header-actions">
+        <button type="button" id="btnToggleTrainer" class="btn-train-toggle" title="Entrena offline sin arriesgar dinero real">🎮 Entrenar</button>
         <select id="stackSelect" class="bb-select" title="Tu stack efectivo en BB (evita trampas con stack corto <25 BB)">
           <option value="100" selected>100BB</option>
           <option value="50">50BB</option>
@@ -1148,7 +1230,36 @@
       <button type="button" id="btnDismissIos">OK</button>
     </div>
 
-    <div class="main-grid">
+    <div class="mobile-trainer card-panel" id="mobileTrainer">
+      <div class="mt-meta">
+        <span id="mtBeltText">🥋 Cinturón Blanco • Racha 🔥 0</span>
+        <span id="mtScoreText">0% (0 manos)</span>
+      </div>
+      <div class="mt-modes" id="mtModeBar">
+        <button type="button" class="mt-mode-btn active" data-mode="flop_turn_river">🔥 Flop/Turn/River</button>
+        <button type="button" class="mt-mode-btn" data-mode="facing_bet">🛡️ Pagar/Fold</button>
+        <button type="button" class="mt-mode-btn" data-mode="value_or_check">💰 Apostar/Pasar</button>
+        <button type="button" class="mt-mode-btn" data-mode="preflop">🃏 Preflop</button>
+      </div>
+      <div class="mt-felt">
+        <div class="mt-meta"><span id="mtStreetPos">—</span><span id="mtStackPill">60 BB</span></div>
+        <div class="mt-chips" id="mtChips"></div>
+        <div class="mt-cards-wrap">
+          <div><div style="font-size:0.6rem;color:#a7f3d0;font-weight:800;margin-bottom:3px;">TUS CARTAS</div><div class="mt-card-row" id="mtHeroCards"></div></div>
+          <div><div style="font-size:0.6rem;color:#a7f3d0;font-weight:800;margin-bottom:3px;">MESA</div><div class="mt-card-row" id="mtBoardCards"></div></div>
+        </div>
+        <div class="mt-story" id="mtStory">—</div>
+        <div class="mt-actions" id="mtActions"></div>
+      </div>
+      <div class="mt-fb" id="mtFeedback">
+        <div id="mtFbHead" style="font-weight:900;font-size:0.9rem;"></div>
+        <div id="mtFbLesson" style="font-size:0.8rem;line-height:1.38;color:#f1f5f9;"></div>
+        <div class="outs-pill" id="mtFbOuts"></div>
+        <button type="button" class="mt-next" id="btnMtNext">Siguiente mano →</button>
+      </div>
+    </div>
+
+    <div class="main-grid" id="calcMainGrid">
       <!-- Cards & Quick 3-Row Controls -->
       <section class="card-panel">
         <div class="felt-header">
@@ -1367,8 +1478,9 @@
           </div>
 
           <div class="plain-order-mobile" id="plainOrderBox">
-            <b>👉 Toca tus 2 cartas abajo</b> para ver la jugada recomendada.
+            <b>👉 Toca tus 2 cartas abajo</b> para ver qué botón pulsar en tu mesa.
           </div>
+          <div class="outs-pill" id="outsBox"></div>
 
           <div class="v-bar-row">
             <div class="bar-track">
@@ -1450,8 +1562,8 @@
     </div>
   </div>
 
-  <script src="./ranges.js?v=18"></script>
-  <script src="./engine.js?v=18"></script>
+  <script src="./ranges.js?v=19"></script>
+  <script src="./engine.js?v=19"></script>
   <script>
     const advisor = window.PokerEngine.createAdvisor(window.PREFLOP_RANGES);
 
@@ -2363,6 +2475,8 @@
       document.getElementById("sizeLabel").textContent = "";
       document.getElementById("handCatLabel").textContent = sub;
       document.getElementById("plainOrderBox").innerHTML = `<b>👉 ${escapeHtml(sub)}</b>`;
+      document.getElementById("outsBox").className = "outs-pill";
+      document.getElementById("outsBox").textContent = "";
       document.getElementById("equityVal").textContent = "—";
       document.getElementById("potOddsLbl").textContent = "Pide";
       document.getElementById("potOddsVal").textContent = "—";
@@ -2538,7 +2652,17 @@
         summary.innerHTML = `<span class="bad">✗ Pagar pierde (-${poPct - eqPct}% bajo el mínimo)</span>`;
       }
 
-      document.getElementById("latencyTag").textContent = `${data.elapsed_ms} ms`;
+      const auditTag = data.audit ? (data.audit.ok ? ` • ✓` : ` • ⚠`) : "";
+      document.getElementById("latencyTag").textContent = `${data.elapsed_ms} ms${auditTag}`;
+
+      const outsEl = document.getElementById("outsBox");
+      if (data.outs_detail && data.outs_detail.summary_es) {
+        outsEl.textContent = `🎯 ${data.outs_detail.summary_es}`;
+        outsEl.classList.add("show");
+      } else {
+        outsEl.textContent = "";
+        outsEl.classList.remove("show");
+      }
 
       if (data.three_layer) {
         const l1 = data.three_layer.layer1_gto;
@@ -2624,11 +2748,180 @@
           .register("./sw.js")
           .then((reg) => {
             reg.update();
-            document.getElementById("offlineBadge").textContent = "v18";
+            document.getElementById("offlineBadge").textContent = "v19";
           })
           .catch(() => {});
       });
     }
+
+    // --- 100% Offline Mobile Training Gym (Zero-Risk Practice on iPhone!) ---
+    const MT_HAND_SHAPES = [
+      ["A","A",0],["K","K",0],["Q","Q",0],["J","J",0],["T","T",0],["9","9",0],["8","8",0],
+      ["A","K",1],["A","K",0],["A","Q",1],["A","Q",0],["A","J",1],["A","T",1],["A","5",1],
+      ["K","Q",1],["K","Q",0],["K","J",1],["K","J",0],["Q","J",1],["Q","T",0],["J","T",1],["T","9",1],["9","8",1],["8","7",1]
+    ];
+    const mtState = {
+      open: false,
+      mode: "flop_turn_river",
+      spot: null,
+      answered: false,
+      stats: (() => {
+        try { return JSON.parse(localStorage.getItem("pa_mt_stats") || "") || { total: 0, ok: 0, streak: 0 }; }
+        catch (_) { return { total: 0, ok: 0, streak: 0 }; }
+      })()
+    };
+
+    function mtPick(arr) { return arr[(Math.random() * arr.length) | 0]; }
+    function mtSaveStats() {
+      localStorage.setItem("pa_mt_stats", JSON.stringify(mtState.stats));
+      const acc = mtState.stats.total ? Math.round((mtState.stats.ok / mtState.stats.total) * 100) : 0;
+      let belt = "Cinturón Blanco";
+      if (mtState.stats.total >= 30 && acc >= 82) belt = "Cinturón Morado";
+      else if (mtState.stats.total >= 15 && acc >= 74) belt = "Cinturón Azul";
+      else if (mtState.stats.total >= 8 && acc >= 60) belt = "Cinturón Amarillo";
+      document.getElementById("mtBeltText").textContent = `🥋 ${belt} • Racha 🔥 ${mtState.stats.streak}`;
+      document.getElementById("mtScoreText").textContent = `${acc}% (${mtState.stats.total} manos)`;
+    }
+
+    function mtRenderCards(elId, cards, minSlots) {
+      const el = document.getElementById(elId);
+      el.innerHTML = "";
+      for (let i = 0; i < Math.max(cards.length, minSlots); i++) {
+        const c = cards[i];
+        const d = document.createElement("div");
+        if (c) {
+          d.className = `mt-card suit-${c[1]}`;
+          d.innerHTML = `<span class="r">${RANK_DISPLAY[c[0]] || c[0]}</span><span class="s">${SUIT_SYMBOL[c[1]]}</span>`;
+        } else {
+          d.className = "mt-card empty";
+          d.textContent = minSlots === 5 ? BOARD_LABELS[i] : "—";
+        }
+        el.appendChild(d);
+      }
+    }
+
+    function mtNextSpot() {
+      mtState.answered = false;
+      document.getElementById("mtFeedback").className = "mt-fb";
+      const bb = getEffectiveBB();
+      const suits = ["s", "h", "d", "c"];
+      const allDeck = [];
+      for (const r of RANKS) for (const s of suits) allDeck.push(r + s);
+
+      const shape = mtPick(MT_HAND_SHAPES);
+      let hero;
+      if (shape[0] === shape[1] || !shape[2]) {
+        const s1 = mtPick(suits);
+        const s2 = mtPick(suits.filter((x) => x !== s1));
+        hero = [shape[0] + s1, shape[1] + s2];
+      } else {
+        const s = mtPick(suits);
+        hero = [shape[0] + s, shape[1] + s];
+      }
+      const rem = allDeck.filter((c) => c !== hero[0] && c !== hero[1]);
+      for (let i = rem.length - 1; i > 0; i--) {
+        const j = (Math.random() * (i + 1)) | 0;
+        const t = rem[i]; rem[i] = rem[j]; rem[j] = t;
+      }
+
+      let spot;
+      if (mtState.mode === "preflop") {
+        const pos = mtPick(["UTG", "MP", "CO", "BTN", "SB", "BB"]);
+        const isRaise = Math.random() < 0.55;
+        const pot = Math.round((isRaise ? 4.0 : 1.5) * bb * 100) / 100;
+        const bet = isRaise ? Math.round(2.5 * bb * 100) / 100 : (pos === "BB" ? 0 : Math.round(1.0 * bb * 100) / 100);
+        spot = {
+          street: "PREFLOP", pos, hero, board: [], pot, bet, bb, stackBb: mtPick([100, 60, 16]),
+          pfScen: isRaise ? "vs_raise" : "rfi", hist: [],
+          story: isRaise
+            ? `Estás en ${pos}. Un rival subió a ${formatMoney(2.5 * bb)} antes que tú.`
+            : `Estás en ${pos}. Nadie ha subido todavía antes que tú.`
+        };
+      } else {
+        const st = mtPick(["FLOP", "TURN", "RIVER"]);
+        const bLen = st === "FLOP" ? 3 : st === "TURN" ? 4 : 5;
+        const board = rem.slice(0, bLen);
+        const pos = mtPick(["CO", "BTN", "SB", "BB"]);
+        const basePot = mtPick([5.5, 8, 12, 18]) * bb;
+        const facingBet = mtState.mode === "facing_bet" ? true : mtState.mode === "value_or_check" ? false : Math.random() < 0.55;
+        const bet = facingBet ? Math.round(basePot * mtPick([0.33, 0.5, 0.75]) * 100) / 100 : 0;
+        const pot = Math.round((basePot + bet) * 100) / 100;
+        spot = {
+          street: st, pos, hero, board, pot, bet, bb, stackBb: 65, pfScen: "auto", hist: ["pf_raise"],
+          story: facingBet
+            ? `En ${st} (${pos}): el rival apostó ${formatMoney(bet)} (bote total ${formatMoney(pot)}).`
+            : `En ${st} (${pos}): nadie ha apostado todavía ($0) en bote de ${formatMoney(pot)}.`
+        };
+      }
+      mtState.spot = spot;
+      document.getElementById("mtStreetPos").textContent = `${spot.street} • ${spot.pos}`;
+      document.getElementById("mtStackPill").textContent = `Caja ${spot.stackBb} BB`;
+      document.getElementById("mtChips").innerHTML =
+        `<span class="mt-chip">Bote: ${formatMoney(spot.pot)}</span>` +
+        (spot.bet > 0 ? `<span class="mt-chip bet">Te apuestan: ${formatMoney(spot.bet)}</span>` : `<span class="mt-chip">Nadie apostó ($0)</span>`);
+      mtRenderCards("mtHeroCards", spot.hero, 2);
+      mtRenderCards("mtBoardCards", spot.board, 5);
+      document.getElementById("mtStory").textContent = spot.story;
+
+      const acts = spot.bet <= 0
+        ? [{ a: "CHECK", l: "Pasar gratis", c: "check" }, { a: "RAISE", l: spot.street === "PREFLOP" ? "Subir" : "Apostar", c: "raise" }]
+        : [{ a: "FOLD", l: "Retirarse", c: "fold" }, { a: "CALL", l: "Pagar", c: "call" }, { a: "RAISE", l: "Subir", c: "raise" }];
+      const row = document.getElementById("mtActions");
+      row.innerHTML = "";
+      acts.forEach((x) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `mt-act ${x.c}`;
+        b.textContent = x.l;
+        b.addEventListener("click", () => mtGrade(x.a));
+        row.appendChild(b);
+      });
+    }
+
+    function mtGrade(userAct) {
+      if (mtState.answered || !mtState.spot) return;
+      mtState.answered = true;
+      document.querySelectorAll("#mtActions .mt-act").forEach((b) => { b.disabled = true; });
+      const s = mtState.spot;
+      const rec = advisor.advise({
+        hero_cards: s.hero, board_cards: s.board, position: s.pos, pot: s.pot, bet_to_call: s.bet,
+        big_blind: s.bb, table_profile: "standard", table_size: "6-max", num_opponents: 1,
+        preflop_scenario: s.pfScen, hand_history: s.hist, stack_bb: s.stackBb, iterations: 1200, seed: 42
+      });
+      const ok = userAct === rec.action;
+      mtState.stats.total++;
+      if (ok) { mtState.stats.ok++; mtState.stats.streak++; } else { mtState.stats.streak = 0; }
+      mtSaveStats();
+      const plain = buildPlainOrder(rec, s.bet);
+      const fb = document.getElementById("mtFeedback");
+      fb.className = `mt-fb show ${ok ? "ok" : "bad"}`;
+      document.getElementById("mtFbHead").textContent = ok ? `✅ ¡Exacto! ${plain.mainWord}` : `❌ Lo correcto era: ${plain.mainWord}`;
+      document.getElementById("mtFbLesson").innerHTML = plain.orderHtml;
+      const fo = document.getElementById("mtFbOuts");
+      if (rec.outs_detail && rec.outs_detail.summary_es) {
+        fo.textContent = `🎯 ${rec.outs_detail.summary_es}`;
+        fo.classList.add("show");
+      } else {
+        fo.textContent = "";
+        fo.classList.remove("show");
+      }
+    }
+
+    document.getElementById("btnToggleTrainer").addEventListener("click", () => {
+      mtState.open = !mtState.open;
+      document.getElementById("btnToggleTrainer").classList.toggle("on", mtState.open);
+      document.getElementById("mobileTrainer").classList.toggle("active", mtState.open);
+      document.getElementById("calcMainGrid").style.display = mtState.open ? "none" : "";
+      if (mtState.open) { mtSaveStats(); if (!mtState.spot) mtNextSpot(); }
+    });
+    document.querySelectorAll("#mtModeBar .mt-mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        mtState.mode = btn.dataset.mode;
+        document.querySelectorAll("#mtModeBar .mt-mode-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        mtNextSpot();
+      });
+    });
+    document.getElementById("btnMtNext").addEventListener("click", () => mtNextSpot());
 
     updatePickerVisibility();
     applyPreset("pf_open", false);

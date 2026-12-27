@@ -1100,6 +1100,99 @@ Total pot $101.42 | Rake $5 | Jackpot $1 | Bingo $0 | Fortune $0 | Tax $0
     assert turn_call["status"] == "ok"
 
 
+def test_auditor_exact_outs_and_offline_trainer(tmp_path: Path) -> None:
+    """Verify exact outs explainer, 7-point verdict coherence watchdog, and offline trainer drills."""
+    from core.auditor import audit_verdict, explain_exact_outs
+    from core.history_store import HistoryStore
+    from core.trainer import generate_trainer_spot, grade_trainer_decision
+
+    # 1. Exact outs: 9-out flush draw on Flop
+    fd = explain_exact_outs(["8s", "5s"], ["As", "Jd", "2s"])
+    assert fd is not None
+    assert fd["total_outs"] == 9
+    assert fd["flush_outs"] == 9
+    assert fd["flush_suit"] == "s"
+    assert 34.0 <= fd["by_river_pct"] <= 36.0
+    assert "picas" in fd["summary_es"]
+
+    # 2. Exact outs: OESD with dirty flush-completing cards flagged
+    oesd = explain_exact_outs(["Ts", "9s"], ["8d", "7d", "2h"])
+    assert oesd is not None
+    assert oesd["straight_outs"] == 8
+    assert sorted(oesd["dirty_cards"]) == ["6♦", "J♦"]
+    assert "peligro de color" in oesd["summary_es"]
+
+    # 3. Coherence auditor catches contradictions cleanly and passes live advise()
+    bad_audit = audit_verdict(
+        street="FLOP",
+        action="FOLD",
+        suggested_size=None,
+        pot=10.0,
+        bet_to_call=0.0,
+        equity=0.35,
+        pot_odds=0.0,
+        ev_call=3.5,
+        implied_odds_bonus=0.0,
+        stack_bb=100.0,
+        big_blind=1.0,
+        explanation="Line 1\nLine 2",
+    )
+    assert bad_audit["ok"] is False
+    assert any("CHECK" in msg for msg in bad_audit["issues"])
+
+    live = advise(
+        hero_cards=["Kc", "Jc"],
+        board_cards=["6d", "Ah", "9c", "8c"],
+        position="SB",
+        pot=7.92,
+        bet_to_call=1.92,
+        seed=42,
+    )
+    assert live.audit is not None and live.audit["ok"] is True
+    assert live.audit["checks_passed"] == 7
+    assert live.outs_detail is not None and live.outs_detail["flush_outs"] == 9
+
+    # 4. Offline trainer spot generation, grading, and SQLite mastery stats
+    for mode in ("flop_turn_river", "facing_bet", "value_or_check", "preflop"):
+        spot = generate_trainer_spot(mode=mode, big_blind=1.0, seed=7)
+        assert len(spot["hero_cards"]) == 2
+        assert len(spot["available_actions"]) >= 2
+        graded = grade_trainer_decision(
+            spot=spot,
+            user_action=spot["available_actions"][0]["action"],
+            iterations=400,
+        )
+        assert graded["audit"]["ok"] is True
+        assert graded["best_action"] in {"FOLD", "CHECK", "CALL", "RAISE"}
+
+    store = HistoryStore(db_path=tmp_path / "trainer_test.db")
+    store.record_trainer_attempt(
+        mode="facing_bet",
+        category="turn_vs_bet",
+        street="TURN",
+        position="SB",
+        hero_cards=["Kc", "Jc"],
+        board_cards=["6d", "Ah", "9c", "8c"],
+        pot=7.92,
+        bet_to_call=1.92,
+        user_action="CALL",
+        best_action="CALL",
+        is_correct=True,
+    )
+    st = store.get_trainer_stats()
+    assert st["total_attempts"] == 1
+    assert st["accuracy_pct"] == pytest.approx(100.0)
+    assert st["current_streak"] == 1
+
+    # 5. FastAPI /api/trainer/next smoke test (read-only, no DB writes)
+    resp = client.get("/api/trainer/next?mode=value_or_check&big_blind=1.0")
+    assert resp.status_code == 200
+    payload = resp.json()
+    assert payload["spot"]["bet_to_call"] == 0.0
+    assert "story_es" in payload["spot"]
+
+
+
 
 
 

@@ -1639,6 +1639,239 @@
       font-weight: 600;
     }
 
+    .outs-pill {
+      display: none;
+      margin-top: 8px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      color: #bae6fd;
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-align: left;
+      line-height: 1.38;
+    }
+    .outs-pill.show { display: block; }
+
+    /* Offline Trainer Gym View */
+    .trainer-view {
+      display: none;
+      grid-template-columns: minmax(0, 1.45fr) minmax(290px, 0.95fr);
+      gap: 14px;
+      align-items: start;
+    }
+    .trainer-view.active { display: grid; }
+    @media (max-width: 900px) { .trainer-view { grid-template-columns: 1fr; } }
+
+    .trainer-modes {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .tr-mode-btn {
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #101927;
+      color: var(--muted);
+      font-size: 0.76rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .tr-mode-btn.active {
+      background: rgba(16, 185, 129, 0.2);
+      border-color: #34d399;
+      color: #d1fae5;
+    }
+
+    .tr-table-felt {
+      background: radial-gradient(circle at 50% 35%, #114034, #09201a 82%);
+      border: 2px solid #1e5948;
+      border-radius: 14px;
+      padding: 16px;
+      display: grid;
+      gap: 12px;
+    }
+    .tr-top-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .tr-badge {
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      color: #e2e8f0;
+    }
+    .tr-badge.real {
+      background: rgba(245, 158, 11, 0.2);
+      border-color: rgba(245, 158, 11, 0.65);
+      color: #fde68a;
+    }
+    .tr-chips-bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .tr-chip-pill {
+      background: rgba(9, 15, 25, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .tr-chip-pill.bet {
+      border-color: rgba(245, 158, 11, 0.6);
+      color: #fcd34d;
+    }
+    .tr-cards-stage {
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      flex-wrap: wrap;
+      gap: 14px;
+      padding: 8px 0;
+    }
+    .tr-card-group {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .tr-card-group-lbl {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      font-weight: 800;
+      color: #a7f3d0;
+      letter-spacing: 0.05em;
+    }
+    .tr-cards-row {
+      display: flex;
+      gap: 6px;
+    }
+    .tr-card {
+      width: 54px;
+      height: 74px;
+      border-radius: 9px;
+      background: #f8fafc;
+      border: 2px solid #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    }
+    .tr-card.empty {
+      background: rgba(0, 0, 0, 0.24);
+      border: 1.5px dashed rgba(255, 255, 255, 0.25);
+      color: rgba(255, 255, 255, 0.35);
+      box-shadow: none;
+      font-size: 0.72rem;
+    }
+    .tr-card .r { font-size: 1.32rem; line-height: 1; }
+    .tr-card .s { display: inline-flex; align-items: center; justify-content: center; margin-top: 3px; }
+    .tr-card .s svg { width: 20px; height: 20px; display: block; }
+    .tr-story {
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 10px;
+      padding: 10px 13px;
+      font-size: 0.9rem;
+      line-height: 1.44;
+      color: #f1f5f9;
+      font-weight: 600;
+    }
+    .tr-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .tr-act-btn {
+      flex: 1 1 130px;
+      padding: 13px 14px;
+      border-radius: 11px;
+      font-size: 0.95rem;
+      font-weight: 900;
+      cursor: pointer;
+      border: 2px solid transparent;
+      transition: transform 0.08s ease, opacity 0.12s ease;
+    }
+    .tr-act-btn:hover:not(:disabled) { transform: translateY(-1px); }
+    .tr-act-btn:disabled { opacity: 0.45; cursor: default; }
+    .tr-act-btn.fold { background: rgba(239, 68, 68, 0.2); border-color: #ef4444; color: #fecaca; }
+    .tr-act-btn.check { background: rgba(59, 130, 246, 0.2); border-color: #3b82f6; color: #bfdbfe; }
+    .tr-act-btn.call { background: rgba(245, 158, 11, 0.22); border-color: #f59e0b; color: #fde68a; }
+    .tr-act-btn.raise { background: rgba(16, 185, 129, 0.24); border-color: #10b981; color: #d1fae5; }
+
+    .tr-feedback {
+      display: none;
+      margin-top: 12px;
+      border-radius: 12px;
+      padding: 13px 15px;
+      border: 2px solid var(--border);
+      background: #0e1624;
+      gap: 8px;
+    }
+    .tr-feedback.show { display: grid; }
+    .tr-feedback.ok { border-color: #10b981; background: rgba(16, 185, 129, 0.12); }
+    .tr-feedback.bad { border-color: #ef4444; background: rgba(239, 68, 68, 0.12); }
+    .tr-fb-head { font-size: 1.05rem; font-weight: 900; }
+    .tr-feedback.ok .tr-fb-head { color: #6ee7b7; }
+    .tr-feedback.bad .tr-fb-head { color: #fca5a5; }
+    .tr-fb-lesson { font-size: 0.88rem; line-height: 1.45; color: #f1f5f9; }
+    .tr-fb-real { font-size: 0.8rem; color: #fde68a; font-weight: 700; }
+    .tr-fb-tools { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+    .tr-next-btn {
+      padding: 10px 18px;
+      border-radius: 9px;
+      background: #10b981;
+      border: 1px solid #34d399;
+      color: #052e16;
+      font-weight: 900;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+
+    .tr-belt-card {
+      background: linear-gradient(145deg, rgba(16, 185, 129, 0.16), #0e1624 72%);
+      border: 1px solid rgba(52, 211, 153, 0.4);
+      border-radius: 12px;
+      padding: 12px 14px;
+      text-align: center;
+      margin-bottom: 10px;
+    }
+    .tr-belt-name { font-size: 1.02rem; font-weight: 900; color: #6ee7b7; }
+    .tr-stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+      margin-bottom: 12px;
+    }
+    .tr-stat-box {
+      background: #0e1624;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 6px;
+      text-align: center;
+    }
+    .tr-stat-box .l { font-size: 0.66rem; color: var(--muted); text-transform: uppercase; font-weight: 700; }
+    .tr-stat-box .v { font-size: 1.18rem; font-weight: 900; color: #f8fafc; margin-top: 2px; }
+    .tr-cat-list { display: grid; gap: 7px; }
+    .tr-cat-row { display: grid; gap: 3px; font-size: 0.78rem; }
+    .tr-cat-top { display: flex; justify-content: space-between; font-weight: 700; color: #dbeafe; }
+    .tr-cat-bar { height: 7px; border-radius: 999px; background: #0a101a; overflow: hidden; border: 1px solid var(--border); }
+    .tr-cat-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #0ea5e9, #10b981); }
+
     details.tech-drawer {
       background: #0e1624;
       border: 1px solid var(--border);
@@ -1875,11 +2108,12 @@
   <div class="container">
     <header>
       <div class="brand">
-        <div class="brand-badge">TAG v18</div>
-        <h1>Poker Advisor <span>Modo Claro • Decisión en 1 segundo</span></h1>
+        <div class="brand-badge">TAG v19</div>
+        <h1>Poker Advisor <span>Modo Claro • Entrenador Offline</span></h1>
       </div>
       <div class="nav-tabs">
         <button type="button" class="nav-tab active" id="tabCalc">Calculadora Rápida</button>
+        <button type="button" class="nav-tab" id="tabTrainer">🎮 Entrenar (Gratis)</button>
         <button type="button" class="nav-tab" id="tabHistory">Analizar Historial (.txt)</button>
       </div>
       <div class="header-actions">
@@ -2110,6 +2344,7 @@
           <div class="plain-order-box" id="plainOrderBox">
             <b>👉 Paso 1:</b> Toca tus 2 cartas a la izquierda para ver la jugada recomendada paso a paso.
           </div>
+          <div class="outs-pill" id="outsBox"></div>
         </div>
 
         <div class="compare-card">
@@ -2177,6 +2412,70 @@
         </div>
       </section>
     </div>
+
+    <!-- OFFLINE TRAINING GYM VIEW (Zero-Risk Practice & Real Leak Drills) -->
+    <section class="trainer-view" id="trainerView">
+      <div class="card-panel">
+        <div class="trainer-modes" id="trainerModeBar">
+          <button type="button" class="tr-mode-btn active" data-mode="my_leaks">🎯 Mis Fugas Reales</button>
+          <button type="button" class="tr-mode-btn" data-mode="flop_turn_river">🔥 Flop / Turn / River</button>
+          <button type="button" class="tr-mode-btn" data-mode="facing_bet">🛡️ Pagar o Retirarse</button>
+          <button type="button" class="tr-mode-btn" data-mode="value_or_check">💰 Apostar o Pasar</button>
+          <button type="button" class="tr-mode-btn" data-mode="preflop">🃏 Preflop</button>
+        </div>
+
+        <div class="tr-table-felt">
+          <div class="tr-top-meta">
+            <span class="tr-badge real" id="trSourceBadge">Cargando mano…</span>
+            <span class="tr-badge" id="trStreetPosBadge">—</span>
+          </div>
+          <div class="tr-chips-bar" id="trChipsBar"></div>
+          <div class="tr-cards-stage">
+            <div class="tr-card-group">
+              <span class="tr-card-group-lbl">Tus 2 cartas</span>
+              <div class="tr-cards-row" id="trHeroCards"></div>
+            </div>
+            <div class="tr-card-group">
+              <span class="tr-card-group-lbl">Mesa (Flop • Turn • River)</span>
+              <div class="tr-cards-row" id="trBoardCards"></div>
+            </div>
+          </div>
+          <div class="tr-story" id="trStoryBox">Pulsa un modo arriba para empezar a entrenar sin arriesgar dinero real.</div>
+          <div class="tr-actions" id="trActionsRow"></div>
+        </div>
+
+        <div class="tr-feedback" id="trFeedbackBox">
+          <div class="tr-fb-head" id="trFbHead"></div>
+          <div class="tr-fb-lesson" id="trFbLesson"></div>
+          <div class="outs-pill" id="trFbOuts"></div>
+          <div class="tr-fb-real" id="trFbReal"></div>
+          <div class="tr-fb-tools">
+            <button type="button" class="tr-next-btn" id="btnTrNext">Siguiente mano → (Enter)</button>
+            <button type="button" id="btnTrOpenCalc">Abrir en Calculadora</button>
+          </div>
+        </div>
+      </div>
+
+      <aside class="card-panel">
+        <div class="tr-belt-card">
+          <div style="font-size:0.68rem;text-transform:uppercase;color:var(--muted);font-weight:800;">Nivel de Entrenamiento</div>
+          <div class="tr-belt-name" id="trBeltName">🥋 Cinturón Blanco</div>
+        </div>
+        <div class="tr-stats-grid">
+          <div class="tr-stat-box"><div class="l">Acierto</div><div class="v" id="trAccVal">0%</div></div>
+          <div class="tr-stat-box"><div class="l">Racha 🔥</div><div class="v" id="trStreakVal">0</div></div>
+          <div class="tr-stat-box"><div class="l">Manos</div><div class="v" id="trCountVal">0</div></div>
+        </div>
+        <div style="font-size:0.74rem;font-weight:800;color:var(--muted);text-transform:uppercase;margin-bottom:8px;">Dominio por situación (peor → mejor)</div>
+        <div class="tr-cat-list" id="trCatList">
+          <div style="font-size:0.78rem;color:var(--subtle);">Responde tu primera mano para ver tu progreso por calle.</div>
+        </div>
+        <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:0.72rem;color:var(--subtle);" id="trLeakPoolHint">0 manos con fuga en DB</span>
+          <button type="button" id="btnTrResetStats" style="font-size:0.72rem;padding:4px 8px;">Reiniciar marcador</button>
+        </div>
+      </aside>
+    </section>
 
     <!-- HISTORY ANALYZER VIEW (GGPoker / PokerCraft .txt files) -->
     <section class="history-view" id="historyView">
@@ -3630,7 +3929,17 @@
 
       const handDesc = data.canonical_hand_es ? `${data.canonical_hand} (${data.canonical_hand_es})` : data.canonical_hand;
       document.getElementById("canonicalTag").textContent = `Mano: ${handDesc}`;
-      document.getElementById("latencyTag").textContent = `${data.elapsed_ms} ms • 2,000 sims`;
+      const auditTag = data.audit ? (data.audit.ok ? ` • ✓ ${data.audit.checks_passed}/${data.audit.total_checks}` : ` • ⚠ Revisar`) : "";
+      document.getElementById("latencyTag").textContent = `${data.elapsed_ms} ms${auditTag}`;
+
+      const outsEl = document.getElementById("outsBox");
+      if (data.outs_detail && data.outs_detail.summary_es) {
+        outsEl.textContent = `🎯 Cartas que te ayudan: ${data.outs_detail.summary_es}`;
+        outsEl.classList.add("show");
+      } else {
+        outsEl.textContent = "";
+        outsEl.classList.remove("show");
+      }
 
       // Show offline River CFR+ button whenever 5 board cards are dealt
       btnRiverCfrCalc.style.display = data.street === "RIVER" ? "inline-flex" : "none";
@@ -3676,23 +3985,190 @@
       triggerAdvise();
     }
 
-    // --- Tab Switcher & GGPoker .txt History Analyzer ---
+    // --- Tab Switcher, Offline Trainer Gym & GGPoker .txt History Analyzer ---
     const tabCalc = document.getElementById("tabCalc");
+    const tabTrainer = document.getElementById("tabTrainer");
     const tabHistory = document.getElementById("tabHistory");
     const calcView = document.getElementById("calcView");
+    const trainerView = document.getElementById("trainerView");
     const historyView = document.getElementById("historyView");
 
     function switchTab(mode) {
+      const isCalc = mode === "calc";
+      const isTrain = mode === "trainer";
       const isHist = mode === "history";
-      tabCalc.classList.toggle("active", !isHist);
+      tabCalc.classList.toggle("active", isCalc);
+      tabTrainer.classList.toggle("active", isTrain);
       tabHistory.classList.toggle("active", isHist);
-      calcView.style.display = isHist ? "none" : "grid";
+      calcView.style.display = isCalc ? "grid" : "none";
+      trainerView.classList.toggle("active", isTrain);
       historyView.classList.toggle("active", isHist);
       if (isHist) loadSavedCumulativeHistory();
+      if (isTrain && !trainerState.currentSpot) loadNextTrainerSpot();
     }
 
     tabCalc.addEventListener("click", () => switchTab("calc"));
+    tabTrainer.addEventListener("click", () => switchTab("trainer"));
     tabHistory.addEventListener("click", () => switchTab("history"));
+
+    // --- Offline Training Gym Logic ---
+    const trainerState = {
+      mode: "my_leaks",
+      currentSpot: null,
+      lastHandId: null,
+      answered: false
+    };
+
+    function renderTrainerCards(elId, cards, minSlots) {
+      const el = document.getElementById(elId);
+      el.innerHTML = "";
+      for (let i = 0; i < Math.max(cards.length, minSlots); i++) {
+        const c = cards[i];
+        const div = document.createElement("div");
+        if (c) {
+          const r = c[0], s = c[1];
+          div.className = `tr-card suit-${s}`;
+          div.innerHTML = `<span class="r">${RANK_DISPLAY[r] || r}</span><span class="s">${SUIT_SVG[s] || s}</span>`;
+        } else {
+          div.className = "tr-card empty";
+          div.textContent = minSlots === 5 ? BOARD_LABELS[i] : "—";
+        }
+        el.appendChild(div);
+      }
+    }
+
+    function renderTrainerStats(stats, leakCount) {
+      if (!stats) return;
+      document.getElementById("trBeltName").textContent = `🥋 ${stats.belt_es}`;
+      document.getElementById("trAccVal").textContent = `${stats.accuracy_pct}%`;
+      document.getElementById("trStreakVal").textContent = String(stats.current_streak);
+      document.getElementById("trCountVal").textContent = String(stats.total_attempts);
+      if (leakCount != null) {
+        document.getElementById("trLeakPoolHint").textContent =
+          leakCount > 0 ? `${leakCount} manos reales listas para entrenar` : "Modo simulador (sube .txt para fugas reales)";
+      }
+      const catEl = document.getElementById("trCatList");
+      if (!stats.categories || !stats.categories.length) {
+        catEl.innerHTML = `<div style="font-size:0.78rem;color:var(--subtle);">Responde manos para ver tu dominio por situación.</div>`;
+        return;
+      }
+      catEl.innerHTML = stats.categories.map((c) => `
+        <div class="tr-cat-row">
+          <div class="tr-cat-top"><span>${escapeHtml(c.label_es)}</span><span>${c.pct}% (${c.correct}/${c.total})</span></div>
+          <div class="tr-cat-bar"><div class="tr-cat-fill" style="width:${Math.min(100, c.pct)}%"></div></div>
+        </div>
+      `).join("");
+    }
+
+    async function loadNextTrainerSpot() {
+      trainerState.answered = false;
+      const fb = document.getElementById("trFeedbackBox");
+      fb.className = "tr-feedback";
+      const bb = getEffectiveBB();
+      const q = new URLSearchParams({ mode: trainerState.mode, big_blind: String(bb) });
+      if (trainerState.lastHandId) q.set("last_hand_id", trainerState.lastHandId);
+      try {
+        const res = await fetch(`/api/trainer/next?${q.toString()}`);
+        const data = await res.json();
+        const spot = data.spot;
+        trainerState.currentSpot = spot;
+        trainerState.lastHandId = spot.source_hand_id || null;
+
+        const srcBadge = document.getElementById("trSourceBadge");
+        srcBadge.textContent = spot.source_label;
+        srcBadge.className = "tr-badge" + (spot.source_hand_id ? " real" : "");
+        document.getElementById("trStreetPosBadge").textContent = `${spot.street} • ${spot.position}`;
+
+        const chips = [
+          `<span class="tr-chip-pill">Bote: ${formatMoney(spot.pot)}</span>`,
+          spot.bet_to_call > 0
+            ? `<span class="tr-chip-pill bet">Te apuestan: ${formatMoney(spot.bet_to_call)}</span>`
+            : `<span class="tr-chip-pill">Nadie apostó ($0)</span>`,
+          `<span class="tr-chip-pill">Tu caja: ${Math.round(spot.stack_bb)} BB</span>`,
+          `<span class="tr-chip-pill">Rivales: ${spot.num_opponents}</span>`
+        ];
+        document.getElementById("trChipsBar").innerHTML = chips.join("");
+        renderTrainerCards("trHeroCards", spot.hero_cards || [], 2);
+        renderTrainerCards("trBoardCards", spot.board_cards || [], 5);
+        document.getElementById("trStoryBox").textContent = spot.story_es;
+
+        const actRow = document.getElementById("trActionsRow");
+        actRow.innerHTML = "";
+        (spot.available_actions || []).forEach((a, idx) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `tr-act-btn ${a.style}`;
+          btn.textContent = `${idx + 1}. ${a.label}`;
+          btn.addEventListener("click", () => submitTrainerAnswer(a.action));
+          actRow.appendChild(btn);
+        });
+        renderTrainerStats(data.stats, data.leak_pool_count);
+      } catch (err) {
+        document.getElementById("trStoryBox").textContent = "No se pudo cargar la mano de entrenamiento.";
+      }
+    }
+
+    async function submitTrainerAnswer(userAction) {
+      if (trainerState.answered || !trainerState.currentSpot) return;
+      trainerState.answered = true;
+      document.querySelectorAll("#trActionsRow .tr-act-btn").forEach((b) => { b.disabled = true; });
+      try {
+        const res = await fetch("/api/trainer/grade", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ spot: trainerState.currentSpot, user_action: userAction })
+        });
+        const g = await res.json();
+        const fb = document.getElementById("trFeedbackBox");
+        fb.className = `tr-feedback show ${g.is_correct ? "ok" : "bad"}`;
+        document.getElementById("trFbHead").textContent = g.headline_es;
+        document.getElementById("trFbLesson").textContent = g.lesson_es;
+        const fbOuts = document.getElementById("trFbOuts");
+        if (g.outs_detail && g.outs_detail.summary_es) {
+          fbOuts.textContent = `🎯 Cartas que te ayudan: ${g.outs_detail.summary_es}`;
+          fbOuts.classList.add("show");
+        } else {
+          fbOuts.textContent = "";
+          fbOuts.classList.remove("show");
+        }
+        const fbReal = document.getElementById("trFbReal");
+        fbReal.textContent = g.real_history_note ? `📜 ${g.real_history_note}` : "";
+        fbReal.style.display = g.real_history_note ? "block" : "none";
+        renderTrainerStats(g.stats, null);
+      } catch (err) {
+        trainerState.answered = false;
+      }
+    }
+
+    document.querySelectorAll("#trainerModeBar .tr-mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        trainerState.mode = btn.dataset.mode;
+        document.querySelectorAll("#trainerModeBar .tr-mode-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        loadNextTrainerSpot();
+      });
+    });
+    document.getElementById("btnTrNext").addEventListener("click", () => loadNextTrainerSpot());
+    document.getElementById("btnTrOpenCalc").addEventListener("click", () => {
+      if (trainerState.currentSpot) loadDecisionIntoCalculator(trainerState.currentSpot);
+    });
+    document.getElementById("btnTrResetStats").addEventListener("click", async () => {
+      if (!confirm("¿Reiniciar tu racha y marcador del Entrenador?")) return;
+      const res = await fetch("/api/trainer/stats", { method: "DELETE" });
+      const data = await res.json();
+      renderTrainerStats(data.stats, null);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (!trainerView.classList.contains("active")) return;
+      if (e.target && ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
+      if (trainerState.answered && (e.key === "Enter" || e.key === " ")) {
+        e.preventDefault();
+        loadNextTrainerSpot();
+      } else if (!trainerState.answered && ["1", "2", "3"].includes(e.key)) {
+        const btns = document.querySelectorAll("#trActionsRow .tr-act-btn");
+        const idx = Number(e.key) - 1;
+        if (btns[idx]) { e.preventDefault(); btns[idx].click(); }
+      }
+    });
 
     let lastUploadedFiles = [];
     let latestUploadReport = null;

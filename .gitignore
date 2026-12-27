@@ -4,5 +4,6 @@ __pycache__/
 .pytest_cache/
 data/
 *.db
+GG*.txt
 .DS_Store
 Thumbs.db

@@ -1,7 +1,7 @@
 {
   "name": "Poker Advisor — TAG NLHE",
   "short_name": "Poker Advisor",
-  "description": "Asistente offline Tight-Aggressive para Texas Hold'em No-Limit con simulador Monte Carlo local.",
+  "description": "Motor local offline de estudio de póker NLHE (GTO + Bayes + River CFR+), gimnasio de entrenamiento, auditor de coherencia y outs exactos. 100% Open Source (MIT).",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

@@ -2,7 +2,7 @@
 
 [![Live Demo PWA](https://img.shields.io/badge/Live_Demo-iPhone_%26_Web_PWA-10b981?style=for-the-badge)](https://elcanelovzla.github.io/poker-advisor/)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3b82f6?style=for-the-badge)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/Tests-18%2F18_Passing-22c55e?style=for-the-badge)](#running-tests)
+[![Tests](https://img.shields.io/badge/Tests-19%2F19_Passing-22c55e?style=for-the-badge)](#running-tests)
 [![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge)](./LICENSE)
 
 A **100% local, zero-LLM, sub-200 ms** Texas Hold'em No-Limit (NLHE) study engine, offline iPhone PWA, and post-session hand-history auditor. Built for rapid decision training, leak detection, and mathematical calibration — with **zero external APIs** and **zero screen scraping**.
@@ -32,9 +32,19 @@ A **100% local, zero-LLM, sub-200 ms** Texas Hold'em No-Limit (NLHE) study engin
 - Penny-exact accounting including **EV Cashout Risk / Receives Cashout**, **missed blinds**, **time bank cards**, **rake**, and **jackpot drops**.
 - Generates **Loss X-Ray** diagnostics (fees paid, performance by stack depth `<25 BB / 25–50 BB / 50+ BB`, short-handed vs full-ring ROI, postflop aggression & fold-to-bet vs MDF) and **Live Coach** cues.
 
-### 4. One-Glance Offline iPhone PWA (`docs/`)
-- Full JavaScript port of the evaluator, Board-Aware Monte Carlo, 3-Layer Bayesian engine, Stack/SPR logic, and dynamic **2–9 player Dealer rotation** (`2j` to `9j`).
-- Works 100% offline in Airplane Mode via Service Worker.
+### 4. Offline Training Gym & Real-Leak Drills (`🎮 Entrenar`)
+- Zero-risk interactive poker gym built directly into both the PC app (`core/trainer.py` + SQLite mastery tracking) and the standalone offline iPhone PWA (`docs/index.html`).
+- **5 targeted drill modes:** **My Real Leaks** (replays your exact Turn/River/Flop mistakes from SQLite!), **Flop / Turn / River**, **Call vs Fold**, **Bet vs Check**, and **Preflop** (including short-stack `16 BB` spots).
+- Tracks live streak, per-situation mastery bars, and belt progression (*White → Yellow → Blue → Purple → Black*).
+
+### 5. Real-Time Coherence Auditor, Exact Outs & Modo Claro (`core/auditor.py`)
+- **7-point coherence watchdog** runs on every verdict (`< 0.05 ms`), guaranteeing zero logical contradictions (never folds when checking is free, never raises with 0 chips behind, exact pot-odds validation).
+- **Human-friendly exact outs explainer:** enumerates the exact cards that complete your flush or straight on Flop/Turn and flags *"dirty"* outs that simultaneously open a rival flush danger.
+- **Modo Claro UX:** displays one unambiguous action order in plain everyday Spanish on the main screen, while keeping advanced GTO/Bayes formulas (`α`, `MDF`, `Δ`, `z`) neatly tucked inside a collapsible drawer.
+
+### 6. One-Glance Offline iPhone PWA (`docs/`)
+- Full JavaScript port of the evaluator, Board-Aware Monte Carlo, 3-Layer Bayesian engine, Stack/SPR logic, Coherence Auditor, Exact Outs, Offline Training Gym, and dynamic **2–9 player Dealer rotation** (`2j` to `9j`).
+- Works 100% offline in Airplane Mode via Service Worker (`TAG v19`).
 - Try it live: **[elcanelovzla.github.io/poker-advisor](https://elcanelovzla.github.io/poker-advisor/)**
 
 ---
@@ -43,18 +53,20 @@ A **100% local, zero-LLM, sub-200 ms** Texas Hold'em No-Limit (NLHE) study engin
 
 ```text
 poker-advisor/
-├── app.py                     # FastAPI backend (advise, history, Bayesian pool, River CFR+)
+├── app.py                     # FastAPI backend (advise, trainer, history, Bayesian pool, River CFR+)
 ├── desktop.py                 # Native Windows desktop launcher (pywebview + uvicorn)
 ├── core/
 │   ├── preflop_ranges.json    # 6-max & 9-max RFI / Call / 3-Bet ranges (Standard & Recreational)
 │   ├── equity.py              # Board-Aware Monte Carlo (2,000 sims with treys)
 │   ├── advisor.py             # TAG + Stack/SPR + Multi-street hand memory decision engine
+│   ├── auditor.py             # 7-point verdict coherence watchdog & exact-outs explainer
+│   ├── trainer.py             # Offline training gym & SQLite real-leak drill engine
 │   ├── bayesian_exploit.py    # 3-Layer GTO (alpha/MDF/blockers) + Beta-Binomial + Delta engine
 │   ├── river_solver.py        # Pure-Python O(N) exact card-removal River CFR+ Nash solver
 │   ├── history_analyzer.py    # GGPoker / PokerCraft .txt parser & leak/strength coach
-│   └── history_store.py       # Local SQLite persistence, bankroll sync & Loss X-Ray
+│   └── history_store.py       # Local SQLite persistence, bankroll sync, Loss X-Ray & trainer belts
 ├── static/
-│   └── index.html             # PC single-file UI (Calculator + History + CFR+ modal)
+│   └── index.html             # PC single-file UI (Calculator + Trainer Gym + History + CFR+)
 ├── docs/                      # Standalone offline iPhone PWA (GitHub Pages)
 │   ├── index.html
 │   ├── engine.js
@@ -62,7 +74,7 @@ poker-advisor/
 │   ├── sw.js
 │   └── manifest.webmanifest
 └── tests/
-    └── test_engine.py         # 18 unit & integration tests (equity, Bayes, CFR+, accounting)
+    └── test_engine.py         # 19 unit & integration tests (equity, auditor, trainer, Bayes, CFR+)
 ```
 
 ---
@@ -100,6 +112,7 @@ Verifies:
 - Penny-exact GGPoker accounting (`EV Cashout Risk`, `missed blinds`, `time bank cards`).
 - Exact 3-Layer Beta-Binomial posteriors, noise-gated z-scores, and card-removal blockers.
 - River `CFR+` solver: $O(N)$ vs $O(N^2)$ exact card-removal parity (`< 1e-11`), `EV(FOLD) = $0.00`, and Nash exploitability `< 0.5%` of pot.
+- 7-point coherence watchdog, exact outs + dirty flush-danger card detection, and offline trainer spot generation/grading.
 
 ---
 

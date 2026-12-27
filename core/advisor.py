@@ -8,6 +8,7 @@ from pathlib import Path
 import time
 from typing import Any, Iterable, Sequence
 
+from .auditor import audit_verdict, explain_exact_outs
 from .bayesian_exploit import compute_three_layer_decision
 from .equity import (
     RANKS,
@@ -185,6 +186,8 @@ class AdviceResult:
     three_layer: dict[str, Any] | None = None
     stack_bb: float = 100.0
     spr: float | None = None
+    outs_detail: dict[str, Any] | None = None
+    audit: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -932,13 +935,29 @@ class PokerAdvisor:
             bayesian_pool=bayesian_pool,
         )
 
+        explanation = f"{line1}\n{line2}"
+        verdict_audit = audit_verdict(
+            street="PREFLOP",
+            action=action,
+            suggested_size=suggested_size,
+            pot=pot,
+            bet_to_call=bet_to_call,
+            equity=equity,
+            pot_odds=pot_odds,
+            ev_call=ev_call,
+            implied_odds_bonus=0.0,
+            stack_bb=stack_bb,
+            big_blind=big_blind,
+            explanation=explanation,
+        )
+
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         return AdviceResult(
             action=action,
             action_es=ACTION_LABELS_ES[action],
             suggested_size=suggested_size,
             suggested_size_label=suggested_label,
-            explanation=f"{line1}\n{line2}",
+            explanation=explanation,
             street="PREFLOP",
             canonical_hand=canonical,
             canonical_hand_es=canonical_es,
@@ -960,6 +979,8 @@ class PokerAdvisor:
             three_layer=three_layer,
             stack_bb=round(stack_bb, 1),
             spr=round((stack_bb * big_blind) / max(pot, big_blind), 2),
+            outs_detail=None,
+            audit=verdict_audit,
         )
 
     def _advise_postflop(
@@ -1327,13 +1348,36 @@ class PokerAdvisor:
             suggested_size = round(stack_chips, 2)
             suggested_label = f"All-in ({_fmt_num(suggested_size)} — {stack_bb:.0f} BB)"
 
+        # Coherence self-heal: never FOLD postflop when checking is free ($0)
+        if bet_to_call <= 0 and action == "FOLD":
+            action = "CHECK"
+            suggested_size = None
+            suggested_label = None
+
+        outs_detail = explain_exact_outs(hero_cards, board_cards)
+        explanation = f"{line1}\n{line2}"
+        verdict_audit = audit_verdict(
+            street=street,
+            action=action,
+            suggested_size=suggested_size,
+            pot=pot,
+            bet_to_call=bet_to_call,
+            equity=equity,
+            pot_odds=pot_odds,
+            ev_call=ev_call,
+            implied_odds_bonus=implied_bonus,
+            stack_bb=stack_bb,
+            big_blind=big_blind,
+            explanation=explanation,
+        )
+
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         return AdviceResult(
             action=action,
             action_es=ACTION_LABELS_ES[action],
             suggested_size=suggested_size,
             suggested_size_label=suggested_label,
-            explanation=f"{line1}\n{line2}",
+            explanation=explanation,
             street=street,
             canonical_hand=canonical,
             canonical_hand_es=canonical_es,
@@ -1355,6 +1399,8 @@ class PokerAdvisor:
             three_layer=three_layer,
             stack_bb=round(stack_bb, 1),
             spr=spr,
+            outs_detail=outs_detail,
+            audit=verdict_audit,
         )
 
 

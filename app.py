@@ -15,6 +15,7 @@ from core.equity import calculate_equity_detailed
 from core.history_analyzer import analyze_hand_histories
 from core.history_store import HistoryStore
 from core.river_solver import solve_river_cfr
+from core.trainer import TRAINER_MODES, generate_trainer_spot, grade_trainer_decision
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
@@ -213,6 +214,72 @@ def recompute_saved_history() -> dict:
 def clear_saved_history() -> dict:
     deleted = _HISTORY_STORE.clear()
     return {"deleted_hands": deleted}
+
+
+class TrainerGradeRequest(BaseModel):
+    spot: dict
+    user_action: Literal["FOLD", "CHECK", "CALL", "RAISE", "BET"]
+    use_bayesian_pool: bool = Field(default=False)
+
+
+@app.get("/api/trainer/next")
+def get_next_trainer_spot(
+    mode: str = "my_leaks",
+    big_blind: float = 1.0,
+    last_hand_id: str | None = None,
+) -> dict:
+    leak_pool = _HISTORY_STORE.get_leak_spots(limit=80) if mode == "my_leaks" else None
+    spot = generate_trainer_spot(
+        mode=mode,
+        big_blind=big_blind,
+        leak_pool=leak_pool,
+        last_hand_id=last_hand_id,
+    )
+    return {
+        "spot": spot,
+        "modes": TRAINER_MODES,
+        "leak_pool_count": len(leak_pool) if leak_pool else 0,
+        "stats": _HISTORY_STORE.get_trainer_stats(),
+    }
+
+
+@app.post("/api/trainer/grade")
+def post_grade_trainer_decision(payload: TrainerGradeRequest) -> dict:
+    try:
+        pool_model = _HISTORY_STORE.get_bayesian_pool() if payload.use_bayesian_pool else None
+        result = grade_trainer_decision(
+            spot=payload.spot,
+            user_action=payload.user_action,
+            bayesian_pool=pool_model,
+        )
+        _HISTORY_STORE.record_trainer_attempt(
+            mode=str(payload.spot.get("mode", "flop_turn_river")),
+            category=str(payload.spot.get("category", "flop_free")),
+            street=str(payload.spot.get("street", "FLOP")),
+            position=str(payload.spot.get("position", "BTN")),
+            hero_cards=list(payload.spot.get("hero_cards", [])),
+            board_cards=list(payload.spot.get("board_cards", [])),
+            pot=float(payload.spot.get("pot", 0.0)),
+            bet_to_call=float(payload.spot.get("bet_to_call", 0.0)),
+            user_action=result["user_action"],
+            best_action=result["best_action"],
+            is_correct=result["is_correct"],
+        )
+        result["stats"] = _HISTORY_STORE.get_trainer_stats()
+        return result
+    except (ValueError, KeyError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/trainer/stats")
+def get_trainer_stats() -> dict:
+    return _HISTORY_STORE.get_trainer_stats()
+
+
+@app.delete("/api/trainer/stats")
+def clear_trainer_stats() -> dict:
+    deleted = _HISTORY_STORE.clear_trainer_stats()
+    return {"deleted_attempts": deleted, "stats": _HISTORY_STORE.get_trainer_stats()}
 
 
 @app.post("/api/advise")

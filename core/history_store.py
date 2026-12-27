@@ -140,6 +140,22 @@ class HistoryStore:
                     cashout_fee_usd REAL NOT NULL DEFAULT 0.0
                 );
 
+                CREATE TABLE IF NOT EXISTS trainer_attempts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts TEXT NOT NULL,
+                    mode TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    street TEXT NOT NULL,
+                    position TEXT NOT NULL,
+                    hero_cards_json TEXT NOT NULL,
+                    board_cards_json TEXT NOT NULL,
+                    pot REAL NOT NULL,
+                    bet_to_call REAL NOT NULL,
+                    user_action TEXT NOT NULL,
+                    best_action TEXT NOT NULL,
+                    is_correct INTEGER NOT NULL
+                );
+
                 INSERT OR IGNORE INTO app_settings (key, value) VALUES ('starting_bankroll', '100.0');
                 INSERT OR IGNORE INTO app_settings (key, value) VALUES ('bankroll_adjustment', '0.0');
 
@@ -923,3 +939,163 @@ class HistoryStore:
                 "top_findings": [asdict(d) for d in top_findings],
                 "hands": hands_grouped,
             }
+
+    def get_leak_spots(self, limit: int = 80) -> list[dict[str, Any]]:
+        """Fetch real mistake/opportunity spots from SQLite for targeted leak-drill training."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT d.hand_id, d.street, d.position, d.table_size, d.big_blind,
+                       d.hero_cards_json, d.board_cards_json, d.pot, d.bet_to_call,
+                       d.num_opponents, d.hero_action, d.recommended_action,
+                       d.hand_history_json, d.facing_raise, d.preflop_scenario,
+                       d.severity_score, h.active_profile,
+                       COALESCE(x.hero_stack_bb, 60.0) AS hero_stack_bb
+                FROM decisions d
+                JOIN hands h ON h.hand_id = d.hand_id
+                LEFT JOIN hand_xray x ON x.hand_id = h.hand_id
+                WHERE d.status != 'ok'
+                ORDER BY
+                    CASE WHEN d.street IN ('TURN', 'RIVER') THEN 0 WHEN d.street = 'FLOP' THEN 1 ELSE 2 END,
+                    d.severity_score DESC
+                LIMIT ?;
+                """,
+                (int(limit),),
+            ).fetchall()
+        out: list[dict[str, Any]] = []
+        for r in rows:
+            out.append(
+                {
+                    "hand_id": r["hand_id"],
+                    "street": r["street"],
+                    "position": r["position"],
+                    "table_size": r["table_size"],
+                    "big_blind": float(r["big_blind"]),
+                    "hero_cards": json.loads(r["hero_cards_json"]),
+                    "board_cards": json.loads(r["board_cards_json"]),
+                    "pot": float(r["pot"]),
+                    "bet_to_call": float(r["bet_to_call"]),
+                    "num_opponents": int(r["num_opponents"]),
+                    "hero_action": r["hero_action"],
+                    "recommended_action": r["recommended_action"],
+                    "hand_history": json.loads(r["hand_history_json"]),
+                    "facing_raise": bool(r["facing_raise"]),
+                    "preflop_scenario": r["preflop_scenario"],
+                    "active_profile": r["active_profile"] or "standard",
+                    "hero_stack_bb": float(r["hero_stack_bb"]),
+                }
+            )
+        return out
+
+    def record_trainer_attempt(
+        self,
+        *,
+        mode: str,
+        category: str,
+        street: str,
+        position: str,
+        hero_cards: list[str],
+        board_cards: list[str],
+        pot: float,
+        bet_to_call: float,
+        user_action: str,
+        best_action: str,
+        is_correct: bool,
+    ) -> None:
+        ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO trainer_attempts (
+                    ts, mode, category, street, position, hero_cards_json, board_cards_json,
+                    pot, bet_to_call, user_action, best_action, is_correct
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                """,
+                (
+                    ts,
+                    mode,
+                    category,
+                    street,
+                    position,
+                    json.dumps(hero_cards),
+                    json.dumps(board_cards),
+                    float(pot),
+                    float(bet_to_call),
+                    user_action,
+                    best_action,
+                    1 if is_correct else 0,
+                ),
+            )
+
+    def get_trainer_stats(self) -> dict[str, Any]:
+        """Return mastery belt, current streak, accuracy, and per-category progress."""
+        from .trainer import CATEGORY_LABELS_ES
+
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT category, is_correct FROM trainer_attempts ORDER BY id ASC;"
+            ).fetchall()
+
+        total = len(rows)
+        correct = sum(int(r["is_correct"]) for r in rows)
+        accuracy = round((correct / total) * 100.0, 1) if total else 0.0
+
+        cur_streak = 0
+        best_streak = 0
+        for r in rows:
+            if int(r["is_correct"]) == 1:
+                cur_streak += 1
+                if cur_streak > best_streak:
+                    best_streak = cur_streak
+            else:
+                cur_streak = 0
+
+        if total < 10:
+            belt = "Cinturón Blanco (Inicio)"
+        elif accuracy >= 88.0 and total >= 50:
+            belt = "Cinturón Negro (Maestro TAG)"
+        elif accuracy >= 82.0 and total >= 30:
+            belt = "Cinturón Morado (Avanzado)"
+        elif accuracy >= 74.0 and total >= 20:
+            belt = "Cinturón Azul (Sólido)"
+        elif accuracy >= 62.0:
+            belt = "Cinturón Amarillo (En progreso)"
+        else:
+            belt = "Cinturón Blanco (En entrenamiento)"
+
+        cat_counts: dict[str, list[int]] = {}
+        for r in rows:
+            c = str(r["category"])
+            pair = cat_counts.setdefault(c, [0, 0])
+            pair[0] += int(r["is_correct"])
+            pair[1] += 1
+
+        categories = []
+        for key, label in CATEGORY_LABELS_ES.items():
+            ok_c, tot_c = cat_counts.get(key, [0, 0])
+            if tot_c > 0:
+                categories.append(
+                    {
+                        "category": key,
+                        "label_es": label,
+                        "correct": ok_c,
+                        "total": tot_c,
+                        "pct": round((ok_c / tot_c) * 100.0, 1),
+                    }
+                )
+        categories.sort(key=lambda x: x["pct"])
+
+        return {
+            "total_attempts": total,
+            "correct_attempts": correct,
+            "accuracy_pct": accuracy,
+            "current_streak": cur_streak,
+            "best_streak": best_streak,
+            "belt_es": belt,
+            "categories": categories,
+        }
+
+    def clear_trainer_stats(self) -> int:
+        with self._connect() as conn:
+            cur = conn.execute("DELETE FROM trainer_attempts;")
+            return cur.rowcount

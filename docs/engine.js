@@ -1154,6 +1154,150 @@
     };
   }
 
+  // --- Exact Outs Explainer & Real-Time Verdict Coherence Auditor (TAG v19) ---
+  const SUIT_PLURAL_ES = { s: "picas", h: "corazones", d: "diamantes", c: "tréboles" };
+  const RANK_PLURAL_OUTS_ES = {
+    "2": "los 2", "3": "los 3", "4": "los 4", "5": "los 5", "6": "los 6",
+    "7": "los 7", "8": "los 8", "9": "los 9", T: "los 10",
+    J: "las J", Q: "las Q", K: "las K", A: "los Ases",
+  };
+  function fmtCardPrettyEs(c) {
+    const r = c[0] === "T" ? "10" : c[0];
+    return `${r}${SUIT_SYM[c[1]] || c[1]}`;
+  }
+  function explainExactOuts(heroCards, boardCards) {
+    if (!heroCards || heroCards.length !== 2 || !boardCards || (boardCards.length !== 3 && boardCards.length !== 4)) {
+      return null;
+    }
+    const hero = heroCards.map(normalizeCard);
+    const board = boardCards.map(normalizeCard);
+    const visible = new Set([...hero, ...board]);
+    const remCards = [];
+    for (let ri = 0; ri < 13; ri++) {
+      for (let si = 0; si < 4; si++) {
+        const c = RANKS[ri] + SUITS[si];
+        if (!visible.has(c)) remCards.push(c);
+      }
+    }
+    const remCount = remCards.length;
+    if (remCount <= 0) return null;
+
+    const SUIT_LIST = ["s", "h", "d", "c"];
+    const suitBoard = { s: 0, h: 0, d: 0, c: 0 };
+    const suitHero = { s: 0, h: 0, d: 0, c: 0 };
+    for (const c of board) suitBoard[c[1]]++;
+    for (const c of hero) suitHero[c[1]]++;
+    const alreadyFlush = SUIT_LIST.some((s) => suitBoard[s] + suitHero[s] >= 5);
+
+    let boardMask = 0;
+    for (const c of board) boardMask |= 1 << RANK_TO_IDX[c[0]];
+    let fullMask = boardMask;
+    for (const c of hero) fullMask |= 1 << RANK_TO_IDX[c[0]];
+    const alreadyStraight = STRAIGHT_HIGH[fullMask] !== 0;
+
+    let flushSuit = null;
+    let flushCards = [];
+    if (!alreadyFlush) {
+      for (const s of SUIT_LIST) {
+        if (suitHero[s] >= 1 && suitHero[s] + suitBoard[s] === 4) {
+          flushSuit = s;
+          flushCards = remCards.filter((c) => c[1] === s);
+          break;
+        }
+      }
+    }
+
+    const straightCards = [];
+    const straightRanks = [];
+    const dirtyCards = [];
+    if (!alreadyStraight) {
+      for (let ri = 0; ri < 13; ri++) {
+        const bit = 1 << ri;
+        if (STRAIGHT_HIGH[fullMask | bit] !== 0 && STRAIGHT_HIGH[boardMask | bit] === 0) {
+          straightRanks.push(RANKS[ri]);
+          for (const s of SUITS) {
+            const cand = RANKS[ri] + s;
+            if (!visible.has(cand)) {
+              straightCards.push(cand);
+              if (suitBoard[s] >= 2 && s !== flushSuit && suitHero[s] < 2) {
+                dirtyCards.push(cand);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    const uniqueOuts = [...new Set([...flushCards, ...straightCards])];
+    const totalOuts = uniqueOuts.length;
+    if (totalOuts === 0) return null;
+
+    const nextPct = Math.round((totalOuts / remCount) * 1000) / 10;
+    let byRiverPct = nextPct;
+    if (board.length === 3) {
+      const missBoth = ((remCount - totalOuts) / remCount) * ((remCount - 1 - totalOuts) / (remCount - 1));
+      byRiverPct = Math.round((1 - missBoth) * 1000) / 10;
+    }
+
+    const parts = [];
+    if (flushSuit && flushCards.length) {
+      parts.push(`${flushCards.length} ${SUIT_PLURAL_ES[flushSuit]} (${SUIT_SYM[flushSuit]}) completan tu color`);
+    }
+    if (straightCards.length && straightRanks.length) {
+      const rw = straightRanks.map((rk) => RANK_PLURAL_OUTS_ES[rk]).join(" y ");
+      parts.push(`${straightCards.length} cartas completan tu escalera (${rw})`);
+    }
+    const probTxt = board.length === 3
+      ? `~${Math.round(nextPct)}% en la próxima carta, ~${Math.round(byRiverPct)}% al River`
+      : `~${Math.round(byRiverPct)}% en el River`;
+    let summary = parts.join(" + ") + ` (${probTxt})`;
+    if (dirtyCards.length > 0 && dirtyCards.length <= 4) {
+      summary += `. Ojo: ${dirtyCards.map(fmtCardPrettyEs).join(", ")} también abren peligro de color rival`;
+    }
+    summary += ".";
+
+    return {
+      total_outs: totalOuts,
+      flush_suit: flushSuit,
+      flush_outs: flushCards.length,
+      straight_outs: straightCards.length,
+      straight_ranks: straightRanks,
+      dirty_cards: dirtyCards.map(fmtCardPrettyEs),
+      cards_pretty: uniqueOuts.map(fmtCardPrettyEs),
+      next_card_pct: nextPct,
+      by_river_pct: byRiverPct,
+      summary_es: summary,
+    };
+  }
+
+  function auditVerdict(v) {
+    const issues = [];
+    const stackChips = Math.max(0, v.stack_bb * v.big_blind);
+    if (v.street !== "PREFLOP" && v.bet_to_call <= 0 && v.action === "FOLD") {
+      issues.push("Contradicción: recomienda FOLD cuando pasar (CHECK) es gratis ($0).");
+    }
+    if (v.bet_to_call > 1e-6 && v.action === "CHECK") {
+      issues.push("Contradicción: recomienda CHECK ante una apuesta real.");
+    }
+    if (v.bet_to_call > 0 && v.bet_to_call >= stackChips - 1e-6 && v.action === "RAISE") {
+      issues.push("Contradicción: recomienda RAISE sin fichas detrás (ya estás All-in).");
+    }
+    if (v.suggested_size != null && v.suggested_size > stackChips + 0.05) {
+      issues.push("Tamaño sugerido excede tu stack efectivo.");
+    }
+    if (v.action === "RAISE" && (v.suggested_size == null || v.suggested_size <= 0)) {
+      issues.push("Falta monto en acción RAISE.");
+    }
+    const expPo = v.bet_to_call > 0 && v.pot + v.bet_to_call > 0 ? v.bet_to_call / (v.pot + v.bet_to_call) : 0;
+    if (Math.abs(v.pot_odds - expPo) > 1e-3) {
+      issues.push("Pot odds inconsistentes.");
+    }
+    if (v.equity < 0 || v.equity > 1) {
+      issues.push("Equity fuera de rango.");
+    }
+    return { ok: issues.length === 0, checks_passed: 7 - issues.length, total_checks: 7, issues };
+  }
+
   function createAdvisor(rangesData) {
     const sets = {};
     const pcts = {};
@@ -1657,13 +1801,32 @@
         suggestedSize = Math.round(stackChips * 100) / 100;
         suggestedLabel = `All-in (${fmtNum(suggestedSize)} — ${Math.round(stackBb)} BB)`;
       }
+      if (street !== "PREFLOP" && betToCall <= 0 && action === "FOLD") {
+        action = "CHECK";
+        suggestedSize = null;
+        suggestedLabel = null;
+      }
+
+      const outsDetail = street !== "PREFLOP" ? explainExactOuts(heroCards, boardCards) : null;
+      const explanation = `${line1}\n${line2}`;
+      const audit = auditVerdict({
+        street,
+        action,
+        suggested_size: suggestedSize,
+        pot,
+        bet_to_call: betToCall,
+        equity,
+        pot_odds: potOdds,
+        stack_bb: stackBb,
+        big_blind: bigBlind,
+      });
 
       return {
         action,
         action_es: ACTION_LABELS_ES[action],
         suggested_size: suggestedSize,
         suggested_size_label: suggestedLabel,
-        explanation: `${line1}\n${line2}`,
+        explanation,
         street,
         canonical_hand: canonical,
         canonical_hand_es: canonicalEs,
@@ -1684,6 +1847,8 @@
         three_layer: threeLayer,
         stack_bb: Math.round(stackBb * 10) / 10,
         spr,
+        outs_detail: outsDetail,
+        audit,
         elapsed_ms: Math.round((performance.now() - t0) * 10) / 10,
       };
     }
@@ -1701,6 +1866,8 @@
     calculateEquityDetailed,
     analyzePostflopHand,
     analyzeBlockers,
+    explainExactOuts,
+    auditVerdict,
     computeBayesianEstimate,
     buildBayesianPoolProfile,
     createAdvisor,
