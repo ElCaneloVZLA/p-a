@@ -111,9 +111,17 @@ def contrast_recorded_spots(
     followed_count = 0
     deviated_count = 0
     input_mismatch_count = 0
+    opponents_mismatch_count = 0
     verdict_changed_count = 0
+    recorded_mobile_count = 0
+    recorded_pc_count = 0
 
     for spot in recorded_spots:
+        src_val = str(spot.get("source") or "pc").lower()
+        if src_val == "mobile":
+            recorded_mobile_count += 1
+        else:
+            recorded_pc_count += 1
         rec_hero = _norm_cards(spot.get("hero_cards"))
         rec_board = _norm_cards(spot.get("board_cards"))
         rec_street = str(spot.get("street") or _street_from_board(rec_board)).upper()
@@ -124,6 +132,7 @@ def contrast_recorded_spots(
         rec_pot = float(spot.get("pot") or 0.0)
         rec_bet = float(spot.get("bet_to_call") or 0.0)
         rec_bb = float(spot.get("big_blind") or 1.0)
+        rec_opps = int(spot.get("num_opponents") or 1)
 
         match_type = "unmatched"
         matched_dec: dict[str, Any] | None = None
@@ -174,6 +183,7 @@ def contrast_recorded_spots(
                         "pot": round(rec_pot, 2),
                         "bet_to_call": round(rec_bet, 2),
                         "big_blind": rec_bb,
+                        "num_opponents": rec_opps,
                         "recommended_action": rec_action,
                         "recommended_size": spot.get("recommended_size"),
                         "equity": round(float(spot.get("equity") or 0.0), 4),
@@ -194,17 +204,31 @@ def contrast_recorded_spots(
         txt_pot = float(matched_dec.get("pot") or 0.0)
         txt_bet = float(matched_dec.get("bet_to_call") or 0.0)
         txt_bb = float(matched_dec.get("big_blind") or 1.0)
+        txt_opps = int(matched_dec.get("num_opponents") or 1)
         tol_bb = max(txt_bb, rec_bb, 0.02)
 
         input_diffs: list[str] = []
+        opps_mismatch = False
         if match_type == "exact":
             if rec_pos and txt_pos and rec_pos != txt_pos:
                 input_diffs.append(f"Posición distinta: grabaste {rec_pos}, pero en el .txt eras {txt_pos}.")
+            if rec_street != "PREFLOP" and rec_opps != txt_opps:
+                opps_mismatch = True
+                input_diffs.append(
+                    f"Rivales distintos en el bote: pusiste {rec_opps}, pero en el .txt había {txt_opps}."
+                )
             if abs(rec_pot - txt_pot) > max(0.75 * tol_bb, 0.30 * max(txt_pot, 0.01)):
                 input_diffs.append(
                     f"Bote distinto: cargaste ${rec_pot:.2f}, pero el bote real en el .txt era ${txt_pot:.2f}."
                 )
-            if abs(rec_bet - txt_bet) > max(0.50 * tol_bb, 0.30 * max(txt_bet, 0.01)):
+            # Suppress false noise when unopened preflop ('Nadie subió') records $0 vs 1 BB posted in .txt
+            is_pf_unopened_artifact = (
+                rec_street == "PREFLOP"
+                and rec_bet <= 1e-6
+                and abs(txt_bet - txt_bb) <= max(0.01, 0.15 * txt_bb)
+                and txt_pot <= (2.5 * txt_bb + 0.02)
+            )
+            if not is_pf_unopened_artifact and abs(rec_bet - txt_bet) > max(0.50 * tol_bb, 0.30 * max(txt_bet, 0.01)):
                 input_diffs.append(
                     f"Apuesta distinta: pusiste ${rec_bet:.2f}, pero en el .txt te apostaron ${txt_bet:.2f}."
                 )
@@ -216,6 +240,8 @@ def contrast_recorded_spots(
         verdict_changed = bool(match_type == "exact" and rec_action and txt_rec_act and rec_action != txt_rec_act)
         if input_diffs and match_type == "exact":
             input_mismatch_count += 1
+        if opps_mismatch:
+            opponents_mismatch_count += 1
         if verdict_changed:
             verdict_changed_count += 1
 
@@ -280,6 +306,7 @@ def contrast_recorded_spots(
                     "pot": round(rec_pot, 2),
                     "bet_to_call": round(rec_bet, 2),
                     "big_blind": rec_bb,
+                    "num_opponents": rec_opps,
                     "recommended_action": rec_action,
                     "recommended_size": spot.get("recommended_size"),
                     "equity": round(float(spot.get("equity") or 0.0), 4),
@@ -296,6 +323,7 @@ def contrast_recorded_spots(
                     "pot": round(txt_pot, 2),
                     "bet_to_call": round(txt_bet, 2),
                     "big_blind": txt_bb,
+                    "num_opponents": txt_opps,
                     "hero_action": txt_hero_act,
                     "hero_amount": matched_dec.get("hero_amount"),
                     "recommended_action": txt_rec_act,
@@ -333,9 +361,13 @@ def contrast_recorded_spots(
             insights_es.append(
                 f"En {deviated_count} jugada(s) te saliste del plan recomendado: revísalas primero arriba para ver si fue duda, miedo o lectura."
             )
+        if opponents_mismatch_count > 0:
+            insights_es.append(
+                f"Alerta de rivales: en {opponents_mismatch_count} jugada(s) postflop pusiste más rivales en el bote de los que había en el .txt (eso baja falsamente tu probabilidad y te hace jugar demasiado pasivo)."
+            )
         if verdict_changed_count > 0:
             insights_es.append(
-                f"Ojo con la captura: en {verdict_changed_count} jugada(s), la diferencia de bote/apuesta/posición que cargaste cambió el veredicto respecto al .txt real."
+                f"Ojo con la captura: en {verdict_changed_count} jugada(s), la diferencia de rivales/bote/apuesta/posición que cargaste cambió el veredicto respecto al .txt real."
             )
         elif input_mismatch_count > 0:
             insights_es.append(
@@ -345,6 +377,8 @@ def contrast_recorded_spots(
     return {
         "summary": {
             "total_recorded": len(recorded_spots),
+            "recorded_mobile_count": recorded_mobile_count,
+            "recorded_pc_count": recorded_pc_count,
             "total_txt_decisions": len(normalized_decs),
             "matched_exact": matched_exact,
             "matched_hand_only": matched_hand_only,
@@ -353,6 +387,7 @@ def contrast_recorded_spots(
             "deviated_count": deviated_count,
             "adherence_pct": adherence_pct,
             "input_mismatch_count": input_mismatch_count,
+            "opponents_mismatch_count": opponents_mismatch_count,
             "verdict_changed_count": verdict_changed_count,
             "insights_es": insights_es,
         },

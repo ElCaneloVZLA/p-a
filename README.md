@@ -43,14 +43,15 @@ A **100% local, zero-LLM, sub-200 ms** Texas Hold'em No-Limit (NLHE) study engin
 - **Modo Claro UX:** displays one unambiguous action order in plain everyday Spanish on the main screen, while keeping advanced GTO/Bayes formulas (`α`, `MDF`, `Δ`, `z`) neatly tucked inside a collapsible drawer.
 
 ### 6. Manual Session Recorder & `.txt` Contrast Engine (`core/contrast.py` + `docs/engine.js`)
-- **Zero-server manual study recorder (`Grabar sesión`):** toggle recording on PC (saved locally to SQLite) or on iPhone/Web (saved locally in browser memory, with 1-tap JSON export/import and clipboard copy between phone and PC).
-- Auto-captures each street snapshot on street advance or `Nueva Mano`, plus manual quick-save with optional study notes (preserved across auto-saves).
-- **Side-by-side `.txt` contrast:** matches recorded spots against real GGPoker / PokerCraft `.txt` histories (order-independent card matching), measuring **plan adherence %** (*Seguiste el plan* vs. *Te saliste del plan*), **input accuracy** (position, pot, or bet discrepancies), and **verdict-change detection** when a mis-entered number flipped the advice.
+- **Zero-server manual study recorder (`Grabar sesión`):** toggle recording on PC (saved locally to SQLite) or on iPhone/Web (saved locally in browser memory, with 1-tap JSON export/import and clipboard copy between phone and PC — exported sessions stay saved permanently and automatically re-contrast as new `.txt` histories arrive).
+- Auto-captures each street snapshot on street advance or `Nueva Mano`, plus manual quick-save with optional study notes (preserved across auto-saves), always-visible exact `Pot ($)` / `Bet ($)` inputs, and automatic `Rivales en el bote → 1` reset when entering the Flop.
+- **Side-by-side `.txt` contrast:** matches recorded spots against real GGPoker / PokerCraft `.txt` histories (order-independent card matching) with filter pills (`Todas` / `Con diferencias` / `Pendientes` / `Limpias`), measuring **plan adherence %**, **postflop opponent mismatches**, **input accuracy** (without false preflop `$0 vs 1 BB` noise), and **verdict-change detection**.
 
-### 7. One-Glance Offline iPhone PWA & Mobile `.txt` Analyzer (`docs/`)
+### 7. One-Glance Offline iPhone PWA & Cumulative Mobile `.txt` Analyzer (`docs/`)
 - Full JavaScript port of the evaluator, Board-Aware Monte Carlo, 3-Layer Bayesian engine, Stack/SPR logic, Coherence Auditor, Exact Outs, Offline Training Gym, **Manual Session Recorder**, **`.txt` Contrast Engine**, and dynamic **2–9 player Dealer rotation** (`2j` to `9j`).
-- **100% client-side offline `.txt` analyzer (`📂 .txt`):** upload GGPoker / PokerCraft `.txt` files directly on iPhone without a server to view net USD, `BB/100`, fees, street accuracy, top leaks, side-by-side contrast, and **1-tap Bayesian pool calibration** directly on the phone.
-- Works 100% offline in Airplane Mode via Service Worker (`TAG v20`).
+- **100% client-side cumulative offline `.txt` analyzer (`📂 .txt`):** upload GGPoker / PokerCraft `.txt` files directly on iPhone without a server; new files merge and deduplicate automatically by `hand_id` with previous sessions, showing net USD, `BB/100`, **Errors vs. Clean Variance**, fees, street accuracy, top leaks, side-by-side contrast, and **1-tap Bayesian pool calibration** directly on the phone.
+- **Session / Date Period Filter (PC):** switch the Financial X-Ray & KPIs between **All-Time Cumulative**, **Latest Session**, or any specific session date, with **Errors vs. Clean Variance** decomposition.
+- Works 100% offline in Airplane Mode via Service Worker (`TAG v21`).
 - Try it live: **[elcanelovzla.github.io/poker-advisor](https://elcanelovzla.github.io/poker-advisor/)**
 
 ---
@@ -78,7 +79,7 @@ poker-advisor/
 │   ├── index.html             # Mobile UI (Calculator + Recorder + Trainer + Offline .txt Analyzer & Contrast)
 │   ├── engine.js              # Full client-side JS engine + .txt parser + contrast engine
 │   ├── ranges.js
-│   ├── sw.js                  # Offline Service Worker cache (TAG v20)
+│   ├── sw.js                  # Offline Service Worker cache (TAG v21)
 │   └── manifest.webmanifest
 └── tests/
     └── test_engine.py         # 20 unit & integration tests (equity, auditor, trainer, contrast, Bayes, CFR+)

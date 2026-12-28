@@ -2314,13 +2314,81 @@
       padding: 6px 8px;
       line-height: 1.38;
     }
+
+    .quick-exact-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 6px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: #0d1522;
+      border: 1px solid var(--border);
+    }
+
+    .qe-field {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .qe-field input {
+      width: 78px;
+      background: #131f33;
+      border: 1px solid #304566;
+      color: #ffffff;
+      border-radius: 6px;
+      padding: 4px 7px;
+      font-size: 0.8rem;
+      font-weight: 800;
+      user-select: text;
+    }
+
+    .qe-field input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .qe-hint {
+      margin-left: auto;
+      font-size: 0.68rem;
+      color: var(--subtle);
+      font-weight: 700;
+    }
+
+    .contrast-filters {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .contrast-filters .pill {
+      padding: 4px 10px;
+      font-size: 0.72rem;
+    }
+
+    .period-select {
+      background: #0d1522;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 5px 9px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      width: auto;
+    }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
       <div class="brand">
-        <div class="brand-badge">TAG v20</div>
+        <div class="brand-badge">TAG v21</div>
         <h1>Poker Advisor <span>Modo Claro • Grabador y Contraste</span></h1>
       </div>
       <div class="nav-tabs">
@@ -2477,12 +2545,18 @@
                 <span class="sub" id="postBigSub">~$6 • 1x</span>
               </button>
             </div>
+
+            <div class="quick-exact-row" title="Escribe el bote o apuesta exacta de tu mesa en cualquier momento (sin abrir menús)">
+              <label class="qe-field"><span>Bote exacto $</span><input type="number" id="quickPotInput" inputmode="decimal" min="0" step="0.01" value="1.5" /></label>
+              <label class="qe-field"><span>Te apuestan $</span><input type="number" id="quickBetInput" inputmode="decimal" min="0" step="0.01" value="0" /></label>
+              <span class="qe-hint" id="quickExactBadge">Auto</span>
+            </div>
           </div>
 
           <!-- Row 3: Opponents + Table Style side-by-side -->
           <div class="q-row-split">
             <div class="q-row">
-              <div class="q-label"><span id="opponentsLabel">Rivales contra ti (máx. 5)</span></div>
+              <div class="q-label"><span id="opponentsLabel">Rivales en el bote (Auto → 1 en Flop)</span></div>
               <div class="pill-group" id="opponentsGroup">
                 <button type="button" class="pill active" data-val="1">1</button>
                 <button type="button" class="pill" data-val="2">2</button>
@@ -2765,6 +2839,12 @@
         </div>
 
         <div class="contrast-insights" id="contrastInsights" style="display:none;"></div>
+        <div class="contrast-filters" id="contrastFilters" style="display:none;">
+          <button type="button" class="pill active" data-ctflt="all">Todas</button>
+          <button type="button" class="pill" data-ctflt="issues">Con diferencias / Cambió consejo</button>
+          <button type="button" class="pill" data-ctflt="pending">Pendientes de .txt</button>
+          <button type="button" class="pill" data-ctflt="clean">Limpias</button>
+        </div>
         <div class="contrast-list" id="contrastItemsList"></div>
       </div>
 
@@ -2772,6 +2852,8 @@
         <div class="hist-mode-bar">
           <div class="hist-mode-left">
             <button type="button" class="pill active" id="btnViewCumulative" style="padding:5px 11px;">Acumulado SQLite</button>
+            <button type="button" class="pill" id="btnViewLatestDay" style="padding:5px 11px;display:none;">Solo última sesión</button>
+            <select id="histDateSelect" class="period-select" style="display:none;" title="Filtra la Radiografía y estadísticas por fecha exacta"></select>
             <button type="button" class="pill" id="btnViewLatest" style="padding:5px 11px;display:none;">Solo última subida</button>
             <span class="hist-sync-note" id="histSyncNote"></span>
           </div>
@@ -2812,7 +2894,7 @@
 
         <div class="xray-panel" id="xrayPanel" style="display:none;">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
-            <strong style="font-size:0.9rem;color:#fecaca;">Radiografía Real: ¿Dónde se va tu dinero y cómo revertirlo?</strong>
+            <strong style="font-size:0.9rem;color:#fecaca;" id="xrayTitle">Radiografía Real: ¿Dónde se va tu dinero y cómo revertirlo?</strong>
             <span style="font-size:0.72rem;color:var(--subtle);" id="xrayFeesBadge"></span>
           </div>
           <div class="xray-grid" id="xrayGrid"></div>
@@ -3509,6 +3591,7 @@
         potInput.value = roundChip(potTotalBB * bb);
         betInput.value = roundChip(betBB * bb);
       }
+      syncQuickExactInputs(false);
       document.getElementById("advStatus").textContent = "Modo rápido";
 
       document.querySelectorAll("#preflopActionGroup .pill, #postflopActionGroup .pill").forEach((b) => {
@@ -3545,6 +3628,10 @@
           (prev === 4 && bc === 5);
         if (enteredNewPostStreet) {
           if (typeof autoRecordPendingSpot === "function") autoRecordPendingSpot();
+          // Entering Flop: auto-reset rivals in pot to 1 (most real pots are heads-up; prevents 5-rival equity bug!)
+          if (prev < 3 && bc >= 3 && state.numOpponents > 1) {
+            setOpponentsCount(1);
+          }
           if (state.manualPotBB != null && prev >= 3) {
             const prevKey = prev === 3 ? "FLOP" : "TURN";
             const rPrev = state.streetBetRatio[prevKey] || 0;
@@ -3722,7 +3809,7 @@
       const maxOpps = Math.min(6, totalRivalsAtTable);
       if (state.numOpponents > maxOpps) state.numOpponents = maxOpps;
       const oppLbl = document.getElementById("opponentsLabel");
-      if (oppLbl) oppLbl.textContent = `Rivales contra ti (máx. ${totalRivalsAtTable})`;
+      if (oppLbl) oppLbl.textContent = `Rivales en el bote (Auto → 1 en Flop · máx. ${totalRivalsAtTable})`;
       const btn6 = document.getElementById("oppBtn6");
       if (btn6) btn6.textContent = clamped >= 8 ? "6+" : "6";
       document.querySelectorAll("#opponentsGroup .pill").forEach((b) => {
@@ -3852,10 +3939,32 @@
       });
     });
 
-    // Advanced manual inputs
+    const quickPotInput = document.getElementById("quickPotInput");
+    const quickBetInput = document.getElementById("quickBetInput");
+    const quickExactBadge = document.getElementById("quickExactBadge");
+
+    function syncQuickExactInputs(isManual) {
+      if (quickPotInput && document.activeElement !== quickPotInput) quickPotInput.value = potInput.value;
+      if (quickBetInput && document.activeElement !== quickBetInput) quickBetInput.value = betInput.value;
+      if (quickExactBadge) {
+        quickExactBadge.textContent = isManual ? "Exacto ✓" : "Auto";
+        quickExactBadge.style.color = isManual ? "#34d399" : "var(--subtle)";
+      }
+    }
+
+    function setOpponentsCount(n) {
+      const maxOpps = Math.min(6, Math.max(1, state.seatedPlayers - 1));
+      state.numOpponents = Math.max(1, Math.min(maxOpps, Number(n) || 1));
+      document.querySelectorAll("#opponentsGroup .pill").forEach((b) => {
+        b.classList.toggle("active", Number(b.dataset.val) === state.numOpponents);
+      });
+    }
+
+    // Advanced & quick manual inputs
     function onCustomChipChange() {
       state.customChips = true;
       document.getElementById("advStatus").textContent = "Bote exacto";
+      syncQuickExactInputs(true);
       document.querySelectorAll("#preflopActionGroup .pill, #postflopActionGroup .pill").forEach((b) => {
         b.classList.remove("active");
       });
@@ -3865,6 +3974,14 @@
 
     potInput.addEventListener("input", onCustomChipChange);
     betInput.addEventListener("input", onCustomChipChange);
+    quickPotInput.addEventListener("input", () => {
+      potInput.value = quickPotInput.value;
+      onCustomChipChange();
+    });
+    quickBetInput.addEventListener("input", () => {
+      betInput.value = quickBetInput.value;
+      onCustomChipChange();
+    });
     tableSizeSelect.addEventListener("change", () => {
       const nextSeats = tableSizeSelect.value === "9-max"
         ? Math.max(7, state.seatedPlayers)
@@ -3889,6 +4006,7 @@
       state.slots = [null, null, null, null, null, null, null];
       state.activeSlot = 0;
       clearAllMemory();
+      setOpponentsCount(1);
       if (state.autoDealer && hadCards) {
         advanceDealer(false);
       }
@@ -4454,7 +4572,8 @@
     let lastUploadedFiles = [];
     let latestUploadReport = null;
     let cumulativeReport = null;
-    let activeHistoryScope = "cumulative"; // "cumulative" | "latest"
+    let activeHistoryScope = "cumulative"; // "cumulative" | "period" | "latest"
+    let activeHistoryPeriod = "all"; // "all" | "latest" | "YYYY-MM-DD"
     let evoGranularity = "weekly"; // "weekly" | "daily"
     let lastReport = null;
     let showAllDecisions = false;
@@ -4463,13 +4582,29 @@
     const histFileInput = document.getElementById("histFileInput");
     const histProfileSelect = document.getElementById("histProfileSelect");
     const btnViewCumulative = document.getElementById("btnViewCumulative");
+    const btnViewLatestDay = document.getElementById("btnViewLatestDay");
+    const histDateSelect = document.getElementById("histDateSelect");
     const btnViewLatest = document.getElementById("btnViewLatest");
     const histSyncNote = document.getElementById("histSyncNote");
     const evoPanel = document.getElementById("evoPanel");
 
     btnViewCumulative.addEventListener("click", () => {
       activeHistoryScope = "cumulative";
-      refreshHistoryScopeView();
+      activeHistoryPeriod = "all";
+      loadSavedCumulativeHistory("all");
+    });
+
+    btnViewLatestDay.addEventListener("click", () => {
+      activeHistoryScope = "period";
+      activeHistoryPeriod = "latest";
+      loadSavedCumulativeHistory("latest");
+    });
+
+    histDateSelect.addEventListener("change", () => {
+      const val = histDateSelect.value || "all";
+      activeHistoryPeriod = val;
+      activeHistoryScope = val === "all" ? "cumulative" : "period";
+      loadSavedCumulativeHistory(val);
     });
 
     btnViewLatest.addEventListener("click", () => {
@@ -4580,21 +4715,41 @@
       }
     });
 
-    async function loadSavedCumulativeHistory() {
+    function populateDateSelector(data) {
+      const dates = (data && data.available_dates) || [];
+      if (dates.length > 0) {
+        const latest = dates[0];
+        btnViewLatestDay.style.display = "inline-flex";
+        btnViewLatestDay.textContent = `Última sesión (${latest.date.slice(5)} · ${latest.hands_count})`;
+        histDateSelect.style.display = "inline-block";
+        const curVal = data.period_active || "all";
+        histDateSelect.innerHTML =
+          `<option value="all">Todas las sesiones</option>` +
+          dates.map((d) => `<option value="${escapeHtml(d.date)}">${escapeHtml(d.date)} (${d.hands_count} manos · ${fmtSignedUsd(d.net_usd)} · ${escapeHtml(d.stakes)})</option>`).join("");
+        histDateSelect.value = curVal;
+      } else {
+        btnViewLatestDay.style.display = "none";
+        histDateSelect.style.display = "none";
+      }
+    }
+
+    async function loadSavedCumulativeHistory(period = activeHistoryPeriod) {
       try {
-        const res = await fetch("/api/history/summary");
+        const q = period && period !== "all" ? `?period=${encodeURIComponent(period)}` : "";
+        const res = await fetch(`/api/history/summary${q}`);
         if (!res.ok) return;
         const data = await res.json();
         cumulativeReport = data;
+        populateDateSelector(data);
         if (data.hands_count > 0) {
-          if (data.coach_profile) {
+          if (data.coach_profile && (!period || period === "all")) {
             state.coachProfile = data.coach_profile;
           }
-          btnViewCumulative.textContent = `Acumulado SQLite (${data.hands_count} manos)`;
-          if (!latestUploadReport) {
-            activeHistoryScope = "cumulative";
+          const totalAll = (data.available_dates || []).reduce((acc, d) => acc + d.hands_count, 0) || data.hands_count;
+          btnViewCumulative.textContent = `Acumulado (${totalAll} manos)`;
+          if (!latestUploadReport && activeHistoryScope !== "latest") {
             document.getElementById("dzStatus").textContent =
-              `Base local cargada: ${data.hands_count} manos acumuladas • Arrastra nuevos .txt para sumar sesiones.`;
+              `Base local cargada: ${totalAll} manos acumuladas • Arrastra nuevos .txt para sumar y re-contrastar sesiones.`;
           }
           refreshHistoryScopeView();
         }
@@ -4604,13 +4759,15 @@
     }
 
     function refreshHistoryScopeView() {
-      const useCum = activeHistoryScope === "cumulative" && cumulativeReport && cumulativeReport.hands_count > 0;
-      btnViewCumulative.classList.toggle("active", useCum);
-      btnViewLatest.classList.toggle("active", !useCum);
-      const target = useCum ? cumulativeReport : latestUploadReport;
+      const isLatestUpload = activeHistoryScope === "latest" && latestUploadReport && latestUploadReport.hands_count > 0;
+      const isPeriodFiltered = !isLatestUpload && cumulativeReport && cumulativeReport.period_active && cumulativeReport.period_active !== "all";
+      btnViewCumulative.classList.toggle("active", !isLatestUpload && !isPeriodFiltered);
+      btnViewLatestDay.classList.toggle("active", isPeriodFiltered && cumulativeReport.available_dates && cumulativeReport.available_dates[0] && cumulativeReport.period_active === cumulativeReport.available_dates[0].date);
+      btnViewLatest.classList.toggle("active", isLatestUpload);
+      const target = isLatestUpload ? latestUploadReport : cumulativeReport;
       if (!target || target.hands_count === 0) return;
       lastReport = target;
-      renderHistoryReport(target, useCum);
+      renderHistoryReport(target, !isLatestUpload);
     }
 
     document.getElementById("btnPickTxt").addEventListener("click", () => histFileInput.click());
@@ -4693,13 +4850,23 @@
         }
         if (data.db_sync) {
           const s = data.db_sync;
-          histSyncNote.textContent = `+${s.saved_new_hands} nuevas guardadas` + (s.skipped_duplicates > 0 ? ` (${s.skipped_duplicates} duplicadas omitidas)` : "");
+          const ctMatchTxt = data.contrast && data.contrast.summary && data.contrast.summary.total_recorded > 0
+            ? ` • Contraste re-verificado: ${data.contrast.summary.matched_exact}/${data.contrast.summary.total_recorded} jugadas emparejadas`
+            : "";
+          histSyncNote.textContent = `+${s.saved_new_hands} nuevas guardadas` + (s.skipped_duplicates > 0 ? ` (${s.skipped_duplicates} duplicadas omitidas)` : "") + ctMatchTxt;
         }
         activeHistoryScope = "cumulative";
+        activeHistoryPeriod = "all";
+        populateDateSelector(cumulativeReport || data);
         document.getElementById("dzStatus").textContent =
           `${lastUploadedFiles.length} archivo(s) procesados • Total acumulado en SQLite: ${(cumulativeReport || data).hands_count} manos.`;
         refreshHistoryScopeView();
-        if (typeof loadContrastReport === "function") loadContrastReport();
+        if (data.contrast) {
+          recState.contrast = data.contrast;
+          renderContrastPanel(data.contrast);
+        } else if (typeof loadContrastReport === "function") {
+          loadContrastReport();
+        }
       } catch (err) {
         document.getElementById("dzStatus").textContent = "Error al analizar los historiales: " + (err && err.message ? err.message : "conexión");
       }
@@ -4815,7 +4982,7 @@
       }
 
       const strengths = data.strength_cards || [];
-      renderLossXrayPanel(data.loss_xray);
+      renderLossXrayPanel(data.loss_xray, data.period_label);
       renderBayesianPoolPanel(data.bayesian_pool);
       const strengthsBox = document.getElementById("strengthsBox");
       if (strengths.length > 0) {
@@ -4903,13 +5070,17 @@
       return (RANK_DISPLAY[c[0]] || c[0]) + (HIST_SUIT_SYMBOL[c[1]] || c[1]);
     }
 
-    function renderLossXrayPanel(xray) {
+    function renderLossXrayPanel(xray, periodLabel = "Acumulado total") {
       const panel = document.getElementById("xrayPanel");
       if (!xray) {
         panel.style.display = "none";
         return;
       }
       panel.style.display = "flex";
+      const titleEl = document.getElementById("xrayTitle");
+      if (titleEl) {
+        titleEl.textContent = `Radiografía Real (${periodLabel || "Acumulado total"}): ¿Dónde se va tu dinero y cómo revertirlo?`;
+      }
       document.getElementById("xrayFeesBadge").textContent =
         `Comisiones GGPoker: $${xray.total_fees_usd.toFixed(2)} (Rake $${xray.rake_usd.toFixed(2)} + Jackpot $${xray.jackpot_usd.toFixed(2)} + Cashout $${xray.cashout_fee_usd.toFixed(2)})`;
 
@@ -4920,13 +5091,15 @@
         .map((p) => `<div><b>${escapeHtml(p.label)}:</b> ${p.hands} manos → <span style="color:${p.net_usd >= 0 ? "#34d399" : "#f87171"};font-weight:800;">${fmtSignedUsd(p.net_usd)}</span></div>`)
         .join("");
       const pf = xray.postflop_profile || {};
+      const lb = xray.loss_breakdown || null;
       const pfHtml = `
         <div><b>Apuestas cuando nadie apostó:</b> <span style="color:${(pf.bet_pct || 0) < 40 ? "#f87171" : "#34d399"};font-weight:800;">${pf.bet_pct ?? 0}%</span> <small>(meta 55%+)</small></div>
         <div><b>Folds ante apuesta rival:</b> <span style="color:${(pf.fold_to_bet_pct || 0) > 52 ? "#f87171" : "#34d399"};font-weight:800;">${pf.fold_to_bet_pct ?? 0}%</span> <small>(meta &lt;48%)</small></div>
         <div><b>Resubidas postflop:</b> <span style="color:${(pf.raise_pct || 0) < 5 ? "#fbbf24" : "#34d399"};font-weight:800;">${pf.raise_pct ?? 0}%</span> <small>(meta 8–15%)</small></div>
+        ${lb ? `<div style="margin-top:4px;padding-top:4px;border-top:1px solid var(--border);"><b>Errores (${lb.errors_hands}m):</b> <span style="color:${lb.errors_usd >= 0 ? "#34d399" : "#f87171"};font-weight:800;">${fmtSignedUsd(lb.errors_usd)}</span> • <b>Manos limpias (${lb.clean_hands}m):</b> <span style="color:${lb.clean_usd >= 0 ? "#34d399" : "#f87171"};font-weight:800;">${fmtSignedUsd(lb.clean_usd)}</span></div>` : ""}
       `;
       document.getElementById("xrayGrid").innerHTML = `
-        <div class="xray-box"><h4>1. Tu Perfil Postflop Real</h4>${pfHtml}</div>
+        <div class="xray-box"><h4>1. Perfil Postflop y Errores vs. Varianza</h4>${pfHtml}</div>
         <div class="xray-box"><h4>2. Rendimiento por Stack</h4>${stackHtml}</div>
         <div class="xray-box"><h4>3. Por Jugadores en Mesa</h4>${plyHtml}</div>
       `;
@@ -5133,6 +5306,7 @@
       tableSizeSelect.value = state.tableSize;
       potInput.value = d.pot;
       betInput.value = d.bet_to_call;
+      syncQuickExactInputs(true);
       document.getElementById("advStatus").textContent = "Desde .txt";
       document.getElementById("advancedBox").open = true;
 
@@ -5158,6 +5332,7 @@
       lastSnapshot: null,
       spots: [],
       contrast: null,
+      contrastFilter: "all",
     };
 
     const btnToggleRecord = document.getElementById("btnToggleRecord");
@@ -5310,6 +5485,7 @@
     function renderContrastPanel(report) {
       const kpisEl = document.getElementById("contrastKpis");
       const insEl = document.getElementById("contrastInsights");
+      const fltEl = document.getElementById("contrastFilters");
       const listEl = document.getElementById("contrastItemsList");
       const statusEl = document.getElementById("contrastStatusLine");
       if (!report || !report.summary) return;
@@ -5318,12 +5494,14 @@
       if (s.total_recorded === 0) {
         kpisEl.style.display = "none";
         insEl.style.display = "none";
-        statusEl.textContent = "Todavía no hay jugadas grabadas. Pulsa «Grabar sesión» arriba o importa una sesión del celular (.json).";
+        if (fltEl) fltEl.style.display = "none";
+        statusEl.textContent = "Todavía no hay jugadas grabadas. Pulsa «Grabar sesión» arriba o importa una sesión del celular (.json) — todo queda guardado y se re-contrasta con cada .txt nuevo.";
         listEl.innerHTML = "";
         return;
       }
 
       kpisEl.style.display = "grid";
+      if (fltEl) fltEl.style.display = "flex";
       const matchedTotal = s.matched_exact + s.matched_hand_only;
       document.getElementById("ctKpiMatched").textContent = `${matchedTotal} / ${s.total_recorded}`;
       document.getElementById("ctKpiMatchedSub").textContent = `${s.matched_exact} exactas • ${s.matched_hand_only} otra calle`;
@@ -5332,11 +5510,14 @@
       adhEl.className = "kv " + (s.adherence_pct >= 75 ? "pos" : (s.deviated_count > 0 ? "neg" : ""));
       document.getElementById("ctKpiAdherenceSub").textContent = `${s.followed_count} seguidas • ${s.deviated_count} distintas`;
       document.getElementById("ctKpiDiffs").textContent = String(s.input_mismatch_count);
-      document.getElementById("ctKpiDiffsSub").textContent = `${s.verdict_changed_count} cambiaron consejo`;
+      const oppTxt = s.opponents_mismatch_count ? ` • ${s.opponents_mismatch_count} rivales` : "";
+      document.getElementById("ctKpiDiffsSub").textContent = `${s.verdict_changed_count} cambiaron consejo${oppTxt}`;
       document.getElementById("ctKpiUnmatched").textContent = String(s.unmatched);
 
+      const mobCnt = s.recorded_mobile_count || 0;
+      const pcCnt = s.recorded_pc_count || 0;
       statusEl.textContent =
-        `${s.total_recorded} jugadas grabadas contrastadas contra ${s.total_txt_decisions} decisiones reales del historial .txt.`;
+        `${s.total_recorded} jugadas guardadas permanentemente (📱 ${mobCnt} celular · 💻 ${pcCnt} PC) — se re-contrastan solas contra tus ${s.total_txt_decisions} decisiones .txt.`;
 
       if (s.insights_es && s.insights_es.length) {
         insEl.style.display = "grid";
@@ -5345,15 +5526,28 @@
         insEl.style.display = "none";
       }
 
+      const allItems = report.items || [];
+      const flt = recState.contrastFilter || "all";
+      const filteredItems = allItems.filter((it) => {
+        if (flt === "issues") return it.verdict_changed || it.adherence === "deviated" || (it.input_diffs && it.input_diffs.length > 0);
+        if (flt === "pending") return it.match_type === "unmatched";
+        if (flt === "clean") return it.adherence === "followed" && !it.verdict_changed && (!it.input_diffs || it.input_diffs.length === 0);
+        return true;
+      });
+
       listEl.innerHTML = "";
-      (report.items || []).forEach((it) => {
+      if (!filteredItems.length) {
+        listEl.innerHTML = `<div style="font-size:0.78rem;color:var(--muted);padding:10px;text-align:center;">No hay jugadas en este filtro.</div>`;
+        return;
+      }
+      filteredItems.forEach((it) => {
         const rec = it.recorded;
         const txt = it.txt;
         const heroTxt = (rec.hero_cards || []).map(formatCardShort).join(" ");
         const boardTxt = (rec.board_cards || []).length ? " | " + rec.board_cards.map(formatCardShort).join(" ") : "";
         let cardCls = "st-unmatched";
         let badgeCls = "muted";
-        let badgeTxt = "Solo en tu grabación";
+        let badgeTxt = "Pendiente de .txt";
         if (it.verdict_changed) {
           cardCls = "st-changed"; badgeCls = "err"; badgeTxt = "Dato distinto cambió el consejo";
         } else if (it.adherence === "deviated") {
@@ -5383,14 +5577,14 @@
             <div class="contrast-col">
               <strong>Lo que cargaste en la app</strong>
               Consejo: <b style="color:#34d399;">${escapeHtml(fmtActionPlain(rec.recommended_action))}</b>${rec.recommended_size != null ? ` (~$${Number(rec.recommended_size).toFixed(2)})` : ""}<br>
-              Posición: ${rec.position} • Bote: $${Number(rec.pot).toFixed(2)} • Apuesta: $${Number(rec.bet_to_call).toFixed(2)}
+              Posición: ${rec.position} • Rivales: ${rec.num_opponents || 1} • Bote: $${Number(rec.pot).toFixed(2)} • Apuesta: $${Number(rec.bet_to_call).toFixed(2)}
               ${it.note ? `<div style="margin-top:4px;color:#bae6fd;">📝 Nota: ${escapeHtml(it.note)}</div>` : ""}
             </div>
             <div class="contrast-col">
               <strong>${txt ? `Lo que pasó en el .txt (Mano #${escapeHtml(String(txt.hand_id))})` : "Historial .txt"}</strong>
               ${txt
-                ? `Hiciste: <b style="color:#fbbf24;">${escapeHtml(fmtActionPlain(txt.hero_action))}</b>${txt.hero_amount != null ? ` ($${Number(txt.hero_amount).toFixed(2)})` : ""} • Consejo exacto .txt: <b style="color:#34d399;">${escapeHtml(fmtActionPlain(txt.recommended_action))}</b><br>Posición: ${txt.position} • Bote: $${Number(txt.pot).toFixed(2)} • Apuesta: $${Number(txt.bet_to_call).toFixed(2)}`
-                : `<span style="color:var(--subtle);">Sin coincidencia en los .txt cargados todavía.</span>`
+                ? `Hiciste: <b style="color:#fbbf24;">${escapeHtml(fmtActionPlain(txt.hero_action))}</b>${txt.hero_amount != null ? ` ($${Number(txt.hero_amount).toFixed(2)})` : ""} • Consejo exacto .txt: <b style="color:#34d399;">${escapeHtml(fmtActionPlain(txt.recommended_action))}</b><br>Posición: ${txt.position} • Rivales: ${txt.num_opponents || 1} • Bote: $${Number(txt.pot).toFixed(2)} • Apuesta: $${Number(txt.bet_to_call).toFixed(2)}`
+                : `<span style="color:var(--subtle);">Queda guardada — se emparejará sola cuando subas el .txt de esta sesión.</span>`
               }
             </div>
           </div>
@@ -5403,13 +5597,13 @@
             board_cards: rec.board_cards,
             position: rec.position,
             table_size: "6-max",
-            num_opponents: 1,
+            num_opponents: txt ? (txt.num_opponents || 1) : (rec.num_opponents || 1),
             big_blind: rec.big_blind || 1.0,
             street: rec.street,
             preflop_scenario: "auto",
             facing_raise: false,
-            pot: rec.pot,
-            bet_to_call: rec.bet_to_call,
+            pot: txt ? txt.pot : rec.pot,
+            bet_to_call: txt ? txt.bet_to_call : rec.bet_to_call,
             hand_history: [],
           });
         });
@@ -5427,6 +5621,14 @@
         listEl.appendChild(card);
       });
     }
+
+    document.querySelectorAll("#contrastFilters .pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        recState.contrastFilter = btn.dataset.ctflt || "all";
+        document.querySelectorAll("#contrastFilters .pill").forEach((b) => b.classList.toggle("active", b === btn));
+        if (recState.contrast) renderContrastPanel(recState.contrast);
+      });
+    });
 
     btnToggleRecord.addEventListener("click", () => {
       if (recState.recording) {

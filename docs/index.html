@@ -11,7 +11,7 @@
   <title>Poker Advisor — Local NLHE Study Engine & Offline Trainer</title>
   <meta name="description" content="100% local, offline NLHE poker study engine (<50ms): 3-Layer GTO + Bayesian Exploit model, manual session recorder, client-side .txt analyzer & contrast, exact outs, and offline training gym (MIT)." />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="Poker Advisor — Local NLHE Study Engine & Offline .txt Analyzer (TAG v20)" />
+  <meta property="og:title" content="Poker Advisor — Local NLHE Study Engine & Offline .txt Analyzer (TAG v21)" />
   <meta property="og:description" content="Board-Aware Monte Carlo (<50ms), 3-Layer GTO + Bayes, River CFR+ Nash solver, manual session recorder, offline mobile .txt analyzer & contrast, exact outs, and training gym. 100% Open Source (MIT)." />
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:creator" content="@ElCaneloVZLA" />
@@ -1391,14 +1391,79 @@
       padding: 6px 8px;
       font-size: 0.72rem;
     }
+
+    .m-quick-exact {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 5px;
+      padding: 5px 7px;
+      border-radius: 8px;
+      background: #0d1522;
+      border: 1px solid var(--border);
+    }
+
+    .mqe-field {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .mqe-field input {
+      width: 66px;
+      background: #131f33;
+      border: 1px solid #304566;
+      color: #ffffff;
+      border-radius: 6px;
+      padding: 4px 6px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .mqe-field input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .mqe-badge {
+      margin-left: auto;
+      font-size: 0.64rem;
+      color: var(--subtle);
+      font-weight: 800;
+    }
+
+    .mh-filters {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+      margin-top: 7px;
+    }
+
+    .mh-filters button {
+      padding: 3px 8px;
+      font-size: 0.68rem;
+      border-radius: 7px;
+    }
+
+    .mh-filters button.active {
+      background: #1d3557;
+      border-color: var(--accent);
+      color: #ffffff;
+    }
   </style>
 </head>
 <body>
   <div class="container">
     <header style="flex-wrap:wrap;">
       <div class="brand">
-        <div class="brand-badge">TAG v20</div>
-        <h1>Poker <small id="offlineBadge">v20</small></h1>
+        <div class="brand-badge">TAG v21</div>
+        <h1>Poker <small id="offlineBadge">v21</small></h1>
       </div>
       <div class="header-actions" style="flex-wrap:wrap;justify-content:flex-end;">
         <button type="button" id="btnToggleRecord" class="btn-rec-m" title="Graba tus jugadas estudiadas para contrastarlas con tus .txt"><span class="rec-dot-m"></span><span id="btnRecLabel">Grabar</span></button>
@@ -1480,6 +1545,7 @@
             <button type="button" id="btnMhApplyBayes" class="mh-btn-primary" style="padding:5px 9px;font-size:0.72rem;">Aplicar calibración al motor del celular</button>
             <span id="mhBayesAppliedNote" style="font-size:0.7rem;color:#a7f3d0;"></span>
           </div>
+          <div id="mhBreakdownNote" style="margin-top:6px;font-size:0.71rem;color:#cbd5e1;"></div>
 
           <div class="mh-streets" id="mhStreetsGrid"></div>
           <div class="mh-list" id="mhPatternsList"></div>
@@ -1514,6 +1580,12 @@
         </div>
 
         <div id="mhContrastInsights" style="display:none;margin-top:7px;background:#0d1522;border:1px solid var(--border);border-radius:8px;padding:7px 9px;font-size:0.73rem;line-height:1.4;color:#dbe6f5;"></div>
+        <div class="mh-filters" id="mhContrastFilters" style="display:none;">
+          <button type="button" class="active" data-mflt="all">Todas</button>
+          <button type="button" data-mflt="issues">Con diferencias</button>
+          <button type="button" data-mflt="pending">Pendientes .txt</button>
+          <button type="button" data-mflt="clean">Limpias</button>
+        </div>
         <div class="mh-list" id="mhContrastList"></div>
       </section>
     </div>
@@ -1657,12 +1729,18 @@
                 <span class="sub" id="postBigSub">~$6</span>
               </button>
             </div>
+
+            <div class="m-quick-exact">
+              <label class="mqe-field"><span>Bote $</span><input type="number" id="quickPotInput" inputmode="decimal" min="0" step="0.01" value="1.5" /></label>
+              <label class="mqe-field"><span>Apuesta $</span><input type="number" id="quickBetInput" inputmode="decimal" min="0" step="0.01" value="0" /></label>
+              <span class="mqe-badge" id="quickExactBadge">Auto</span>
+            </div>
           </div>
 
           <!-- Opponents & Rival Type side-by-side on 1 row -->
           <div class="q-row-split">
             <div class="q-row">
-              <div class="q-label"><span id="opponentsLabel">Rivales (máx. 5)</span></div>
+              <div class="q-label"><span id="opponentsLabel">Rivales en bote (→1 Flop)</span></div>
               <div class="pill-group" id="opponentsGroup">
                 <button type="button" class="pill active" data-val="1">1</button>
                 <button type="button" class="pill" data-val="2">2</button>
@@ -1850,8 +1928,8 @@
     </div>
   </div>
 
-  <script src="./ranges.js?v=20"></script>
-  <script src="./engine.js?v=20"></script>
+  <script src="./ranges.js?v=21"></script>
+  <script src="./engine.js?v=21"></script>
   <script>
     const advisor = window.PokerEngine.createAdvisor(window.PREFLOP_RANGES);
 
@@ -2377,6 +2455,7 @@
         potInput.value = roundChip(potTotalBB * bb);
         betInput.value = roundChip(betBB * bb);
       }
+      if (typeof syncQuickExactInputs === "function") syncQuickExactInputs(false);
       document.getElementById("advStatus").textContent = "Rápido";
       document.querySelectorAll("#preflopActionGroup .pill, #postflopActionGroup .pill").forEach((b) => {
         const isMatch = b.dataset.preset === presetKey || (presetKey === "post_allin" && b.dataset.preset === "post_big");
@@ -2411,6 +2490,9 @@
           (prev === 4 && bc === 5);
         if (enteredNewPostStreet) {
           if (typeof mAutoRecordPending === "function") mAutoRecordPending(false);
+          if (prev < 3 && bc >= 3 && state.numOpponents > 1 && typeof setOpponentsCount === "function") {
+            setOpponentsCount(1);
+          }
           if (state.manualPotBB != null && prev >= 3) {
             const prevKey = prev === 3 ? "FLOP" : "TURN";
             const rPrev = state.streetBetRatio[prevKey] || 0;
@@ -2588,7 +2670,7 @@
       const maxOpps = Math.min(6, totalRivalsAtTable);
       if (state.numOpponents > maxOpps) state.numOpponents = maxOpps;
       const oppLbl = document.getElementById("opponentsLabel");
-      if (oppLbl) oppLbl.textContent = `Rivales (máx. ${totalRivalsAtTable})`;
+      if (oppLbl) oppLbl.textContent = `Rivales en bote (→1 Flop · máx.${totalRivalsAtTable})`;
       const btn6 = document.getElementById("oppBtn6");
       if (btn6) btn6.textContent = clamped >= 8 ? "6+" : "6";
       document.querySelectorAll("#opponentsGroup .pill").forEach((b) => {
@@ -2715,9 +2797,31 @@
       });
     });
 
+    const quickPotInput = document.getElementById("quickPotInput");
+    const quickBetInput = document.getElementById("quickBetInput");
+    const quickExactBadge = document.getElementById("quickExactBadge");
+
+    function syncQuickExactInputs(isManual) {
+      if (quickPotInput && document.activeElement !== quickPotInput) quickPotInput.value = potInput.value;
+      if (quickBetInput && document.activeElement !== quickBetInput) quickBetInput.value = betInput.value;
+      if (quickExactBadge) {
+        quickExactBadge.textContent = isManual ? "Exacto ✓" : "Auto";
+        quickExactBadge.style.color = isManual ? "#34d399" : "var(--subtle)";
+      }
+    }
+
+    function setOpponentsCount(n) {
+      const maxOpps = Math.min(6, Math.max(1, state.seatedPlayers - 1));
+      state.numOpponents = Math.max(1, Math.min(maxOpps, Number(n) || 1));
+      document.querySelectorAll("#opponentsGroup .pill").forEach((b) => {
+        b.classList.toggle("active", Number(b.dataset.val) === state.numOpponents);
+      });
+    }
+
     function onCustomChipChange() {
       state.customChips = true;
       document.getElementById("advStatus").textContent = "Exacto";
+      syncQuickExactInputs(true);
       document.querySelectorAll("#preflopActionGroup .pill, #postflopActionGroup .pill").forEach((b) => b.classList.remove("active"));
       recordCurrentStreetAction();
       runAdvise();
@@ -2725,6 +2829,14 @@
 
     potInput.addEventListener("input", onCustomChipChange);
     betInput.addEventListener("input", onCustomChipChange);
+    quickPotInput.addEventListener("input", () => {
+      potInput.value = quickPotInput.value;
+      onCustomChipChange();
+    });
+    quickBetInput.addEventListener("input", () => {
+      betInput.value = quickBetInput.value;
+      onCustomChipChange();
+    });
     tableSizeSelect.addEventListener("change", () => {
       const nextSeats = tableSizeSelect.value === "9-max"
         ? Math.max(7, state.seatedPlayers)
@@ -2748,6 +2860,7 @@
       state.slots = [null, null, null, null, null, null, null];
       state.activeSlot = 0;
       clearAllMemory();
+      setOpponentsCount(1);
       if (state.autoDealer && hadCards) {
         advanceDealer(false);
       }
@@ -3039,8 +3152,8 @@
         navigator.serviceWorker
           .register("./sw.js")
           .then((reg) => {
-            reg.update();
-            document.getElementById("offlineBadge").textContent = "v20";
+            reg.update().catch(() => {});
+            document.getElementById("offlineBadge").textContent = "v21";
           })
           .catch(() => {});
       });
@@ -3216,6 +3329,7 @@
       })(),
       rawTextsCache: [],
       historyOpen: false,
+      contrastFilter: "all",
     };
 
     const btnToggleRecord = document.getElementById("btnToggleRecord");
@@ -3356,6 +3470,8 @@
       state.customChips = true;
       potInput.value = s.pot != null ? s.pot : 0;
       betInput.value = s.bet_to_call != null ? s.bet_to_call : 0;
+      if (s.num_opponents) setOpponentsCount(s.num_opponents);
+      syncQuickExactInputs(true);
       document.getElementById("advStatus").textContent = "Cargado";
       clearAllMemory();
       const ring = getDealerRing();
@@ -3407,6 +3523,14 @@
       const fees = (r.fees && r.fees.total_fees_usd) || 0;
       document.getElementById("mhKpiFees").textContent = `$${fees.toFixed(2)}`;
       document.getElementById("mhKpiProfile").textContent = r.active_profile === "recreational" ? "Mesa: Pagadora" : "Mesa: Normal";
+      const lb = r.loss_breakdown;
+      const bdEl = document.getElementById("mhBreakdownNote");
+      if (bdEl && lb) {
+        const fUsd = (v) => (v < -0.004 ? "-$" : "+$") + Math.abs(v).toFixed(2);
+        bdEl.innerHTML = `<b>Errores (${lb.errors_hands}m):</b> <span style="color:${lb.errors_usd >= 0 ? "#34d399" : "#f87171"};font-weight:800;">${fUsd(lb.errors_usd)}</span> • <b>Manos limpias (${lb.clean_hands}m):</b> <span style="color:${lb.clean_usd >= 0 ? "#34d399" : "#f87171"};font-weight:800;">${fUsd(lb.clean_usd)}</span>`;
+      } else if (bdEl) {
+        bdEl.textContent = "";
+      }
 
       const stGrid = document.getElementById("mhStreetsGrid");
       stGrid.innerHTML = (r.street_stats || []).map((st) => {
@@ -3454,18 +3578,21 @@
       const s = report.summary;
       const kpisEl = document.getElementById("mhContrastKpis");
       const insEl = document.getElementById("mhContrastInsights");
+      const fltEl = document.getElementById("mhContrastFilters");
       const listEl = document.getElementById("mhContrastList");
       const stEl = document.getElementById("mhContrastStatus");
 
       if (!s.total_recorded) {
         kpisEl.style.display = "none";
         insEl.style.display = "none";
-        stEl.textContent = "Activa «Grabar» arriba para ir guardando tus manos y cruzarlas con tus .txt o exportarlas a PC.";
+        if (fltEl) fltEl.style.display = "none";
+        stEl.textContent = "Activa «Grabar» arriba para ir guardando tus manos — quedan guardadas y se re-contrastan solas con cada .txt que subas.";
         listEl.innerHTML = "";
         return;
       }
 
       kpisEl.style.display = "grid";
+      if (fltEl) fltEl.style.display = "flex";
       const matchedTot = s.matched_exact + s.matched_hand_only;
       document.getElementById("mhCtMatched").textContent = `${matchedTot}/${s.total_recorded}`;
       document.getElementById("mhCtMatchedSub").textContent = `${s.matched_exact} exactas`;
@@ -3474,21 +3601,35 @@
       adhEl.className = "kv " + (s.adherence_pct >= 75 ? "pos" : (s.deviated_count > 0 ? "neg" : ""));
       document.getElementById("mhCtAdhSub").textContent = `${s.followed_count} sí • ${s.deviated_count} no`;
       document.getElementById("mhCtDiffs").textContent = String(s.input_mismatch_count);
-      document.getElementById("mhCtChanged").textContent = `${s.verdict_changed_count} cambiaron`;
+      const oppExtra = s.opponents_mismatch_count ? ` · ${s.opponents_mismatch_count} riv` : "";
+      document.getElementById("mhCtChanged").textContent = `${s.verdict_changed_count} camb${oppExtra}`;
       document.getElementById("mhCtUnmatched").textContent = String(s.unmatched);
 
-      stEl.textContent = `${s.total_recorded} jugadas grabadas contrastadas contra ${s.total_txt_decisions} decisiones .txt en este celular.`;
+      stEl.textContent = `${s.total_recorded} jugadas guardadas (se conservan al exportar) · contrastadas contra ${s.total_txt_decisions} decisiones .txt acumuladas.`;
 
       insEl.style.display = "block";
       insEl.innerHTML = (s.insights_es || []).map((t) => `<div>• ${escapeHtml(t)}</div>`).join("");
 
+      const allItems = report.items || [];
+      const flt = mRecState.contrastFilter || "all";
+      const filtered = allItems.filter((it) => {
+        if (flt === "issues") return it.verdict_changed || it.adherence === "deviated" || (it.input_diffs && it.input_diffs.length > 0);
+        if (flt === "pending") return it.match_type === "unmatched";
+        if (flt === "clean") return it.adherence === "followed" && !it.verdict_changed && (!it.input_diffs || it.input_diffs.length === 0);
+        return true;
+      });
+
       listEl.innerHTML = "";
-      (report.items || []).forEach((it) => {
+      if (!filtered.length) {
+        listEl.innerHTML = `<div style="font-size:0.74rem;color:var(--muted);padding:8px;text-align:center;">Sin jugadas en este filtro.</div>`;
+        return;
+      }
+      filtered.forEach((it) => {
         const rec = it.recorded;
         const txt = it.txt;
         const hTxt = (rec.hero_cards || []).map(mFmtCard).join(" ");
         const bTxt = (rec.board_cards || []).length ? " | " + rec.board_cards.map(mFmtCard).join(" ") : "";
-        let cls = "st-unmatched", bCls = "muted", bTxtLbl = "Solo grabada";
+        let cls = "st-unmatched", bCls = "muted", bTxtLbl = "Pendiente .txt";
         if (it.verdict_changed) { cls = "st-changed"; bCls = "err"; bTxtLbl = "Dato distinto cambió consejo"; }
         else if (it.adherence === "deviated") { cls = "st-deviated"; bCls = "warn"; bTxtLbl = "Te saliste del plan"; }
         else if (it.adherence === "followed") { cls = "st-followed"; bCls = "ok"; bTxtLbl = "Seguiste el plan"; }
@@ -3507,21 +3648,21 @@
           <div class="mh-cols">
             <div class="mh-col">
               <div style="font-size:0.62rem;color:var(--muted);font-weight:800;">EN TU GRABACIÓN</div>
-              Consejo: <b style="color:#34d399;">${escapeHtml(mFmtAct(rec.recommended_action))}</b> · Bote $${Number(rec.pot).toFixed(2)} · Apuesta $${Number(rec.bet_to_call).toFixed(2)}
+              Consejo: <b style="color:#34d399;">${escapeHtml(mFmtAct(rec.recommended_action))}</b> · Rivales: ${rec.num_opponents || 1} · Bote $${Number(rec.pot).toFixed(2)} · Apuesta $${Number(rec.bet_to_call).toFixed(2)}
               ${it.note ? `<div style="color:#bae6fd;margin-top:2px;">📝 ${escapeHtml(it.note)}</div>` : ""}
             </div>
             <div class="mh-col">
               <div style="font-size:0.62rem;color:var(--muted);font-weight:800;">${txt ? `EN EL .TXT (#${escapeHtml(String(txt.hand_id))})` : "HISTORIAL .TXT"}</div>
               ${txt
-                ? `Hiciste: <b style="color:#fbbf24;">${escapeHtml(mFmtAct(txt.hero_action))}</b> · Consejo .txt: <b style="color:#34d399;">${escapeHtml(mFmtAct(txt.recommended_action))}</b> · Bote $${Number(txt.pot).toFixed(2)}`
-                : `<span style="color:var(--subtle);">Sube el .txt para cruzar esta mano.</span>`
+                ? `Hiciste: <b style="color:#fbbf24;">${escapeHtml(mFmtAct(txt.hero_action))}</b> · Consejo .txt: <b style="color:#34d399;">${escapeHtml(mFmtAct(txt.recommended_action))}</b> · Rivales: ${txt.num_opponents || 1} · Bote $${Number(txt.pot).toFixed(2)}`
+                : `<span style="color:var(--subtle);">Queda guardada — se empareja sola al subir el .txt.</span>`
               }
             </div>
           </div>
           ${it.input_diffs && it.input_diffs.length ? `<div style="color:#fde68a;font-size:0.7rem;">⚠️ ${it.input_diffs.map(escapeHtml).join(" · ")}</div>` : ""}
           <div style="color:#e2e8f0;">${escapeHtml(it.summary_es)}</div>
         `;
-        card.querySelector(".btn-mct-open").addEventListener("click", () => mOpenSpotInCalc(rec));
+        card.querySelector(".btn-mct-open").addEventListener("click", () => mOpenSpotInCalc(txt ? { ...rec, pot: txt.pot, bet_to_call: txt.bet_to_call, num_opponents: txt.num_opponents } : rec));
         card.querySelector(".btn-mct-del").addEventListener("click", () => {
           mRecState.spots = mRecState.spots.filter((x) => x.id !== it.spot_id);
           mSaveRecordedList();
@@ -3530,6 +3671,14 @@
         listEl.appendChild(card);
       });
     }
+
+    document.querySelectorAll("#mhContrastFilters button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        mRecState.contrastFilter = btn.dataset.mflt || "all";
+        document.querySelectorAll("#mhContrastFilters button").forEach((b) => b.classList.toggle("active", b === btn));
+        mRenderContrastSection();
+      });
+    });
 
     async function mHandleTxtFiles(fileList) {
       const files = Array.from(fileList || []);
@@ -3554,17 +3703,29 @@
       if (!mRecState.rawTextsCache.length) return;
       setTimeout(() => {
         try {
-          const report = window.PokerEngine.analyzeHandHistories(mRecState.rawTextsCache, {
+          const fresh = window.PokerEngine.analyzeHandHistories(mRecState.rawTextsCache, {
             tableProfile: document.getElementById("mhProfileSelect").value,
             advisor,
             iterations: 450,
           });
-          // Store compact copy locally (cap decisions at 600 for safe localStorage size)
-          const compact = { ...report, decisions: (report.decisions || []).slice(0, 600) };
+          // Accumulate / merge with previously stored .txt hands (deduplicated by hand_id!)
+          const merged = window.PokerEngine.mergeMobileTxtReports(mRecState.txtReport, fresh);
+          const compact = {
+            ...merged,
+            decisions: (merged.decisions || []).slice(-1200),
+            hands: (merged.hands || []).slice(-800),
+          };
           mRecState.txtReport = compact;
           try { localStorage.setItem("pa_mobile_txt_report_v1", JSON.stringify(compact)); } catch (_) {}
           mRenderTxtReport();
           mRenderContrastSection();
+          if (merged.merge_info) {
+            const mi = merged.merge_info;
+            document.getElementById("mhTxtStatus").textContent =
+              `Acumulado en celular: ${compact.hands_count} manos (+${mi.added_hands} nuevas` +
+              (mi.skipped_duplicates > 0 ? `, ${mi.skipped_duplicates} duplicadas omitidas` : "") +
+              `) • Contraste actualizado automáticamente.`;
+          }
         } catch (err) {
           document.getElementById("mhTxtStatus").textContent = err.message || "Error leyendo el archivo .txt.";
         }

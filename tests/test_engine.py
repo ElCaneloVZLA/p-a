@@ -1357,6 +1357,89 @@ Total pot $5.50 | Rake $0.25
     assert r_del.json()["deleted"] is True
     assert r_del.json()["total"] == 2
 
+    # Postflop opponents mismatch detection + preflop unopened-pot ($0 vs 1 BB) noise suppression
+    v21_ct = contrast_recorded_spots(
+        [
+            {
+                "id": "pf_clean",
+                "street": "PREFLOP",
+                "position": "BTN",
+                "big_blind": 0.05,
+                "num_opponents": 5,
+                "hero_cards": ["As", "Ts"],
+                "board_cards": [],
+                "pot": 0.075,
+                "bet_to_call": 0.0,
+                "recommended_action": "RAISE",
+            },
+            {
+                "id": "flop_opp_bug",
+                "street": "FLOP",
+                "position": "SB",
+                "big_blind": 0.05,
+                "num_opponents": 5,
+                "hero_cards": ["Ks", "Qs"],
+                "board_cards": ["5h", "Qc", "7c"],
+                "pot": 1.0,
+                "bet_to_call": 0.0,
+                "recommended_action": "CHECK",
+            },
+        ],
+        [
+            {
+                "hand_id": "H_PF",
+                "street": "PREFLOP",
+                "position": "BTN",
+                "big_blind": 0.05,
+                "num_opponents": 2,
+                "hero_cards": ["Ts", "As"],
+                "board_cards": [],
+                "pot": 0.07,
+                "bet_to_call": 0.05,
+                "hero_action": "RAISE",
+                "recommended_action": "RAISE",
+                "status": "ok",
+            },
+            {
+                "hand_id": "H_FLOP",
+                "street": "FLOP",
+                "position": "SB",
+                "big_blind": 0.05,
+                "num_opponents": 1,
+                "hero_cards": ["Qs", "Ks"],
+                "board_cards": ["7c", "Qc", "5h"],
+                "pot": 1.0,
+                "bet_to_call": 0.0,
+                "hero_action": "CHECK",
+                "recommended_action": "RAISE",
+                "status": "minor",
+            },
+        ],
+    )
+    v21_by_id = {it["spot_id"]: it for it in v21_ct["items"]}
+    assert v21_by_id["pf_clean"]["input_diffs"] == []  # No false $0 vs $0.05 noise!
+    assert v21_ct["summary"]["opponents_mismatch_count"] == 1
+    assert any("Rivales distintos" in d for d in v21_by_id["flop_opp_bug"]["input_diffs"])
+    assert v21_by_id["flop_opp_bug"]["verdict_changed"] is True
+
+    # Period filtering ("latest" / exact date) + loss_breakdown (errors vs clean variance)
+    earlier_txt = sample_txt.replace("RC99001122", "RC88001100").replace("2026/12/27 19:00:00", "2026/12/26 15:00:00")
+    store.save_report(analyze_hand_histories([earlier_txt], table_profile="standard", iterations=200))
+    sum_all = store.get_summary("all")
+    sum_latest = store.get_summary("latest")
+    assert sum_all["hands_count"] == 2
+    assert sum_latest["hands_count"] == 1
+    assert sum_latest["period_active"] == "2026-12-27"
+    assert len(sum_latest["available_dates"]) == 2
+    assert "loss_breakdown" in sum_latest["loss_xray"]
+    assert sum_latest["loss_xray"]["loss_breakdown"]["errors_hands"] + sum_latest["loss_xray"]["loss_breakdown"]["clean_hands"] == 1
+
+    r_period = client.get("/api/history/summary?period=latest")
+    assert r_period.status_code == 200
+    assert r_period.json()["hands_count"] == 1
+    assert r_period.json()["period_active"] == "2026-12-27"
+
+
 
 
 

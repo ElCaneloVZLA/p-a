@@ -462,26 +462,38 @@ class HistoryStore:
         }
         return build_bayesian_pool_profile(raw_counts)
 
-    def get_loss_xray(self, current_bankroll: float, postflop_profile: dict[str, Any] | None = None) -> dict[str, Any]:
-        """Compute forensic financial X-ray: fees, stack-depth ROI, table size ROI, passivity & win plan."""
+    def get_loss_xray(
+        self,
+        current_bankroll: float,
+        postflop_profile: dict[str, Any] | None = None,
+        date_filter: str | None = None,
+    ) -> dict[str, Any]:
+        """Compute forensic financial X-ray: fees, stack-depth ROI, table size ROI, error vs variance & win plan."""
+        where_clause = "WHERE h.played_date = ?" if date_filter else ""
+        params: tuple[Any, ...] = (date_filter,) if date_filter else ()
         with self._connect() as conn:
             fee_row = conn.execute(
-                """
+                f"""
                 SELECT
-                    COALESCE(SUM(rake_paid_usd), 0.0) AS rake_usd,
-                    COALESCE(SUM(jackpot_paid_usd), 0.0) AS jackpot_usd,
-                    COALESCE(SUM(cashout_fee_usd), 0.0) AS cashout_fee_usd
-                FROM hand_xray;
-                """
+                    COALESCE(SUM(x.rake_paid_usd), 0.0) AS rake_usd,
+                    COALESCE(SUM(x.jackpot_paid_usd), 0.0) AS jackpot_usd,
+                    COALESCE(SUM(x.cashout_fee_usd), 0.0) AS cashout_fee_usd
+                FROM hands h
+                LEFT JOIN hand_xray x ON x.hand_id = h.hand_id
+                {where_clause};
+                """,
+                params,
             ).fetchone()
             joined = conn.execute(
-                """
-                SELECT h.hero_net_usd, h.hero_net_bb,
+                f"""
+                SELECT h.hero_net_usd, h.hero_net_bb, h.leaks_count, h.big_blind,
                        COALESCE(x.hero_stack_bb, 100.0) AS stack_bb,
                        COALESCE(x.players_seated, 6) AS players_seated
                 FROM hands h
-                LEFT JOIN hand_xray x ON x.hand_id = h.hand_id;
-                """
+                LEFT JOIN hand_xray x ON x.hand_id = h.hand_id
+                {where_clause};
+                """,
+                params,
             ).fetchall()
 
         rake_usd = round(float(fee_row["rake_usd"]), 2)
@@ -491,18 +503,38 @@ class HistoryStore:
 
         s_buckets = {"short": [0, 0.0, 0.0], "mid": [0, 0.0, 0.0], "deep": [0, 0.0, 0.0]}
         p_buckets = {"shorthanded": [0, 0.0, 0.0], "sixmax": [0, 0.0, 0.0], "fullring": [0, 0.0, 0.0]}
+        err_hands = 0
+        err_usd = 0.0
+        err_bb = 0.0
+        clean_hands = 0
+        clean_usd = 0.0
+        clean_bb = 0.0
+        max_bb_played = 0.0
+
         for r in joined:
+            usd_v = float(r["hero_net_usd"])
+            bb_v = float(r["hero_net_bb"])
+            max_bb_played = max(max_bb_played, float(r["big_blind"]))
+            if int(r["leaks_count"]) > 0:
+                err_hands += 1
+                err_usd += usd_v
+                err_bb += bb_v
+            else:
+                clean_hands += 1
+                clean_usd += usd_v
+                clean_bb += bb_v
+
             sbb = float(r["stack_bb"])
             sk = "short" if sbb < 25 else ("mid" if sbb < 50 else "deep")
             s_buckets[sk][0] += 1
-            s_buckets[sk][1] += float(r["hero_net_usd"])
-            s_buckets[sk][2] += float(r["hero_net_bb"])
+            s_buckets[sk][1] += usd_v
+            s_buckets[sk][2] += bb_v
 
             ps = int(r["players_seated"])
             pk = "shorthanded" if ps <= 4 else ("sixmax" if ps <= 6 else "fullring")
             p_buckets[pk][0] += 1
-            p_buckets[pk][1] += float(r["hero_net_usd"])
-            p_buckets[pk][2] += float(r["hero_net_bb"])
+            p_buckets[pk][1] += usd_v
+            p_buckets[pk][2] += bb_v
 
         def _fmt_bucket(label: str, vals: list[Any]) -> dict[str, Any]:
             n, usd, bb = vals
@@ -524,17 +556,31 @@ class HistoryStore:
             _fmt_bucket("5–6 jug. (6-Max)", p_buckets["sixmax"]),
             _fmt_bucket("7–9 jug. (9-Max)", p_buckets["fullring"]),
         ]
+        loss_breakdown = {
+            "errors_hands": err_hands,
+            "errors_usd": round(err_usd, 2),
+            "errors_bb": round(err_bb, 1),
+            "clean_hands": clean_hands,
+            "clean_usd": round(clean_usd, 2),
+            "clean_bb": round(clean_bb, 1),
+            "fees_usd": total_fees,
+        }
 
         pf = postflop_profile or {"bet_pct": 0.0, "fold_to_bet_pct": 0.0, "raise_pct": 0.0}
         plan: list[str] = []
-        if current_bankroll < 150:
+        if current_bankroll < 150 and max_bb_played >= 0.25:
             buyins_nl2 = round(current_bankroll / 2.0, 1)
             plan.append(
                 f"Baja de $0.50/$1 a $0.01/$0.02 (NL2) con caja completa de $2 (100 BB): con ${current_bankroll:.2f} tienes {buyins_nl2} cajas completas y eliminas el miedo al apostar."
             )
+        elif current_bankroll < 100 and max_bb_played >= 0.05:
+            buyins_nl5 = round(current_bankroll / 5.0, 1)
+            plan.append(
+                f"En $0.02/$0.05 tienes {buyins_nl5} cajas (${current_bankroll:.2f}); si quieres menos presión de varianza, $0.01/$0.02 te da {round(current_bankroll / 2.0, 1)} cajas completas."
+            )
         if pf.get("fold_to_bet_pct", 0) >= 55.0 or pf.get("bet_pct", 100) <= 35.0:
             plan.append(
-                f"Rompe la pasividad postflop: solo apuestas el {pf.get('bet_pct', 0):.0f}% (meta 55%+) y te tiras el {pf.get('fold_to_bet_pct', 0):.0f}% ante apuestas (meta <48%) — los rivales te roban cualquier bote con aire."
+                f"Rompe la pasividad postflop: solo apuestas el {pf.get('bet_pct', 0):.0f}% (meta 55%+) y te tiras el {pf.get('fold_to_bet_pct', 0):.0f}% ante apuestas (meta <48%) — verifica siempre que 'Rivales en el bote' sea 1 cuando quedas mano a mano."
             )
         if co_usd > 0:
             plan.append(
@@ -546,6 +592,10 @@ class HistoryStore:
             plan.append(
                 f"Evita sentarte con <25 BB ({s_buckets['short'][0]} manos, {sh_usd}) y mesas de 2–4 jugadores ({sh_tbl}): las ciegas rápidas y el stack corto te devoran."
             )
+        if err_hands > 0 and err_usd < -0.25:
+            plan.append(
+                f"Manos con error vs. varianza: en {err_hands} manos con fallo te fuiste en {err_usd:+.2f} USD ({err_bb:+.1f} BB), mientras en {clean_hands} manos limpias quedaste en {clean_usd:+.2f} USD ({clean_bb:+.1f} BB)."
+            )
 
         return {
             "rake_usd": rake_usd,
@@ -554,6 +604,7 @@ class HistoryStore:
             "total_fees_usd": total_fees,
             "by_stack": by_stack,
             "by_players": by_players,
+            "loss_breakdown": loss_breakdown,
             "postflop_profile": pf,
             "action_plan_es": plan,
         }
@@ -671,11 +722,44 @@ class HistoryStore:
 
         return {"recomputed_decisions": len(updates), "recomputed_hands": len(leaks_by_hand)}
 
-    def get_summary(self) -> dict[str, Any]:
-        """Return cumulative stats, weekly/daily evolution, coaching cards, and top findings."""
+    def get_summary(self, period: str = "all") -> dict[str, Any]:
+        """Return cumulative or date-filtered stats, weekly/daily evolution, coaching cards, and top findings."""
         with self._connect() as conn:
-            agg = conn.execute(
+            date_rows = conn.execute(
                 """
+                SELECT played_date, COUNT(*) AS hands_count,
+                       ROUND(SUM(hero_net_usd), 2) AS net_usd,
+                       GROUP_CONCAT(DISTINCT stakes) AS stakes_list
+                FROM hands
+                GROUP BY played_date
+                ORDER BY played_date DESC;
+                """
+            ).fetchall()
+            available_dates = [
+                {
+                    "date": r["played_date"],
+                    "hands_count": int(r["hands_count"]),
+                    "net_usd": float(r["net_usd"]),
+                    "stakes": str(r["stakes_list"] or ""),
+                }
+                for r in date_rows
+            ]
+
+            req_period = (period or "all").strip()
+            active_date: str | None = None
+            if req_period == "latest" and available_dates:
+                active_date = available_dates[0]["date"]
+            elif req_period not in ("all", "latest", ""):
+                active_date = req_period
+
+            total_net_row = conn.execute("SELECT COALESCE(SUM(hero_net_usd), 0.0) AS net_usd FROM hands;").fetchone()
+            all_time_net_usd = round(float(total_net_row["net_usd"]), 2) if total_net_row else 0.0
+
+            where_h = "WHERE played_date = ?" if active_date else ""
+            params_h: tuple[Any, ...] = (active_date,) if active_date else ()
+
+            agg = conn.execute(
+                f"""
                 SELECT
                     COUNT(*) AS hands_count,
                     COALESCE(SUM(hero_net_usd), 0.0) AS net_usd,
@@ -687,8 +771,10 @@ class HistoryStore:
                     COALESCE(SUM(rival_samples), 0) AS r_samples,
                     COALESCE(SUM(rival_vpip_count), 0) AS r_vpip,
                     COALESCE(SUM(rival_pfr_count), 0) AS r_pfr
-                FROM hands;
-                """
+                FROM hands
+                {where_h};
+                """,
+                params_h,
             ).fetchone()
 
             hands_count = int(agg["hands_count"])
@@ -706,7 +792,10 @@ class HistoryStore:
                     "hero_net_usd": 0.0,
                     "hero_net_bb": 0.0,
                     "hero_bb_per_100": 0.0,
-                    "bankroll": self._build_bankroll_summary(starting_bankroll, 0.0, bankroll_adjustment),
+                    "period_active": active_date or "all",
+                    "period_label": f"Sesión {active_date}" if active_date else "Acumulado total",
+                    "available_dates": available_dates,
+                    "bankroll": self._build_bankroll_summary(starting_bankroll, all_time_net_usd, bankroll_adjustment),
                     "bayesian_pool": bayesian_pool,
                     "active_profile": "standard",
                     "active_profile_label": "Sin datos aún",
@@ -764,13 +853,16 @@ class HistoryStore:
                 "detected_profile_label": detected_label,
             }
 
+            where_d = "WHERE h.played_date = ?" if active_date else ""
             dec_rows = conn.execute(
-                """
+                f"""
                 SELECT d.*, h.played_at, h.table_name
                 FROM decisions d
                 JOIN hands h ON h.hand_id = d.hand_id
+                {where_d}
                 ORDER BY h.played_at DESC, d.seq_idx ASC;
-                """
+                """,
+                params_h,
             ).fetchall()
 
             all_decisions: list[DecisionReview] = [
@@ -949,11 +1041,15 @@ class HistoryStore:
                 "hero_net_usd": net_usd,
                 "hero_net_bb": net_bb,
                 "hero_bb_per_100": round((net_bb / hands_count) * 100.0, 1),
-                "bankroll": self._build_bankroll_summary(starting_bankroll, net_usd, bankroll_adjustment),
+                "period_active": active_date or "all",
+                "period_label": f"Sesión {active_date}" if active_date else "Acumulado total",
+                "available_dates": available_dates,
+                "bankroll": self._build_bankroll_summary(starting_bankroll, all_time_net_usd, bankroll_adjustment),
                 "bayesian_pool": bayesian_pool,
                 "loss_xray": self.get_loss_xray(
-                    round(starting_bankroll + net_usd + bankroll_adjustment, 2),
+                    round(starting_bankroll + all_time_net_usd + bankroll_adjustment, 2),
                     coach_insights["coach_profile"].get("postflop_profile"),
+                    date_filter=active_date,
                 ),
                 "active_profile": detected_profile,
                 "active_profile_label": detected_label,
@@ -1293,6 +1389,7 @@ class HistoryStore:
                         "board_cards": json.loads(r["board_cards_json"]),
                         "pot": float(r["pot"]),
                         "bet_to_call": float(r["bet_to_call"]),
+                        "num_opponents": int(r["num_opponents"]),
                         "hero_action": r["hero_action"],
                         "hero_amount": float(r["hero_amount"]) if r["hero_amount"] is not None else None,
                         "recommended_action": r["recommended_action"],

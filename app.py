@@ -136,6 +136,7 @@ def analyze_history(payload: AnalyzeHistoryRequest) -> dict:
             sync_info = _HISTORY_STORE.save_report(report)
             report["db_sync"] = sync_info
             report["cumulative"] = _HISTORY_STORE.get_summary()
+            report["contrast"] = _HISTORY_STORE.contrast_recorded_with_history()
         return report
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -148,8 +149,8 @@ class BankrollUpdateRequest(BaseModel):
 
 
 @app.get("/api/history/summary")
-def get_saved_history_summary() -> dict:
-    return _HISTORY_STORE.get_summary()
+def get_saved_history_summary(period: str = "all") -> dict:
+    return _HISTORY_STORE.get_summary(period=period)
 
 
 @app.get("/api/bayesian-pool")

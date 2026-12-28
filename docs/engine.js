@@ -2562,6 +2562,12 @@
       .sort((a, b) => b.severity_score - a.severity_score)
       .slice(0, 30);
 
+    let errHands = 0, errUsd = 0, cleanHands = 0, cleanUsd = 0;
+    for (const h of hands) {
+      if ((h.leaks_count || 0) > 0) { errHands++; errUsd += h.hero_net_usd || 0; }
+      else { cleanHands++; cleanUsd += h.hero_net_usd || 0; }
+    }
+
     return {
       hands_count: hands.length,
       decisions_count: totalDecs,
@@ -2572,6 +2578,12 @@
       hero_net_usd: Math.round(totalNetUsd * 100) / 100,
       hero_net_bb: Math.round(totalNetBb * 100) / 100,
       hero_bb_per_100: bbPer100,
+      loss_breakdown: {
+        errors_hands: errHands,
+        errors_usd: Math.round(errUsd * 100) / 100,
+        clean_hands: cleanHands,
+        clean_usd: Math.round(cleanUsd * 100) / 100,
+      },
       fees: {
         rake_usd: Math.round(totalRake * 100) / 100,
         jackpot_usd: Math.round(totalJp * 100) / 100,
@@ -2587,6 +2599,131 @@
       top_findings: topFindings,
       decisions: allDecisions,
       hands,
+    };
+  }
+
+  function mergeMobileTxtReports(prevReport, incomingReport) {
+    if (!prevReport || !Array.isArray(prevReport.hands) || !prevReport.hands.length) {
+      return {
+        ...incomingReport,
+        merge_info: { added_hands: incomingReport.hands_count || 0, skipped_duplicates: 0 },
+      };
+    }
+    const existingIds = new Set(prevReport.hands.map((h) => String(h.hand_id)));
+    const newHands = (incomingReport.hands || []).filter((h) => !existingIds.has(String(h.hand_id)));
+    const newHandIds = new Set(newHands.map((h) => String(h.hand_id)));
+    const skipped = (incomingReport.hands || []).length - newHands.length;
+
+    if (!newHands.length) {
+      return {
+        ...prevReport,
+        merge_info: { added_hands: 0, skipped_duplicates: skipped },
+      };
+    }
+
+    const mergedHands = prevReport.hands.concat(newHands);
+    const newDecs = (incomingReport.decisions || []).filter((d) => newHandIds.has(String(d.hand_id)));
+    const mergedDecs = (prevReport.decisions || []).concat(newDecs);
+
+    const totalNetUsd = mergedHands.reduce((a, h) => a + Number(h.hero_net_usd || 0), 0);
+    const totalNetBb = mergedHands.reduce((a, h) => a + Number(h.hero_net_bb || 0), 0);
+    let errHands = 0, errUsd = 0, cleanHands = 0, cleanUsd = 0;
+    for (const h of mergedHands) {
+      if ((h.leaks_count || 0) > 0) { errHands++; errUsd += Number(h.hero_net_usd || 0); }
+      else { cleanHands++; cleanUsd += Number(h.hero_net_usd || 0); }
+    }
+
+    const totalDecs = mergedDecs.length;
+    const okCount = mergedDecs.filter((d) => d.status === "ok").length;
+    const leaksCount = mergedDecs.filter((d) => d.status === "leak" || d.status === "sizing").length;
+    const minorCount = mergedDecs.filter((d) => d.status === "minor").length;
+    const agreementPct = totalDecs ? Math.round((okCount / totalDecs) * 1000) / 10 : 100;
+    const bbPer100 = mergedHands.length ? Math.round((totalNetBb / mergedHands.length) * 1000) / 10 : 0;
+
+    const scaleRatio = (incomingReport.hands || []).length > 0 ? (newHands.length / incomingReport.hands.length) : 0;
+    const prevFees = prevReport.fees || { rake_usd: 0, jackpot_usd: 0, cashout_fee_usd: 0 };
+    const incFees = incomingReport.fees || { rake_usd: 0, jackpot_usd: 0, cashout_fee_usd: 0 };
+    const rake = Math.round((prevFees.rake_usd + incFees.rake_usd * scaleRatio) * 100) / 100;
+    const jp = Math.round((prevFees.jackpot_usd + incFees.jackpot_usd * scaleRatio) * 100) / 100;
+    const co = Math.round((prevFees.cashout_fee_usd + incFees.cashout_fee_usd * scaleRatio) * 100) / 100;
+
+    const mergedRaw = {};
+    const keys = ["vpip", "pfr", "fold_to_3bet", "fold_to_flop_cbet", "fold_to_turn_bet", "fold_to_river_bet", "postflop_agg", "wtsd"];
+    for (const k of keys) {
+      const a = (prevReport.bayesian_raw_counts && prevReport.bayesian_raw_counts[k]) || { k: 0, n: 0 };
+      const b = (incomingReport.bayesian_raw_counts && incomingReport.bayesian_raw_counts[k]) || { k: 0, n: 0 };
+      mergedRaw[k] = {
+        k: Math.round(a.k + b.k * scaleRatio),
+        n: Math.round(a.n + b.n * scaleRatio),
+      };
+    }
+
+    const rN = mergedRaw.vpip.n || 0;
+    const rVpipPct = rN ? Math.round((mergedRaw.vpip.k / rN) * 1000) / 10 : 0;
+    const rPfrPct = rN ? Math.round((mergedRaw.pfr.k / rN) * 1000) / 10 : 0;
+    const detected =
+      ((rVpipPct >= 36 && (rVpipPct - rPfrPct) >= 12) || (rVpipPct >= 30 && (rVpipPct - rPfrPct) >= 16))
+        ? "recreational"
+        : "standard";
+    const poolStats = {
+      ...(incomingReport.pool_stats || prevReport.pool_stats || {}),
+      hero_hands: mergedHands.length,
+      rival_samples: rN,
+      rival_vpip_pct: rVpipPct,
+      rival_pfr_pct: rPfrPct,
+      detected_profile: detected,
+    };
+
+    const streetLabels = { PREFLOP: "Preflop", FLOP: "Flop", TURN: "Turn", RIVER: "River" };
+    const streetStats = ["PREFLOP", "FLOP", "TURN", "RIVER"].map((st) => {
+      const subset = mergedDecs.filter((d) => d.street === st);
+      const ok = subset.filter((d) => d.status === "ok").length;
+      return {
+        street: st,
+        label: streetLabels[st],
+        ok,
+        total: subset.length,
+        pct: subset.length ? Math.round((ok / subset.length) * 1000) / 10 : 0,
+      };
+    });
+
+    const topFindings = mergedDecs
+      .filter((d) => d.status !== "ok")
+      .sort((a, b) => (b.severity_score || 0) - (a.severity_score || 0))
+      .slice(0, 30);
+
+    return {
+      hands_count: mergedHands.length,
+      decisions_count: totalDecs,
+      ok_count: okCount,
+      leaks_count: leaksCount,
+      minor_count: minorCount,
+      agreement_pct: agreementPct,
+      hero_net_usd: Math.round(totalNetUsd * 100) / 100,
+      hero_net_bb: Math.round(totalNetBb * 100) / 100,
+      hero_bb_per_100: bbPer100,
+      loss_breakdown: {
+        errors_hands: errHands,
+        errors_usd: Math.round(errUsd * 100) / 100,
+        clean_hands: cleanHands,
+        clean_usd: Math.round(cleanUsd * 100) / 100,
+      },
+      fees: {
+        rake_usd: rake,
+        jackpot_usd: jp,
+        cashout_fee_usd: co,
+        total_fees_usd: Math.round((rake + jp + co) * 100) / 100,
+      },
+      active_profile: detected,
+      pool_stats: poolStats,
+      bayesian_raw_counts: mergedRaw,
+      bayesian_pool: buildBayesianPoolProfile(mergedRaw),
+      street_stats: streetStats,
+      pattern_cards: buildMobilePatternCards(mergedDecs, poolStats),
+      top_findings: topFindings,
+      decisions: mergedDecs,
+      hands: mergedHands,
+      merge_info: { added_hands: newHands.length, skipped_duplicates: skipped },
     };
   }
 
@@ -2633,9 +2770,12 @@
     const usedExact = new Set();
     const items = [];
     let matchedExact = 0, matchedHandOnly = 0, unmatched = 0;
-    let followedCount = 0, deviatedCount = 0, inputMismatchCount = 0, verdictChangedCount = 0;
+    let followedCount = 0, deviatedCount = 0, inputMismatchCount = 0, opponentsMismatchCount = 0, verdictChangedCount = 0;
+    let recordedMobileCount = 0, recordedPcCount = 0;
 
     for (const spot of (recordedSpots || [])) {
+      if (String(spot.source || "mobile").toLowerCase() === "mobile") recordedMobileCount++;
+      else recordedPcCount++;
       const recHero = normList(spot.hero_cards);
       const recBoard = normList(spot.board_cards);
       const recStreet = String(spot.street || streetOf(recBoard)).toUpperCase();
@@ -2646,6 +2786,7 @@
       const recPot = Number(spot.pot || 0);
       const recBet = Number(spot.bet_to_call || 0);
       const recBb = Number(spot.big_blind || 1);
+      const recOpps = Number(spot.num_opponents || 1);
 
       let matchType = "unmatched";
       let matchedDec = null;
@@ -2698,7 +2839,7 @@
           recorded: {
             street: recStreet, position: recPos, hero_cards: recHero, board_cards: recBoard,
             pot: Math.round(recPot * 100) / 100, bet_to_call: Math.round(recBet * 100) / 100,
-            big_blind: recBb, recommended_action: recAction, recommended_size: spot.recommended_size ?? null,
+            big_blind: recBb, num_opponents: recOpps, recommended_action: recAction, recommended_size: spot.recommended_size ?? null,
             equity: Number(spot.equity || 0), hand_category: spot.hand_category || "",
           },
           txt: null,
@@ -2715,17 +2856,29 @@
       const txtPot = Number(matchedDec.pot || 0);
       const txtBet = Number(matchedDec.bet_to_call || 0);
       const txtBb = Number(matchedDec.big_blind || 1);
+      const txtOpps = Number(matchedDec.num_opponents || 1);
       const tolBb = Math.max(txtBb, recBb, 0.02);
 
       const inputDiffs = [];
+      let oppsMismatch = false;
       if (matchType === "exact") {
         if (recPos && txtPos && recPos !== txtPos) {
           inputDiffs.push(`Posición distinta: grabaste ${recPos}, pero en el .txt eras ${txtPos}.`);
         }
+        if (recStreet !== "PREFLOP" && recOpps !== txtOpps) {
+          oppsMismatch = true;
+          inputDiffs.push(`Rivales distintos en el bote: pusiste ${recOpps}, pero en el .txt había ${txtOpps}.`);
+        }
         if (Math.abs(recPot - txtPot) > Math.max(0.75 * tolBb, 0.30 * Math.max(txtPot, 0.01))) {
           inputDiffs.push(`Bote distinto: cargaste $${recPot.toFixed(2)}, pero el bote real en el .txt era $${txtPot.toFixed(2)}.`);
         }
-        if (Math.abs(recBet - txtBet) > Math.max(0.50 * tolBb, 0.30 * Math.max(txtBet, 0.01))) {
+        const isPfUnopenedArtifact = (
+          recStreet === "PREFLOP" &&
+          recBet <= 1e-6 &&
+          Math.abs(txtBet - txtBb) <= Math.max(0.01, 0.15 * txtBb) &&
+          txtPot <= (2.5 * txtBb + 0.02)
+        );
+        if (!isPfUnopenedArtifact && Math.abs(recBet - txtBet) > Math.max(0.50 * tolBb, 0.30 * Math.max(txtBet, 0.01))) {
           inputDiffs.push(`Apuesta distinta: pusiste $${recBet.toFixed(2)}, pero en el .txt te apostaron $${txtBet.toFixed(2)}.`);
         }
       } else {
@@ -2734,6 +2887,7 @@
 
       const verdictChanged = Boolean(matchType === "exact" && recAction && txtRecAct && recAction !== txtRecAct);
       if (inputDiffs.length && matchType === "exact") inputMismatchCount++;
+      if (oppsMismatch) opponentsMismatchCount++;
       if (verdictChanged) verdictChangedCount++;
 
       let adherence = "different_street";
@@ -2771,7 +2925,7 @@
         recorded: {
           street: recStreet, position: recPos, hero_cards: recHero, board_cards: recBoard,
           pot: Math.round(recPot * 100) / 100, bet_to_call: Math.round(recBet * 100) / 100,
-          big_blind: recBb, recommended_action: recAction, recommended_size: spot.recommended_size ?? null,
+          big_blind: recBb, num_opponents: recOpps, recommended_action: recAction, recommended_size: spot.recommended_size ?? null,
           equity: Number(spot.equity || 0), hand_category: spot.hand_category || "",
         },
         txt: {
@@ -2784,6 +2938,7 @@
           pot: Math.round(txtPot * 100) / 100,
           bet_to_call: Math.round(txtBet * 100) / 100,
           big_blind: txtBb,
+          num_opponents: txtOpps,
           hero_action: txtHeroAct,
           hero_amount: matchedDec.hero_amount ?? null,
           recommended_action: txtRecAct,
@@ -2813,8 +2968,11 @@
       if (deviatedCount > 0) {
         insightsEs.push(`En ${deviatedCount} jugada(s) te saliste del plan recomendado: revísalas primero arriba.`);
       }
+      if (opponentsMismatchCount > 0) {
+        insightsEs.push(`Alerta de rivales: en ${opponentsMismatchCount} jugada(s) postflop pusiste más rivales en el bote de los que había en el .txt (eso desploma tu probabilidad y te hace jugar pasivo).`);
+      }
       if (verdictChangedCount > 0) {
-        insightsEs.push(`Ojo con la captura: en ${verdictChangedCount} jugada(s), la diferencia de bote/apuesta/posición cambió el consejo respecto al .txt real.`);
+        insightsEs.push(`Ojo con la captura: en ${verdictChangedCount} jugada(s), la diferencia de rivales/bote/apuesta/posición cambió el consejo respecto al .txt real.`);
       } else if (inputMismatchCount > 0) {
         insightsEs.push(`En ${inputMismatchCount} jugada(s) hubo una diferencia menor de datos al capturar, pero el consejo no cambió.`);
       }
@@ -2823,6 +2981,8 @@
     return {
       summary: {
         total_recorded: (recordedSpots || []).length,
+        recorded_mobile_count: recordedMobileCount,
+        recorded_pc_count: recordedPcCount,
         total_txt_decisions: normDecs.length,
         matched_exact: matchedExact,
         matched_hand_only: matchedHandOnly,
@@ -2831,6 +2991,7 @@
         deviated_count: deviatedCount,
         adherence_pct: adherencePct,
         input_mismatch_count: inputMismatchCount,
+        opponents_mismatch_count: opponentsMismatchCount,
         verdict_changed_count: verdictChangedCount,
         insights_es: insightsEs,
       },
@@ -2855,6 +3016,7 @@
     createAdvisor,
     splitRawHands,
     analyzeHandHistories,
+    mergeMobileTxtReports,
     contrastRecordedSpots,
   };
 

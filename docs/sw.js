@@ -1,9 +1,9 @@
-const CACHE_NAME = "poker-advisor-pwa-v20";
+const CACHE_NAME = "poker-advisor-pwa-v21";
 const ASSETS = [
   "./",
   "./index.html",
-  "./engine.js?v=20",
-  "./ranges.js?v=20",
+  "./engine.js?v=21",
+  "./ranges.js?v=21",
   "./manifest.webmanifest",
   "./icons/apple-touch-icon.png",
   "./icons/icon-192.png",
