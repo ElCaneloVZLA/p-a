@@ -1,7 +1,7 @@
 {
   "name": "Poker Advisor — TAG NLHE",
   "short_name": "Poker Advisor",
-  "description": "Motor local offline de estudio de póker NLHE (GTO + Bayes + River CFR+), gimnasio de entrenamiento, auditor de coherencia y outs exactos. 100% Open Source (MIT).",
+  "description": "Motor local offline de estudio de póker NLHE (GTO + Bayes + River CFR+), grabador de sesiones, analizador .txt offline y contraste, gimnasio de entrenamiento y outs exactos. 100% Open Source (MIT).",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

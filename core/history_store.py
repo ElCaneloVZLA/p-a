@@ -8,9 +8,11 @@ import json
 from pathlib import Path
 import sqlite3
 from typing import Any
+import uuid
 
 from .advisor import PokerAdvisor
 from .bayesian_exploit import build_bayesian_pool_profile
+from .contrast import contrast_recorded_spots
 from .history_analyzer import DecisionReview, _build_coach_insights, _build_pattern_cards, _evaluate_deviation
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "poker_history.db"
@@ -156,12 +158,39 @@ class HistoryStore:
                     is_correct INTEGER NOT NULL
                 );
 
+                CREATE TABLE IF NOT EXISTS recorded_spots (
+                    id TEXT PRIMARY KEY,
+                    recorded_at TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    session_label TEXT NOT NULL,
+                    street TEXT NOT NULL,
+                    position TEXT NOT NULL,
+                    table_size TEXT NOT NULL,
+                    table_profile TEXT NOT NULL,
+                    big_blind REAL NOT NULL,
+                    stack_bb REAL NOT NULL,
+                    num_opponents INTEGER NOT NULL,
+                    hero_cards_json TEXT NOT NULL,
+                    board_cards_json TEXT NOT NULL,
+                    pot REAL NOT NULL,
+                    bet_to_call REAL NOT NULL,
+                    recommended_action TEXT NOT NULL,
+                    recommended_size REAL,
+                    equity REAL NOT NULL,
+                    pot_odds REAL NOT NULL,
+                    ev_call REAL NOT NULL,
+                    hand_category TEXT NOT NULL,
+                    user_action TEXT,
+                    note TEXT NOT NULL DEFAULT ''
+                );
+
                 INSERT OR IGNORE INTO app_settings (key, value) VALUES ('starting_bankroll', '100.0');
                 INSERT OR IGNORE INTO app_settings (key, value) VALUES ('bankroll_adjustment', '0.0');
 
                 CREATE INDEX IF NOT EXISTS idx_hands_week ON hands(played_week);
                 CREATE INDEX IF NOT EXISTS idx_hands_date ON hands(played_date);
                 CREATE INDEX IF NOT EXISTS idx_decisions_status ON decisions(status);
+                CREATE INDEX IF NOT EXISTS idx_recorded_spots_time ON recorded_spots(recorded_at);
                 """
             )
 
@@ -1099,3 +1128,177 @@ class HistoryStore:
         with self._connect() as conn:
             cur = conn.execute("DELETE FROM trainer_attempts;")
             return cur.rowcount
+
+    def save_recorded_spots(self, spots: list[dict[str, Any]]) -> dict[str, int]:
+        """Persist manually recorded study spots (PC or imported mobile JSON), deduplicating by id."""
+        now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        saved_new = 0
+        updated = 0
+
+        with self._connect() as conn:
+            for raw in spots:
+                hero_cards = list(raw.get("hero_cards") or [])
+                if len(hero_cards) != 2:
+                    continue
+                board_cards = list(raw.get("board_cards") or [])
+                spot_id = str(raw.get("id") or "").strip() or f"rec_{uuid.uuid4().hex[:12]}"
+                recorded_at = str(raw.get("recorded_at") or "").strip() or now_iso
+                source = str(raw.get("source") or "pc").strip().lower()
+                if source not in {"pc", "mobile", "web"}:
+                    source = "pc"
+                session_label = str(raw.get("session_label") or f"Sesión {recorded_at[:10]}").strip()
+                street = str(raw.get("street") or "").strip().upper()
+                if street not in {"PREFLOP", "FLOP", "TURN", "RIVER"}:
+                    b_len = len(board_cards)
+                    street = "PREFLOP" if b_len == 0 else ("FLOP" if b_len == 3 else ("TURN" if b_len == 4 else "RIVER"))
+
+                exists = conn.execute("SELECT 1 FROM recorded_spots WHERE id = ?;", (spot_id,)).fetchone()
+                rec_size = raw.get("recommended_size")
+                user_act = str(raw.get("user_action")).upper() if raw.get("user_action") else None
+                conn.execute(
+                    """
+                    INSERT INTO recorded_spots (
+                        id, recorded_at, source, session_label, street, position, table_size,
+                        table_profile, big_blind, stack_bb, num_opponents, hero_cards_json,
+                        board_cards_json, pot, bet_to_call, recommended_action, recommended_size,
+                        equity, pot_odds, ev_call, hand_category, user_action, note
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(id) DO UPDATE SET
+                        pot = excluded.pot,
+                        bet_to_call = excluded.bet_to_call,
+                        recommended_action = excluded.recommended_action,
+                        recommended_size = excluded.recommended_size,
+                        equity = excluded.equity,
+                        pot_odds = excluded.pot_odds,
+                        ev_call = excluded.ev_call,
+                        hand_category = excluded.hand_category,
+                        user_action = excluded.user_action,
+                        note = CASE WHEN excluded.note != '' THEN excluded.note ELSE recorded_spots.note END;
+                    """,
+                    (
+                        spot_id,
+                        recorded_at,
+                        source,
+                        session_label,
+                        street,
+                        str(raw.get("position") or "BTN").upper(),
+                        str(raw.get("table_size") or "6-max"),
+                        str(raw.get("table_profile") or "standard"),
+                        float(raw.get("big_blind") or 1.0),
+                        float(raw.get("stack_bb") or 100.0),
+                        int(raw.get("num_opponents") or 1),
+                        json.dumps(hero_cards),
+                        json.dumps(board_cards),
+                        float(raw.get("pot") or 0.0),
+                        float(raw.get("bet_to_call") or 0.0),
+                        str(raw.get("recommended_action") or "CHECK").upper(),
+                        float(rec_size) if rec_size is not None else None,
+                        float(raw.get("equity") or 0.0),
+                        float(raw.get("pot_odds") or 0.0),
+                        float(raw.get("ev_call") or 0.0),
+                        str(raw.get("hand_category") or ""),
+                        user_act,
+                        str(raw.get("note") or "")[:240],
+                    ),
+                )
+                if exists:
+                    updated += 1
+                else:
+                    saved_new += 1
+
+            total_row = conn.execute("SELECT COUNT(*) AS c FROM recorded_spots;").fetchone()
+            total = int(total_row["c"]) if total_row else 0
+
+        return {"saved_new": saved_new, "updated": updated, "total_recorded": total}
+
+    def list_recorded_spots(self, limit: int = 300) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM recorded_spots
+                ORDER BY recorded_at DESC, rowid DESC
+                LIMIT ?;
+                """,
+                (int(limit),),
+            ).fetchall()
+
+        return [
+            {
+                "id": r["id"],
+                "recorded_at": r["recorded_at"],
+                "source": r["source"],
+                "session_label": r["session_label"],
+                "street": r["street"],
+                "position": r["position"],
+                "table_size": r["table_size"],
+                "table_profile": r["table_profile"],
+                "big_blind": float(r["big_blind"]),
+                "stack_bb": float(r["stack_bb"]),
+                "num_opponents": int(r["num_opponents"]),
+                "hero_cards": json.loads(r["hero_cards_json"]),
+                "board_cards": json.loads(r["board_cards_json"]),
+                "pot": float(r["pot"]),
+                "bet_to_call": float(r["bet_to_call"]),
+                "recommended_action": r["recommended_action"],
+                "recommended_size": float(r["recommended_size"]) if r["recommended_size"] is not None else None,
+                "equity": float(r["equity"]),
+                "pot_odds": float(r["pot_odds"]),
+                "ev_call": float(r["ev_call"]),
+                "hand_category": r["hand_category"],
+                "user_action": r["user_action"],
+                "note": r["note"],
+            }
+            for r in rows
+        ]
+
+    def delete_recorded_spot(self, spot_id: str) -> bool:
+        with self._connect() as conn:
+            cur = conn.execute("DELETE FROM recorded_spots WHERE id = ?;", (spot_id,))
+            return cur.rowcount > 0
+
+    def clear_recorded_spots(self) -> int:
+        with self._connect() as conn:
+            cur = conn.execute("DELETE FROM recorded_spots;")
+            return cur.rowcount
+
+    def contrast_recorded_with_history(
+        self,
+        spots: list[dict[str, Any]] | None = None,
+        extra_decisions: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """Cross-check stored (or supplied) recorded spots against stored SQLite .txt decisions."""
+        rec_list = spots if spots is not None else self.list_recorded_spots(limit=500)
+        txt_decisions: list[dict[str, Any]] = []
+        if extra_decisions is not None:
+            txt_decisions = list(extra_decisions)
+        else:
+            with self._connect() as conn:
+                rows = conn.execute(
+                    """
+                    SELECT d.*, h.played_at
+                    FROM decisions d
+                    JOIN hands h ON h.hand_id = d.hand_id
+                    ORDER BY h.played_at DESC, d.seq_idx ASC;
+                    """
+                ).fetchall()
+            for r in rows:
+                txt_decisions.append(
+                    {
+                        "hand_id": r["hand_id"],
+                        "timestamp": r["played_at"],
+                        "street": r["street"],
+                        "position": r["position"],
+                        "big_blind": float(r["big_blind"]),
+                        "hero_cards": json.loads(r["hero_cards_json"]),
+                        "board_cards": json.loads(r["board_cards_json"]),
+                        "pot": float(r["pot"]),
+                        "bet_to_call": float(r["bet_to_call"]),
+                        "hero_action": r["hero_action"],
+                        "hero_amount": float(r["hero_amount"]) if r["hero_amount"] is not None else None,
+                        "recommended_action": r["recommended_action"],
+                        "recommended_size": float(r["recommended_size"]) if r["recommended_size"] is not None else None,
+                        "status": r["status"],
+                        "note": r["note"],
+                    }
+                )
+        return contrast_recorded_spots(rec_list, txt_decisions)

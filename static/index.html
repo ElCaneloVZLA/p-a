@@ -52,7 +52,8 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      flex-wrap: wrap;
+      gap: 8px;
       padding-bottom: 8px;
       border-bottom: 1px solid var(--border);
     }
@@ -60,7 +61,8 @@
     .brand {
       display: flex;
       align-items: center;
-      gap: 9px;
+      gap: 8px;
+      flex-shrink: 0;
     }
 
     .brand-badge {
@@ -70,41 +72,53 @@
       padding: 4px 8px;
       border-radius: 7px;
       font-size: 0.78rem;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
 
     .brand h1 {
-      font-size: 1.05rem;
+      font-size: 1.02rem;
       font-weight: 800;
+      white-space: nowrap;
     }
 
     .brand span {
       color: var(--muted);
-      font-size: 0.76rem;
-      margin-left: 6px;
+      font-size: 0.74rem;
+      margin-left: 5px;
     }
 
     .header-actions {
       display: flex;
       gap: 6px;
       align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .header-actions button,
+    .header-actions select {
+      white-space: nowrap;
+      width: auto;
     }
 
     .nav-tabs {
       display: flex;
-      gap: 5px;
+      gap: 4px;
       background: #0d1522;
       border: 1px solid var(--border);
       border-radius: 9px;
       padding: 3px;
+      flex-shrink: 0;
     }
 
     .nav-tab {
       border: none;
       background: transparent;
       color: var(--muted);
-      padding: 5px 11px;
-      font-size: 0.78rem;
+      padding: 5px 10px;
+      font-size: 0.76rem;
       border-radius: 7px;
+      white-space: nowrap;
     }
 
     .nav-tab.active {
@@ -2102,14 +2116,212 @@
       line-height: 1.36;
       color: #dbe6f5;
     }
+
+    /* Session Recorder & Contrast Panel */
+    .btn-rec {
+      border-color: rgba(248, 113, 113, 0.5);
+      background: rgba(239, 68, 68, 0.12);
+      color: #fecaca;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .btn-rec.recording {
+      border-color: #ef4444;
+      background: rgba(239, 68, 68, 0.28);
+      color: #ffffff;
+      box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.28);
+    }
+
+    .rec-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ef4444;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .btn-rec.recording .rec-dot,
+    .rec-bar .rec-dot {
+      animation: recPulse 1.2s ease-in-out infinite;
+    }
+
+    @keyframes recPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.82); }
+    }
+
+    .rec-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: linear-gradient(90deg, rgba(239, 68, 68, 0.16), rgba(19, 28, 43, 0.96) 55%);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+    }
+
+    .rec-bar.show { display: flex; }
+
+    .rec-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: #fee2e2;
+    }
+
+    .rec-bar-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      flex: 1;
+      justify-content: flex-end;
+    }
+
+    .rec-note-input {
+      background: #0d1522;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 7px;
+      padding: 5px 9px;
+      font-size: 0.76rem;
+      min-width: 190px;
+      max-width: 280px;
+      flex: 1;
+      user-select: text;
+    }
+
+    .contrast-panel {
+      display: grid;
+      gap: 10px;
+    }
+
+    .contrast-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .contrast-kpis {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    @media (max-width: 760px) {
+      .contrast-kpis { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .contrast-insights {
+      display: grid;
+      gap: 5px;
+      background: #0e1624;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 9px 11px;
+      font-size: 0.78rem;
+      color: #dbe6f5;
+      line-height: 1.4;
+    }
+
+    .contrast-list {
+      display: grid;
+      gap: 8px;
+      max-height: 460px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .contrast-card {
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: grid;
+      gap: 7px;
+    }
+
+    .contrast-card.st-followed { border-left-color: #10b981; }
+    .contrast-card.st-deviated { border-left-color: #f59e0b; }
+    .contrast-card.st-changed { border-left-color: #ef4444; }
+    .contrast-card.st-unmatched { border-left-color: #64748b; }
+
+    .contrast-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .ct-badge {
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+      text-transform: uppercase;
+    }
+
+    .ct-badge.ok { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+    .ct-badge.warn { background: rgba(245, 158, 11, 0.22); color: #fde68a; }
+    .ct-badge.err { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+    .ct-badge.muted { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; }
+
+    .contrast-cols {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    @media (max-width: 720px) {
+      .contrast-cols { grid-template-columns: 1fr; }
+    }
+
+    .contrast-col {
+      background: #0d1522;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-size: 0.76rem;
+      line-height: 1.4;
+      color: #dbe6f5;
+    }
+
+    .contrast-col strong {
+      display: block;
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+
+    .contrast-diff-list {
+      font-size: 0.74rem;
+      color: #fde68a;
+      background: rgba(245, 158, 11, 0.1);
+      border-radius: 7px;
+      padding: 6px 8px;
+      line-height: 1.38;
+    }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
       <div class="brand">
-        <div class="brand-badge">TAG v19</div>
-        <h1>Poker Advisor <span>Modo Claro • Entrenador Offline</span></h1>
+        <div class="brand-badge">TAG v20</div>
+        <h1>Poker Advisor <span>Modo Claro • Grabador y Contraste</span></h1>
       </div>
       <div class="nav-tabs">
         <button type="button" class="nav-tab active" id="tabCalc">Calculadora Rápida</button>
@@ -2117,6 +2329,7 @@
         <button type="button" class="nav-tab" id="tabHistory">Analizar Historial (.txt)</button>
       </div>
       <div class="header-actions">
+        <button type="button" id="btnToggleRecord" class="btn-rec" title="Graba tus jugadas estudiadas en la calculadora para contrastarlas contra tus archivos .txt"><span class="rec-dot"></span><span id="btnRecLabel">Grabar sesión</span></button>
         <select id="stackSelect" class="bb-select" title="Tu stack efectivo en ciegas grandes (BB) — evita trampas con stack corto <25 BB">
           <option value="100" selected>Stack: 100 BB</option>
           <option value="50">Stack: 50 BB</option>
@@ -2143,6 +2356,19 @@
         <button type="button" id="btnRecalc">Recalcular</button>
       </div>
     </header>
+
+    <div class="rec-bar" id="recBar">
+      <div class="rec-bar-left">
+        <span class="rec-dot"></span>
+        <span id="recBarText">Grabando sesión local · 0 jugadas guardadas</span>
+      </div>
+      <div class="rec-bar-right">
+        <input type="text" id="recNoteInput" class="rec-note-input" placeholder="Nota opcional (ej. dudé si pagar)" maxlength="160" />
+        <button type="button" id="btnRecSaveNow" class="btn-primary" style="padding:5px 10px;font-size:0.74rem;">Guardar jugada</button>
+        <button type="button" id="btnRecExportBar" style="padding:5px 9px;font-size:0.74rem;">Exportar sesión</button>
+        <button type="button" id="btnRecGoContrast" style="padding:5px 9px;font-size:0.74rem;border-color:rgba(56,189,248,0.5);color:#bae6fd;">Contrastar con .txt →</button>
+      </div>
+    </div>
 
     <div class="main-grid" id="calcView">
       <!-- LEFT: Cards + 3 Simple Click Rows -->
@@ -2491,10 +2717,55 @@
               <option value="recreational">Forzar: Pagador / Recreativa</option>
               <option value="standard">Forzar: Estándar (TAG)</option>
             </select>
-            <input type="file" id="histFileInput" accept=".txt" multiple style="display:none;" />
+            <input type="file" id="histFileInput" accept=".txt,.json" multiple style="display:none;" />
             <button type="button" id="btnPickTxt" class="btn-primary">Elegir archivos .txt</button>
           </div>
         </div>
+      </div>
+
+      <!-- Contrast Panel: Recorded Study Spots vs .txt History (Always visible in History tab) -->
+      <div class="card-panel contrast-panel" id="contrastPanel">
+        <div class="contrast-head">
+          <div>
+            <strong style="font-size:0.92rem;color:#e0f2fe;">⚖️ Contraste: Tus Jugadas Grabadas vs. Historial `.txt`</strong>
+            <div style="font-size:0.74rem;color:var(--muted);" id="contrastStatusLine">
+              Graba tus jugadas en PC o importa una sesión del celular (.json) para cruzarlas con tus .txt.
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <input type="file" id="recImportFileInput" accept=".json,application/json" style="display:none;" />
+            <button type="button" id="btnImportRecJson" class="btn-primary" style="padding:5px 10px;font-size:0.74rem;">Importar sesión (.json)</button>
+            <button type="button" id="btnPasteRecJson" style="padding:5px 9px;font-size:0.74rem;">Pegar sesión del celular</button>
+            <button type="button" id="btnExportRecJson" style="padding:5px 9px;font-size:0.74rem;">Exportar grabadas</button>
+            <button type="button" id="btnClearRecorded" class="btn-reset" style="padding:5px 9px;font-size:0.74rem;">Borrar grabadas</button>
+          </div>
+        </div>
+
+        <div class="contrast-kpis" id="contrastKpis" style="display:none;">
+          <div class="kpi-card">
+            <div class="kl">Emparejadas con .txt</div>
+            <div class="kv" id="ctKpiMatched">0 / 0</div>
+            <div class="ks" id="ctKpiMatchedSub">exactas</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kl">Seguiste el plan</div>
+            <div class="kv pos" id="ctKpiAdherence">—</div>
+            <div class="ks" id="ctKpiAdherenceSub">0 seguidas • 0 distintas</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kl">Datos distintos al .txt</div>
+            <div class="kv" id="ctKpiDiffs">0</div>
+            <div class="ks" id="ctKpiDiffsSub">0 cambiaron consejo</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kl">Solo en tu grabación</div>
+            <div class="kv" id="ctKpiUnmatched">0</div>
+            <div class="ks">sin .txt todavía</div>
+          </div>
+        </div>
+
+        <div class="contrast-insights" id="contrastInsights" style="display:none;"></div>
+        <div class="contrast-list" id="contrastItemsList"></div>
       </div>
 
       <div id="histResults" style="display:none; gap:12px;">
@@ -3273,6 +3544,7 @@
           (prev === 3 && bc === 4) ||
           (prev === 4 && bc === 5);
         if (enteredNewPostStreet) {
+          if (typeof autoRecordPendingSpot === "function") autoRecordPendingSpot();
           if (state.manualPotBB != null && prev >= 3) {
             const prevKey = prev === 3 ? "FLOP" : "TURN";
             const rPrev = state.streetBetRatio[prevKey] || 0;
@@ -3603,6 +3875,7 @@
     document.getElementById("btnRecalc").addEventListener("click", () => triggerAdvise());
 
     document.getElementById("btnClearBoard").addEventListener("click", () => {
+      if (typeof autoRecordPendingSpot === "function") autoRecordPendingSpot();
       for (let i = 2; i < 7; i++) state.slots[i] = null;
       state.activeSlot = state.slots[0] && state.slots[1] ? 2 : nextEmptySlot(0);
       clearAllMemory();
@@ -3611,6 +3884,7 @@
     });
 
     document.getElementById("btnResetAll").addEventListener("click", () => {
+      if (typeof autoRecordPendingSpot === "function") autoRecordPendingSpot(true);
       const hadCards = state.slots.some(Boolean);
       state.slots = [null, null, null, null, null, null, null];
       state.activeSlot = 0;
@@ -3970,6 +4244,10 @@
       } else {
         tlStrip.classList.remove("show");
       }
+
+      if (typeof updateLatestVerdictSnapshot === "function") {
+        updateLatestVerdictSnapshot(data);
+      }
     }
 
     function escapeHtml(text) {
@@ -4003,7 +4281,10 @@
       calcView.style.display = isCalc ? "grid" : "none";
       trainerView.classList.toggle("active", isTrain);
       historyView.classList.toggle("active", isHist);
-      if (isHist) loadSavedCumulativeHistory();
+      if (isHist) {
+        loadSavedCumulativeHistory();
+        if (typeof loadContrastReport === "function") loadContrastReport();
+      }
       if (isTrain && !trainerState.currentSpot) loadNextTrainerSpot();
     }
 
@@ -4272,6 +4553,7 @@
           btnViewCumulative.textContent = `Acumulado SQLite (${cumulativeReport.hands_count} manos)`;
           refreshHistoryScopeView();
         }
+        if (typeof loadContrastReport === "function") loadContrastReport();
         histSyncNote.textContent = `✓ ${data.recomputed_decisions} decisiones recalculadas con motor v14.`;
       } catch (err) {
         histSyncNote.textContent = "Error de conexión al recalcular.";
@@ -4292,6 +4574,7 @@
         histSyncNote.textContent = "Historial SQLite vaciado.";
         document.getElementById("histResults").style.display = "none";
         document.getElementById("dzStatus").textContent = "Historial local borrado. Arrastra nuevos archivos .txt cuando quieras.";
+        if (typeof loadContrastReport === "function") loadContrastReport();
       } catch (err) {
         histSyncNote.textContent = "Error al vaciar la base de datos.";
       }
@@ -4363,9 +4646,16 @@
     });
 
     async function handleTxtFiles(fileList) {
-      const arr = Array.from(fileList || []).filter((f) => f.name.toLowerCase().endsWith(".txt"));
+      const all = Array.from(fileList || []);
+      const jsonFiles = all.filter((f) => f.name.toLowerCase().endsWith(".json"));
+      for (const jf of jsonFiles) {
+        await importRecordedSessionText(await jf.text(), jf.name);
+      }
+      const arr = all.filter((f) => f.name.toLowerCase().endsWith(".txt"));
       if (arr.length === 0) {
-        document.getElementById("dzStatus").textContent = "Selecciona al menos un archivo .txt de PokerCraft / GGPoker.";
+        if (jsonFiles.length === 0) {
+          document.getElementById("dzStatus").textContent = "Selecciona al menos un archivo .txt de PokerCraft / GGPoker (o una sesión .json grabada).";
+        }
         return;
       }
       document.getElementById("dzStatus").textContent = `Analizando ${arr.length} archivo(s)...`;
@@ -4409,6 +4699,7 @@
         document.getElementById("dzStatus").textContent =
           `${lastUploadedFiles.length} archivo(s) procesados • Total acumulado en SQLite: ${(cumulativeReport || data).hands_count} manos.`;
         refreshHistoryScopeView();
+        if (typeof loadContrastReport === "function") loadContrastReport();
       } catch (err) {
         document.getElementById("dzStatus").textContent = "Error al analizar los historiales: " + (err && err.message ? err.message : "conexión");
       }
@@ -4860,10 +5151,351 @@
       triggerAdvise();
     }
 
+    // --- Manual Session Recorder & .txt Contrast (PC Local SQLite) ---
+    const recState = {
+      recording: localStorage.getItem("pa_pc_recording") === "1",
+      handUid: "pc_" + Date.now().toString(36),
+      lastSnapshot: null,
+      spots: [],
+      contrast: null,
+    };
+
+    const btnToggleRecord = document.getElementById("btnToggleRecord");
+    const btnRecLabel = document.getElementById("btnRecLabel");
+    const recBar = document.getElementById("recBar");
+    const recBarText = document.getElementById("recBarText");
+    const recNoteInput = document.getElementById("recNoteInput");
+    const recImportFileInput = document.getElementById("recImportFileInput");
+
+    function updateRecordUI() {
+      const count = recState.spots.length;
+      btnToggleRecord.classList.toggle("recording", recState.recording);
+      btnRecLabel.textContent = recState.recording
+        ? `Grabando (${count})`
+        : (count > 0 ? `Grabar (${count})` : "Grabar sesión");
+      recBar.classList.toggle("show", recState.recording);
+      recBarText.textContent = `Grabando sesión local (PC) · ${count} ${count === 1 ? "jugada guardada" : "jugadas guardadas"}`;
+    }
+
+    function buildNowLocalIso() {
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+
+    function updateLatestVerdictSnapshot(data) {
+      const heroCards = [state.slots[0], state.slots[1]].filter(Boolean);
+      const boardCards = state.slots.slice(2).filter(Boolean);
+      if (heroCards.length !== 2) return;
+      if (boardCards.length === 1 || boardCards.length === 2) return;
+      recState.lastSnapshot = {
+        id: `${recState.handUid}_${data.street}`,
+        recorded_at: buildNowLocalIso(),
+        source: "pc",
+        session_label: `Sesión PC ${buildNowLocalIso().slice(0, 10)}`,
+        street: data.street,
+        position: data.position,
+        table_size: data.table_size || state.tableSize,
+        table_profile: data.table_profile || state.tableProfile,
+        big_blind: getEffectiveBB(),
+        stack_bb: state.stackBB,
+        num_opponents: data.num_opponents || state.numOpponents,
+        hero_cards: heroCards,
+        board_cards: boardCards,
+        pot: Math.max(0, parseFloat(potInput.value) || 0),
+        bet_to_call: Math.max(0, parseFloat(betInput.value) || 0),
+        recommended_action: data.action,
+        recommended_size: data.suggested_size != null ? Number(data.suggested_size) : null,
+        equity: Number(data.equity || 0),
+        pot_odds: Number(data.pot_odds || 0),
+        ev_call: Number(data.ev_call || 0),
+        hand_category: cleanHandLabelEs(data.hand_category || ""),
+        user_action: null,
+        note: (recNoteInput.value || "").trim(),
+      };
+    }
+
+    async function persistRecordedSpots(spotsToSave) {
+      if (!spotsToSave || !spotsToSave.length) return null;
+      try {
+        const res = await fetch("/api/recorded", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ spots: spotsToSave }),
+        });
+        const data = await res.json();
+        if (res.ok) {
+          recState.spots = data.spots || [];
+          recState.contrast = data.contrast || null;
+          updateRecordUI();
+          renderContrastPanel(recState.contrast);
+          return data;
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    function autoRecordPendingSpot(rotateHand = false) {
+      if (recState.recording && recState.lastSnapshot) {
+        const typedNote = (recNoteInput.value || "").trim();
+        const finalNote = typedNote || (recState.lastSnapshot.note || "");
+        const snap = { ...recState.lastSnapshot, note: finalNote };
+        recState.lastSnapshot = snap;
+        recNoteInput.value = "";
+        persistRecordedSpots([snap]);
+      }
+      if (rotateHand) {
+        recState.handUid = "pc_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6);
+        recState.lastSnapshot = null;
+      }
+    }
+
+    async function loadContrastReport() {
+      try {
+        const res = await fetch("/api/contrast");
+        if (!res.ok) return;
+        const data = await res.json();
+        recState.spots = data.spots || [];
+        recState.contrast = data.contrast || null;
+        updateRecordUI();
+        renderContrastPanel(recState.contrast);
+      } catch (_) {}
+    }
+
+    function exportRecordedSessionJson() {
+      if (!recState.spots.length) {
+        alert("Todavía no tienes jugadas grabadas para exportar.");
+        return;
+      }
+      const payload = {
+        format: "poker_advisor_session_v1",
+        exported_at: new Date().toISOString(),
+        device: "pc",
+        spots: recState.spots,
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `sesion_poker_${buildNowLocalIso().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    async function importRecordedSessionText(rawText, label = "sesión") {
+      try {
+        const parsed = JSON.parse(rawText);
+        const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed && parsed.spots) ? parsed.spots : null);
+        if (!arr || !arr.length) {
+          document.getElementById("contrastStatusLine").textContent = `No se encontraron jugadas válidas en ${label}.`;
+          return;
+        }
+        const saved = await persistRecordedSpots(arr);
+        if (saved) {
+          document.getElementById("contrastStatusLine").textContent =
+            `✓ Importadas ${saved.saved_new} jugadas nuevas (${saved.updated} actualizadas) desde ${label}.`;
+        }
+      } catch (_) {
+        document.getElementById("contrastStatusLine").textContent = `No se pudo leer el archivo JSON (${label}).`;
+      }
+    }
+
+    function fmtActionPlain(act) {
+      const m = { FOLD: "Retirarse", CHECK: "Pasar gratis", CALL: "Igualar", RAISE: "Subir / Apostar" };
+      return m[String(act || "").toUpperCase()] || act || "—";
+    }
+
+    function renderContrastPanel(report) {
+      const kpisEl = document.getElementById("contrastKpis");
+      const insEl = document.getElementById("contrastInsights");
+      const listEl = document.getElementById("contrastItemsList");
+      const statusEl = document.getElementById("contrastStatusLine");
+      if (!report || !report.summary) return;
+      const s = report.summary;
+
+      if (s.total_recorded === 0) {
+        kpisEl.style.display = "none";
+        insEl.style.display = "none";
+        statusEl.textContent = "Todavía no hay jugadas grabadas. Pulsa «Grabar sesión» arriba o importa una sesión del celular (.json).";
+        listEl.innerHTML = "";
+        return;
+      }
+
+      kpisEl.style.display = "grid";
+      const matchedTotal = s.matched_exact + s.matched_hand_only;
+      document.getElementById("ctKpiMatched").textContent = `${matchedTotal} / ${s.total_recorded}`;
+      document.getElementById("ctKpiMatchedSub").textContent = `${s.matched_exact} exactas • ${s.matched_hand_only} otra calle`;
+      const adhEl = document.getElementById("ctKpiAdherence");
+      adhEl.textContent = (s.followed_count + s.deviated_count) > 0 ? `${s.adherence_pct}%` : "—";
+      adhEl.className = "kv " + (s.adherence_pct >= 75 ? "pos" : (s.deviated_count > 0 ? "neg" : ""));
+      document.getElementById("ctKpiAdherenceSub").textContent = `${s.followed_count} seguidas • ${s.deviated_count} distintas`;
+      document.getElementById("ctKpiDiffs").textContent = String(s.input_mismatch_count);
+      document.getElementById("ctKpiDiffsSub").textContent = `${s.verdict_changed_count} cambiaron consejo`;
+      document.getElementById("ctKpiUnmatched").textContent = String(s.unmatched);
+
+      statusEl.textContent =
+        `${s.total_recorded} jugadas grabadas contrastadas contra ${s.total_txt_decisions} decisiones reales del historial .txt.`;
+
+      if (s.insights_es && s.insights_es.length) {
+        insEl.style.display = "grid";
+        insEl.innerHTML = s.insights_es.map((txt) => `<div>• ${escapeHtml(txt)}</div>`).join("");
+      } else {
+        insEl.style.display = "none";
+      }
+
+      listEl.innerHTML = "";
+      (report.items || []).forEach((it) => {
+        const rec = it.recorded;
+        const txt = it.txt;
+        const heroTxt = (rec.hero_cards || []).map(formatCardShort).join(" ");
+        const boardTxt = (rec.board_cards || []).length ? " | " + rec.board_cards.map(formatCardShort).join(" ") : "";
+        let cardCls = "st-unmatched";
+        let badgeCls = "muted";
+        let badgeTxt = "Solo en tu grabación";
+        if (it.verdict_changed) {
+          cardCls = "st-changed"; badgeCls = "err"; badgeTxt = "Dato distinto cambió el consejo";
+        } else if (it.adherence === "deviated") {
+          cardCls = "st-deviated"; badgeCls = "warn"; badgeTxt = "Te saliste del plan";
+        } else if (it.adherence === "followed") {
+          cardCls = "st-followed"; badgeCls = "ok"; badgeTxt = "Seguiste el plan";
+        } else if (it.match_type === "same_hand") {
+          cardCls = "st-deviated"; badgeCls = "muted"; badgeTxt = "Misma mano (otra calle)";
+        }
+
+        const srcLbl = it.source === "mobile" ? "📱 Celular" : "💻 PC";
+        const card = document.createElement("div");
+        card.className = `contrast-card ${cardCls}`;
+        card.innerHTML = `
+          <div class="contrast-card-top">
+            <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+              <span class="ct-badge ${badgeCls}">${badgeTxt}</span>
+              <b style="font-size:0.86rem;">${escapeHtml(heroTxt)}<span style="color:var(--muted);">${escapeHtml(boardTxt)}</span></b>
+              <span style="font-size:0.74rem;color:var(--muted);">${rec.street} • ${rec.position} • ${srcLbl}</span>
+            </div>
+            <div style="display:flex;gap:5px;">
+              <button type="button" class="btn-ct-load" style="padding:3px 8px;font-size:0.7rem;">Abrir</button>
+              <button type="button" class="btn-ct-del" style="padding:3px 7px;font-size:0.7rem;color:#fca5a5;">✕</button>
+            </div>
+          </div>
+          <div class="contrast-cols">
+            <div class="contrast-col">
+              <strong>Lo que cargaste en la app</strong>
+              Consejo: <b style="color:#34d399;">${escapeHtml(fmtActionPlain(rec.recommended_action))}</b>${rec.recommended_size != null ? ` (~$${Number(rec.recommended_size).toFixed(2)})` : ""}<br>
+              Posición: ${rec.position} • Bote: $${Number(rec.pot).toFixed(2)} • Apuesta: $${Number(rec.bet_to_call).toFixed(2)}
+              ${it.note ? `<div style="margin-top:4px;color:#bae6fd;">📝 Nota: ${escapeHtml(it.note)}</div>` : ""}
+            </div>
+            <div class="contrast-col">
+              <strong>${txt ? `Lo que pasó en el .txt (Mano #${escapeHtml(String(txt.hand_id))})` : "Historial .txt"}</strong>
+              ${txt
+                ? `Hiciste: <b style="color:#fbbf24;">${escapeHtml(fmtActionPlain(txt.hero_action))}</b>${txt.hero_amount != null ? ` ($${Number(txt.hero_amount).toFixed(2)})` : ""} • Consejo exacto .txt: <b style="color:#34d399;">${escapeHtml(fmtActionPlain(txt.recommended_action))}</b><br>Posición: ${txt.position} • Bote: $${Number(txt.pot).toFixed(2)} • Apuesta: $${Number(txt.bet_to_call).toFixed(2)}`
+                : `<span style="color:var(--subtle);">Sin coincidencia en los .txt cargados todavía.</span>`
+              }
+            </div>
+          </div>
+          ${it.input_diffs && it.input_diffs.length ? `<div class="contrast-diff-list">⚠️ ${it.input_diffs.map(escapeHtml).join(" · ")}</div>` : ""}
+          <div style="font-size:0.78rem;color:#e2e8f0;line-height:1.38;">${escapeHtml(it.summary_es)}</div>
+        `;
+        card.querySelector(".btn-ct-load").addEventListener("click", () => {
+          loadDecisionIntoCalculator({
+            hero_cards: rec.hero_cards,
+            board_cards: rec.board_cards,
+            position: rec.position,
+            table_size: "6-max",
+            num_opponents: 1,
+            big_blind: rec.big_blind || 1.0,
+            street: rec.street,
+            preflop_scenario: "auto",
+            facing_raise: false,
+            pot: rec.pot,
+            bet_to_call: rec.bet_to_call,
+            hand_history: [],
+          });
+        });
+        card.querySelector(".btn-ct-del").addEventListener("click", async () => {
+          if (!it.spot_id) return;
+          const res = await fetch(`/api/recorded/${encodeURIComponent(it.spot_id)}`, { method: "DELETE" });
+          if (res.ok) {
+            const data = await res.json();
+            recState.spots = data.spots || [];
+            recState.contrast = data.contrast || null;
+            updateRecordUI();
+            renderContrastPanel(recState.contrast);
+          }
+        });
+        listEl.appendChild(card);
+      });
+    }
+
+    btnToggleRecord.addEventListener("click", () => {
+      if (recState.recording) {
+        autoRecordPendingSpot(false);
+        recState.recording = false;
+      } else {
+        recState.recording = true;
+      }
+      localStorage.setItem("pa_pc_recording", recState.recording ? "1" : "0");
+      updateRecordUI();
+    });
+
+    document.getElementById("btnRecSaveNow").addEventListener("click", async () => {
+      if (!recState.lastSnapshot) {
+        setBanner("Elige tus 2 cartas primero para guardar la jugada.");
+        return;
+      }
+      const btn = document.getElementById("btnRecSaveNow");
+      const typedNote = (recNoteInput.value || "").trim();
+      const finalNote = typedNote || (recState.lastSnapshot.note || "");
+      const snap = { ...recState.lastSnapshot, note: finalNote };
+      recState.lastSnapshot = snap;
+      recNoteInput.value = "";
+      await persistRecordedSpots([snap]);
+      const old = btn.textContent;
+      btn.textContent = "✓ Guardada";
+      setTimeout(() => { btn.textContent = old; }, 1100);
+    });
+
+    document.getElementById("btnRecExportBar").addEventListener("click", exportRecordedSessionJson);
+    document.getElementById("btnExportRecJson").addEventListener("click", exportRecordedSessionJson);
+    document.getElementById("btnRecGoContrast").addEventListener("click", () => {
+      autoRecordPendingSpot(false);
+      switchTab("history");
+    });
+
+    document.getElementById("btnImportRecJson").addEventListener("click", () => recImportFileInput.click());
+    recImportFileInput.addEventListener("change", async (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      await importRecordedSessionText(await f.text(), f.name);
+      recImportFileInput.value = "";
+    });
+
+    document.getElementById("btnPasteRecJson").addEventListener("click", async () => {
+      const raw = prompt("Pega aquí la sesión copiada desde tu celular (JSON):");
+      if (!raw || !raw.trim()) return;
+      await importRecordedSessionText(raw, "sesión pegada");
+    });
+
+    document.getElementById("btnClearRecorded").addEventListener("click", async () => {
+      if (!recState.spots.length) return;
+      if (!confirm("¿Seguro que quieres borrar todas las jugadas grabadas localmente?")) return;
+      const res = await fetch("/api/recorded", { method: "DELETE" });
+      if (res.ok) {
+        const data = await res.json();
+        recState.spots = [];
+        recState.contrast = data.contrast || null;
+        updateRecordUI();
+        renderContrastPanel(recState.contrast);
+      }
+    });
+
     applyPreset("pf_open", false);
     setSeatedPlayers(state.seatedPlayers, false);
     refreshAll();
     loadSavedCumulativeHistory();
+    loadContrastReport();
+    updateRecordUI();
   </script>
 </body>
 </html>

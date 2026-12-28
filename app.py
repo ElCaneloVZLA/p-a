@@ -282,6 +282,114 @@ def clear_trainer_stats() -> dict:
     return {"deleted_attempts": deleted, "stats": _HISTORY_STORE.get_trainer_stats()}
 
 
+class RecordedSpotItem(BaseModel):
+    id: str | None = None
+    recorded_at: str | None = None
+    source: str = "pc"
+    session_label: str | None = None
+    street: str | None = None
+    position: str = "BTN"
+    table_size: str = "6-max"
+    table_profile: str = "standard"
+    big_blind: float = Field(default=1.0, gt=0.0)
+    stack_bb: float = Field(default=100.0, ge=0.5, le=1000.0)
+    num_opponents: int = Field(default=1, ge=1, le=8)
+    hero_cards: list[str] = Field(..., min_length=2, max_length=2)
+    board_cards: list[str] = Field(default_factory=list, max_length=5)
+    pot: float = Field(default=0.0, ge=0.0)
+    bet_to_call: float = Field(default=0.0, ge=0.0)
+    recommended_action: str = "CHECK"
+    recommended_size: float | None = None
+    equity: float = Field(default=0.0, ge=0.0, le=1.0)
+    pot_odds: float = Field(default=0.0, ge=0.0, le=1.0)
+    ev_call: float = 0.0
+    hand_category: str = ""
+    user_action: str | None = None
+    note: str = ""
+
+
+class SaveRecordedRequest(BaseModel):
+    spots: list[RecordedSpotItem] = Field(..., min_length=1)
+
+
+class ContrastRequest(BaseModel):
+    spots: list[RecordedSpotItem] | None = None
+    files: list[HistoryFileItem] | None = None
+    table_profile: str = Field(default="auto")
+
+
+@app.get("/api/recorded")
+def get_recorded_spots() -> dict:
+    spots = _HISTORY_STORE.list_recorded_spots(limit=300)
+    return {"spots": spots, "total": len(spots)}
+
+
+@app.post("/api/recorded")
+def save_recorded_spots(payload: SaveRecordedRequest) -> dict:
+    sync = _HISTORY_STORE.save_recorded_spots([s.model_dump() for s in payload.spots])
+    spots = _HISTORY_STORE.list_recorded_spots(limit=300)
+    contrast = _HISTORY_STORE.contrast_recorded_with_history(spots=spots)
+    return {
+        **sync,
+        "spots": spots,
+        "contrast": contrast,
+    }
+
+
+@app.delete("/api/recorded/{spot_id}")
+def delete_recorded_spot(spot_id: str) -> dict:
+    deleted = _HISTORY_STORE.delete_recorded_spot(spot_id)
+    spots = _HISTORY_STORE.list_recorded_spots(limit=300)
+    return {
+        "deleted": deleted,
+        "total": len(spots),
+        "spots": spots,
+        "contrast": _HISTORY_STORE.contrast_recorded_with_history(spots=spots),
+    }
+
+
+@app.delete("/api/recorded")
+def clear_recorded_spots() -> dict:
+    deleted = _HISTORY_STORE.clear_recorded_spots()
+    return {
+        "deleted_spots": deleted,
+        "spots": [],
+        "contrast": _HISTORY_STORE.contrast_recorded_with_history(spots=[]),
+    }
+
+
+@app.get("/api/contrast")
+def get_contrast_report() -> dict:
+    spots = _HISTORY_STORE.list_recorded_spots(limit=300)
+    return {
+        "spots": spots,
+        "contrast": _HISTORY_STORE.contrast_recorded_with_history(spots=spots),
+    }
+
+
+@app.post("/api/contrast")
+def post_contrast_report(payload: ContrastRequest) -> dict:
+    try:
+        spots = [s.model_dump() for s in payload.spots] if payload.spots is not None else None
+        extra_decs = None
+        if payload.files:
+            report = analyze_hand_histories(
+                raw_texts=[f.content for f in payload.files],
+                table_profile=payload.table_profile,
+            )
+            extra_decs = []
+            for h in report.get("hands", []):
+                extra_decs.extend(h.get("decisions", []))
+        return {
+            "contrast": _HISTORY_STORE.contrast_recorded_with_history(
+                spots=spots,
+                extra_decisions=extra_decs,
+            )
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.post("/api/advise")
 def get_advice(payload: AdviseRequest) -> dict:
     try:

@@ -2,7 +2,7 @@
 
 [![Live Demo PWA](https://img.shields.io/badge/Live_Demo-iPhone_%26_Web_PWA-10b981?style=for-the-badge)](https://elcanelovzla.github.io/poker-advisor/)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3b82f6?style=for-the-badge)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/Tests-19%2F19_Passing-22c55e?style=for-the-badge)](#running-tests)
+[![Tests](https://img.shields.io/badge/Tests-20%2F20_Passing-22c55e?style=for-the-badge)](#running-tests)
 [![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge)](./LICENSE)
 
 A **100% local, zero-LLM, sub-200 ms** Texas Hold'em No-Limit (NLHE) study engine, offline iPhone PWA, and post-session hand-history auditor. Built for rapid decision training, leak detection, and mathematical calibration — with **zero external APIs** and **zero screen scraping**.
@@ -42,9 +42,15 @@ A **100% local, zero-LLM, sub-200 ms** Texas Hold'em No-Limit (NLHE) study engin
 - **Human-friendly exact outs explainer:** enumerates the exact cards that complete your flush or straight on Flop/Turn and flags *"dirty"* outs that simultaneously open a rival flush danger.
 - **Modo Claro UX:** displays one unambiguous action order in plain everyday Spanish on the main screen, while keeping advanced GTO/Bayes formulas (`α`, `MDF`, `Δ`, `z`) neatly tucked inside a collapsible drawer.
 
-### 6. One-Glance Offline iPhone PWA (`docs/`)
-- Full JavaScript port of the evaluator, Board-Aware Monte Carlo, 3-Layer Bayesian engine, Stack/SPR logic, Coherence Auditor, Exact Outs, Offline Training Gym, and dynamic **2–9 player Dealer rotation** (`2j` to `9j`).
-- Works 100% offline in Airplane Mode via Service Worker (`TAG v19`).
+### 6. Manual Session Recorder & `.txt` Contrast Engine (`core/contrast.py` + `docs/engine.js`)
+- **Zero-server manual study recorder (`Grabar sesión`):** toggle recording on PC (saved locally to SQLite) or on iPhone/Web (saved locally in browser memory, with 1-tap JSON export/import and clipboard copy between phone and PC).
+- Auto-captures each street snapshot on street advance or `Nueva Mano`, plus manual quick-save with optional study notes (preserved across auto-saves).
+- **Side-by-side `.txt` contrast:** matches recorded spots against real GGPoker / PokerCraft `.txt` histories (order-independent card matching), measuring **plan adherence %** (*Seguiste el plan* vs. *Te saliste del plan*), **input accuracy** (position, pot, or bet discrepancies), and **verdict-change detection** when a mis-entered number flipped the advice.
+
+### 7. One-Glance Offline iPhone PWA & Mobile `.txt` Analyzer (`docs/`)
+- Full JavaScript port of the evaluator, Board-Aware Monte Carlo, 3-Layer Bayesian engine, Stack/SPR logic, Coherence Auditor, Exact Outs, Offline Training Gym, **Manual Session Recorder**, **`.txt` Contrast Engine**, and dynamic **2–9 player Dealer rotation** (`2j` to `9j`).
+- **100% client-side offline `.txt` analyzer (`📂 .txt`):** upload GGPoker / PokerCraft `.txt` files directly on iPhone without a server to view net USD, `BB/100`, fees, street accuracy, top leaks, side-by-side contrast, and **1-tap Bayesian pool calibration** directly on the phone.
+- Works 100% offline in Airplane Mode via Service Worker (`TAG v20`).
 - Try it live: **[elcanelovzla.github.io/poker-advisor](https://elcanelovzla.github.io/poker-advisor/)**
 
 ---
@@ -53,28 +59,29 @@ A **100% local, zero-LLM, sub-200 ms** Texas Hold'em No-Limit (NLHE) study engin
 
 ```text
 poker-advisor/
-├── app.py                     # FastAPI backend (advise, trainer, history, Bayesian pool, River CFR+)
+├── app.py                     # FastAPI backend (advise, trainer, history, recorded spots, contrast, River CFR+)
 ├── desktop.py                 # Native Windows desktop launcher (pywebview + uvicorn)
 ├── core/
 │   ├── preflop_ranges.json    # 6-max & 9-max RFI / Call / 3-Bet ranges (Standard & Recreational)
 │   ├── equity.py              # Board-Aware Monte Carlo (2,000 sims with treys)
 │   ├── advisor.py             # TAG + Stack/SPR + Multi-street hand memory decision engine
 │   ├── auditor.py             # 7-point verdict coherence watchdog & exact-outs explainer
+│   ├── contrast.py            # Recorded study-spot vs. .txt hand-history contrast engine
 │   ├── trainer.py             # Offline training gym & SQLite real-leak drill engine
 │   ├── bayesian_exploit.py    # 3-Layer GTO (alpha/MDF/blockers) + Beta-Binomial + Delta engine
 │   ├── river_solver.py        # Pure-Python O(N) exact card-removal River CFR+ Nash solver
 │   ├── history_analyzer.py    # GGPoker / PokerCraft .txt parser & leak/strength coach
-│   └── history_store.py       # Local SQLite persistence, bankroll sync, Loss X-Ray & trainer belts
+│   └── history_store.py       # Local SQLite persistence, recorded sessions, bankroll sync, Loss X-Ray & trainer belts
 ├── static/
-│   └── index.html             # PC single-file UI (Calculator + Trainer Gym + History + CFR+)
+│   └── index.html             # PC single-file UI (Calculator + Recorder + Trainer Gym + History/Contrast + CFR+)
 ├── docs/                      # Standalone offline iPhone PWA (GitHub Pages)
-│   ├── index.html
-│   ├── engine.js
+│   ├── index.html             # Mobile UI (Calculator + Recorder + Trainer + Offline .txt Analyzer & Contrast)
+│   ├── engine.js              # Full client-side JS engine + .txt parser + contrast engine
 │   ├── ranges.js
-│   ├── sw.js
+│   ├── sw.js                  # Offline Service Worker cache (TAG v20)
 │   └── manifest.webmanifest
 └── tests/
-    └── test_engine.py         # 19 unit & integration tests (equity, auditor, trainer, Bayes, CFR+)
+    └── test_engine.py         # 20 unit & integration tests (equity, auditor, trainer, contrast, Bayes, CFR+)
 ```
 
 ---
@@ -113,6 +120,7 @@ Verifies:
 - Exact 3-Layer Beta-Binomial posteriors, noise-gated z-scores, and card-removal blockers.
 - River `CFR+` solver: $O(N)$ vs $O(N^2)$ exact card-removal parity (`< 1e-11`), `EV(FOLD) = $0.00`, and Nash exploitability `< 0.5%` of pot.
 - 7-point coherence watchdog, exact outs + dirty flush-danger card detection, and offline trainer spot generation/grading.
+- Manual session recording, SQLite deduplication, `.txt` vs. recorded-spot contrast (adherence, input diffs, verdict-change alerts), and REST API endpoints.
 
 ---
 

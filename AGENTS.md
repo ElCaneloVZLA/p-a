@@ -2,7 +2,7 @@
 
 ## Stack & Architecture
 - **Backend / Study Engine:** Python 3.11+ (`.venv`), FastAPI (`app.py`), desktop wrapper (`desktop.py` via `pywebview`), offline zero-LLM NLHE calculator (< 200 ms).
-- **Core modules (`core/`):** `advisor.py`, `equity.py` (Board-Aware Monte Carlo), `bayesian_exploit.py`, `river_solver.py` (CFR+), `auditor.py`, `history_analyzer.py`, `history_store.py`, `trainer.py`, `preflop_ranges.json`.
+- **Core modules (`core/`):** `advisor.py`, `equity.py` (Board-Aware Monte Carlo), `bayesian_exploit.py`, `river_solver.py` (CFR+), `auditor.py`, `contrast.py`, `history_analyzer.py`, `history_store.py`, `trainer.py`, `preflop_ranges.json`.
 - **Frontend:** `static/index.html` (local desktop/web UI) and `docs/` (standalone offline iPhone/web PWA: `index.html`, `engine.js`, `ranges.js`, `sw.js`).
 
 ## Official Commands

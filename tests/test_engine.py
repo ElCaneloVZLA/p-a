@@ -1192,6 +1192,173 @@ def test_auditor_exact_outs_and_offline_trainer(tmp_path: Path) -> None:
     assert "story_es" in payload["spot"]
 
 
+def test_recorded_spots_sqlite_contrast_and_api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify manual session recording, deduplication, exact/deviation/input-diff contrast, and API endpoints."""
+    import app as app_module
+    from core.contrast import contrast_recorded_spots
+    from core.history_analyzer import analyze_hand_histories
+    from core.history_store import HistoryStore
+
+    sample_txt = """Poker Hand #RC99001122: Hold'em No Limit ($0.50/$1.00) - 2026/12/27 19:00:00
+Table 'StudyTable' 6-max Seat #1 is the button
+Seat 1: Hero ($100.00 in chips)
+Seat 2: Villain1 ($100.00 in chips)
+Seat 3: Villain2 ($100.00 in chips)
+Villain1: posts small blind $0.50
+Villain2: posts big blind $1.00
+*** HOLE CARDS ***
+Dealt to Hero [As Ks]
+Hero: raises $2.50 to $2.50
+Villain1: folds
+Villain2: calls $1.50
+*** FLOP *** [Ad 9c 4s]
+Villain2: bets $3.00
+Hero: folds
+Uncalled bet ($3.00) returned to Villain2
+Villain2 collected $5.25 from pot
+*** SUMMARY ***
+Total pot $5.50 | Rake $0.25
+"""
+
+    report = analyze_hand_histories([sample_txt], table_profile="standard", iterations=300)
+    store = HistoryStore(db_path=tmp_path / "contrast_test.db")
+    store.save_report(report)
+
+    spots_in = [
+        # 1. Exact preflop match (reversed hero card order!) -> Hero followed RAISE
+        {
+            "id": "mob_1_PREFLOP",
+            "recorded_at": "2026-12-27 19:00:05",
+            "source": "mobile",
+            "street": "PREFLOP",
+            "position": "BTN",
+            "big_blind": 1.0,
+            "hero_cards": ["Ks", "As"],
+            "board_cards": [],
+            "pot": 1.5,
+            "bet_to_call": 1.0,
+            "recommended_action": "RAISE",
+            "recommended_size": 2.5,
+            "equity": 0.67,
+            "pot_odds": 0.4,
+            "note": "Apertura estándar",
+        },
+        # 2. Exact flop match with slightly wrong pot/pos entered -> Hero deviated (FOLD vs RAISE)
+        {
+            "id": "mob_1_FLOP",
+            "recorded_at": "2026-12-27 19:00:25",
+            "source": "mobile",
+            "street": "FLOP",
+            "position": "CO",  # wrong position recorded (real is BTN)
+            "big_blind": 1.0,
+            "hero_cards": ["As", "Ks"],
+            "board_cards": ["4s", "Ad", "9c"],  # shuffled board order
+            "pot": 20.0,  # wrong pot recorded (real is $8.50)
+            "bet_to_call": 3.0,
+            "recommended_action": "RAISE",
+            "recommended_size": 9.0,
+            "equity": 0.85,
+            "pot_odds": 0.13,
+            "note": "Me dio miedo un set",
+        },
+        # 3. Unmatched live/other-session hand
+        {
+            "id": "mob_2_PREFLOP",
+            "recorded_at": "2026-12-27 19:10:00",
+            "source": "mobile",
+            "street": "PREFLOP",
+            "position": "UTG",
+            "big_blind": 1.0,
+            "hero_cards": ["Qh", "Qd"],
+            "board_cards": [],
+            "pot": 1.5,
+            "bet_to_call": 1.0,
+            "recommended_action": "RAISE",
+            "recommended_size": 2.5,
+            "equity": 0.8,
+            "pot_odds": 0.4,
+            "note": "Partida en vivo",
+        },
+    ]
+
+    saved = store.save_recorded_spots(spots_in)
+    assert saved["saved_new"] == 3
+    assert saved["total_recorded"] == 3
+
+    # Deduplication/update check
+    updated = store.save_recorded_spots([{**spots_in[0], "note": "Nota actualizada"}])
+    assert updated["saved_new"] == 0
+    assert updated["updated"] == 1
+    assert updated["total_recorded"] == 3
+
+    contrast = store.contrast_recorded_with_history()
+    summary = contrast["summary"]
+    assert summary["total_recorded"] == 3
+    assert summary["matched_exact"] == 2
+    assert summary["unmatched"] == 1
+    assert summary["followed_count"] == 1
+    assert summary["deviated_count"] == 1
+    assert summary["adherence_pct"] == pytest.approx(50.0)
+    assert summary["input_mismatch_count"] >= 1
+
+    by_id = {it["spot_id"]: it for it in contrast["items"]}
+    assert by_id["mob_1_PREFLOP"]["adherence"] == "followed"
+    assert by_id["mob_1_FLOP"]["adherence"] == "deviated"
+    assert any("Posición distinta" in d for d in by_id["mob_1_FLOP"]["input_diffs"])
+    assert any("Bote distinto" in d for d in by_id["mob_1_FLOP"]["input_diffs"])
+    assert by_id["mob_2_PREFLOP"]["match_type"] == "unmatched"
+
+    # Direct verdict-change test
+    direct = contrast_recorded_spots(
+        [
+            {
+                "id": "vc_1",
+                "street": "RIVER",
+                "position": "BTN",
+                "hero_cards": ["Ah", "Qd"],
+                "board_cards": ["As", "Kd", "9c", "4h", "2s"],
+                "pot": 10.0,
+                "bet_to_call": 2.0,
+                "big_blind": 1.0,
+                "recommended_action": "CALL",
+            }
+        ],
+        [
+            {
+                "hand_id": "H1",
+                "street": "RIVER",
+                "position": "BTN",
+                "hero_cards": ["Qd", "Ah"],
+                "board_cards": ["2s", "4h", "9c", "Kd", "As"],
+                "pot": 10.0,
+                "bet_to_call": 15.0,
+                "big_blind": 1.0,
+                "hero_action": "CALL",
+                "recommended_action": "FOLD",
+                "status": "leak",
+            }
+        ],
+    )
+    assert direct["summary"]["verdict_changed_count"] == 1
+    assert direct["items"][0]["verdict_changed"] is True
+
+    # API tests using isolated temp SQLite store (never touches user's data/poker_history.db)
+    monkeypatch.setattr(app_module, "_HISTORY_STORE", store)
+    r_get = client.get("/api/recorded")
+    assert r_get.status_code == 200
+    assert r_get.json()["total"] == 3
+
+    r_ct = client.get("/api/contrast")
+    assert r_ct.status_code == 200
+    assert r_ct.json()["contrast"]["summary"]["matched_exact"] == 2
+
+    r_del = client.delete("/api/recorded/mob_2_PREFLOP")
+    assert r_del.status_code == 200
+    assert r_del.json()["deleted"] is True
+    assert r_del.json()["total"] == 2
+
+
+
 
 
 
