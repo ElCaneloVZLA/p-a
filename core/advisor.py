@@ -28,15 +28,31 @@ RANGES_PATH = Path(__file__).resolve().parent / "preflop_ranges.json"
 _FOUR_BET_STANDARD_EARLY = frozenset({"AA", "KK", "QQ", "AKs", "AKo"})
 _FOUR_BET_STANDARD_LATE = frozenset({"AA", "KK", "QQ", "JJ", "AKs", "AKo", "A5s"})
 _FOUR_BET_RECREATIONAL = frozenset({"AA", "KK", "QQ", "AKs", "AKo"})
+_FOUR_BET_NIT = frozenset({"AA", "KK"})
+_FOUR_BET_MANIAC = frozenset({"AA", "KK", "QQ", "JJ", "TT", "AKs", "AQs", "AKo", "AQo"})
 
 _CALL_3BET_STANDARD_OOP = frozenset({"JJ", "TT", "99", "AQs", "AJs", "KQs", "AQo"})
 _CALL_3BET_STANDARD_IP = frozenset({"JJ", "TT", "99", "88", "AQs", "AJs", "ATs", "KQs", "KJs", "QJs", "JTs", "AQo"})
 _CALL_3BET_RECREATIONAL = frozenset({"JJ", "TT", "99", "88", "77", "AQs", "AJs", "KQs", "QJs", "JTs", "AQo"})
+_CALL_3BET_NIT = frozenset({"QQ", "JJ", "TT", "AKs", "AKo"})
+_CALL_3BET_MANIAC = frozenset({"99", "88", "77", "66", "AJs", "ATs", "A9s", "KQs", "KJs", "KTs", "QJs", "QTs", "JTs", "AJo", "ATo", "KQo"})
 
 _DEFAULT_3BET_VILLAIN_RANGE = "TT+, AQs+, AKo, KQs"
+_DEFAULT_3BET_VILLAIN_RANGE_NIT = "QQ+, AKs, AKo"
+_DEFAULT_3BET_VILLAIN_RANGE_MANIAC = "77+, A8s+, ATo+, KTs+, KJo+, QJs, JTs"
 _DEFAULT_5BET_VILLAIN_RANGE = "QQ+, AKs, AKo"
+_DEFAULT_5BET_VILLAIN_RANGE_NIT = "AA, KK"
+_DEFAULT_5BET_VILLAIN_RANGE_MANIAC = "TT+, AQs+, AKo"
 _FIVE_BET_SHOVE = frozenset({"AA", "KK"})
 _FIVE_BET_CALL_STD = frozenset({"QQ", "AKs"})
+_FIVE_BET_CALL_MANIAC = frozenset({"QQ", "JJ", "AKs", "AKo"})
+
+PROFILE_NAMES_ES: dict[str, str] = {
+    "standard": "mesa normal (GGPoker)",
+    "recreational": "rival pagador (no se tira)",
+    "nit": "rival muy cerrado (Nit)",
+    "maniac": "rival maníaco (hiper-agresivo)",
+}
 
 
 def _resolve_history_range(
@@ -60,33 +76,41 @@ def _resolve_history_range(
     post_big = [e for e in events if e in {"flop_big_bet", "turn_big_bet", "river_big_bet"}]
 
     if has_pf_5bet:
+        if profile == "nit":
+            return _DEFAULT_5BET_VILLAIN_RANGE_NIT, "Bote 5-Bet vs Nit (AA, KK)", True
+        if profile == "maniac":
+            return _DEFAULT_5BET_VILLAIN_RANGE_MANIAC, "Bote 5-Bet vs Maníaco (TT+, AQs+, AK)", True
         return _DEFAULT_5BET_VILLAIN_RANGE, "Bote 5-Bet / All-in preflop (QQ+, AK)", True
 
     if post_4bets:
-        rng = "top 5%" if profile == "recreational" else "top 7%"
+        rng = "top 4%" if profile == "nit" else ("top 5%" if profile == "recreational" else ("top 12%" if profile == "maniac" else "top 7%"))
         st = "Turn" if "turn_4bet" in post_4bets else "Flop"
         return rng, f"4-Bet / All-in en {st} ({rng})", True
 
     if (has_pf_3bet and post_raises) or len(post_raises) >= 2:
-        rng = "top 8%" if profile == "recreational" else "top 10%"
+        rng = "top 6%" if profile == "nit" else ("top 8%" if profile == "recreational" else ("top 16%" if profile == "maniac" else "top 10%"))
         lbl = "Bote 3-Bet + resubida" if has_pf_3bet else "Múltiples resubidas"
         return rng, f"{lbl} ({rng})", True
 
     if post_raises:
-        rng = "top 12%" if profile == "recreational" else "top 16%"
+        rng = "top 9%" if profile == "nit" else ("top 12%" if profile == "recreational" else ("top 24%" if profile == "maniac" else "top 16%"))
         street_txt = "Turn" if "turn_raise" in post_raises else "Flop"
         return rng, f"Resubida en {street_txt} ({rng})", True
 
     if has_pf_3bet:
+        if profile == "nit":
+            return _DEFAULT_3BET_VILLAIN_RANGE_NIT, "Bote 3-Bet vs Nit (QQ+, AK)", True
+        if profile == "maniac":
+            return _DEFAULT_3BET_VILLAIN_RANGE_MANIAC, "Bote 3-Bet vs Maníaco (amplio)", True
         return _DEFAULT_3BET_VILLAIN_RANGE, "Bote 3-Bet preflop (Top 10%)", True
 
     if post_big:
-        rng = "top 30%" if profile == "recreational" else "top 22%"
+        rng = "top 14%" if profile == "nit" else ("top 30%" if profile == "recreational" else ("top 40%" if profile == "maniac" else "top 22%"))
         street_txt = "Turn" if "turn_big_bet" in post_big else "Flop"
         return rng, f"Apuesta fuerte en {street_txt} ({rng})", False
 
     if has_pf_raise:
-        rng = "top 32%" if profile == "recreational" else "top 24%"
+        rng = "top 12%" if profile == "nit" else ("top 32%" if profile == "recreational" else ("top 44%" if profile == "maniac" else "top 24%"))
         return rng, f"Rival abrió preflop ({rng})", False
 
     return None, None, False
@@ -188,6 +212,7 @@ class AdviceResult:
     spr: float | None = None
     outs_detail: dict[str, Any] | None = None
     audit: dict[str, Any] | None = None
+    read_confidence: float = 1.0
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -221,7 +246,7 @@ def calculate_pot_odds(pot: float, bet_to_call: float) -> float:
 
 
 def normalize_profile(profile: str) -> str:
-    """Normalize Spanish/English table profile labels to 'standard' or 'recreational'."""
+    """Normalize Spanish/English table profile labels to 'standard', 'recreational', 'nit', or 'maniac'."""
     key = profile.strip().lower()
     if key in {"standard", "estandar", "estándar", "tag", "regular", "normal"}:
         return "standard"
@@ -233,12 +258,37 @@ def normalize_profile(profile: str) -> str:
         "calling station",
         "calling-station",
         "station",
+        "pagador",
+        "fish",
         "recreativa/calling station",
     }:
         return "recreational"
+    if key in {"nit", "cerrado", "roca", "rock", "tight", "muy cerrado", "cerrado (nit)"}:
+        return "nit"
+    if key in {
+        "maniac",
+        "maniaco",
+        "maníaco",
+        "hiperagresivo",
+        "hiper-agresivo",
+        "lag",
+        "agresivo",
+        "loco",
+    }:
+        return "maniac"
     raise ValueError(
-        f"Perfil de mesa inválido: {profile!r}. Usa 'standard' ('estándar') o 'recreational' ('recreativa')."
+        f"Perfil de mesa inválido: {profile!r}. Usa 'standard', 'recreational', 'nit' o 'maniac'."
     )
+
+
+def _clamp_confidence(read_confidence: float | None, profile: str) -> float:
+    if profile == "standard" or read_confidence is None:
+        return 1.0
+    return max(0.25, min(1.0, float(read_confidence)))
+
+
+def _lerp(a: float, b: float, t: float) -> float:
+    return a + (b - a) * t
 
 
 def normalize_table_size(table_size: str) -> str:
@@ -444,6 +494,7 @@ class PokerAdvisor:
         stack_bb: float = 100.0,
         open_raise_to: float | None = None,
         limpers: int | None = None,
+        read_confidence: float = 1.0,
         iterations: int = 2000,
         seed: int | None = None,
     ) -> AdviceResult:
@@ -454,6 +505,7 @@ class PokerAdvisor:
 
         pos = normalize_position(position)
         profile = normalize_profile(table_profile)
+        conf = _clamp_confidence(read_confidence, profile)
         t_size = normalize_table_size(table_size)
         pot_odds = calculate_pot_odds(pot, bet_to_call)
         canonical = canonicalize_starting_hand(hero_cards)
@@ -467,63 +519,96 @@ class PokerAdvisor:
             _resolve_history_range(hand_history, profile) if street != "PREFLOP" else (None, None, False)
         )
 
-        # Narrow villain range using current-street re-raise/all-in and/or prior street hand memory
+        # Narrow villain range using current-street re-raise/all-in, rival profile, and Trust-the-Read confidence
         effective_villain_range = villain_range
         board_filter: dict[str, float] | None = None
         if effective_villain_range is None:
             pf_low = preflop_scenario.strip().lower()
             if street == "PREFLOP" and pf_low in {"vs_5bet", "5bet", "allin", "facing_5bet"}:
-                effective_villain_range = _DEFAULT_5BET_VILLAIN_RANGE
-            elif street == "PREFLOP" and pf_low in {"vs_3bet", "3bet", "facing_3bet"}:
-                effective_villain_range = _DEFAULT_3BET_VILLAIN_RANGE
-            elif street != "PREFLOP" and eff_raise_level >= 2 and bet_to_call > 0:
-                effective_villain_range = "top 5%" if profile == "recreational" else "top 7%"
-                board_filter = {"air_weight": 0.08, "draw_weight": 0.65, "underpair_weight": 0.15}
-            elif street != "PREFLOP" and eff_raise_level == 1 and bet_to_call > 0:
-                if prior_reraise:
-                    effective_villain_range = "top 8%" if profile == "recreational" else "top 10%"
+                if profile == "nit" and conf >= 0.70:
+                    effective_villain_range = _DEFAULT_5BET_VILLAIN_RANGE_NIT
+                elif profile == "maniac" and conf >= 0.70:
+                    effective_villain_range = _DEFAULT_5BET_VILLAIN_RANGE_MANIAC
                 else:
-                    effective_villain_range = "top 12%" if profile == "recreational" else "top 18%"
+                    effective_villain_range = _DEFAULT_5BET_VILLAIN_RANGE
+            elif street == "PREFLOP" and pf_low in {"vs_3bet", "3bet", "facing_3bet"}:
+                if profile == "nit" and conf >= 0.70:
+                    effective_villain_range = _DEFAULT_3BET_VILLAIN_RANGE_NIT
+                elif profile == "maniac" and conf >= 0.70:
+                    effective_villain_range = _DEFAULT_3BET_VILLAIN_RANGE_MANIAC
+                else:
+                    effective_villain_range = _DEFAULT_3BET_VILLAIN_RANGE
+            elif street != "PREFLOP" and eff_raise_level >= 2 and bet_to_call > 0:
+                base_pct = 7.0
+                target_pct = 4.0 if profile == "nit" else (5.0 if profile == "recreational" else (14.0 if profile == "maniac" else 7.0))
+                effective_villain_range = f"top {round(_lerp(base_pct, target_pct, conf))}%"
+                air_target = 0.03 if profile == "nit" else (0.18 if profile == "maniac" else 0.08)
+                board_filter = {"air_weight": _lerp(0.08, air_target, conf), "draw_weight": 0.65, "underpair_weight": 0.15}
+            elif street != "PREFLOP" and eff_raise_level == 1 and bet_to_call > 0:
+                base_pct = 10.0 if prior_reraise else 18.0
+                if profile == "nit":
+                    target_pct = 6.0 if prior_reraise else 9.0
+                    air_target = 0.04
+                elif profile == "recreational":
+                    target_pct = 8.0 if prior_reraise else 12.0
+                    air_target = 0.08
+                elif profile == "maniac":
+                    target_pct = 18.0 if prior_reraise else 28.0
+                    air_target = 0.28 if street == "FLOP" else 0.22
+                else:
+                    target_pct = base_pct
+                    air_target = 0.12 if street == "FLOP" else 0.08
+                effective_villain_range = f"top {round(_lerp(base_pct, target_pct, conf))}%"
+                std_air = 0.12 if street == "FLOP" else 0.08
                 board_filter = {
-                    "air_weight": 0.12 if street == "FLOP" else 0.08,
+                    "air_weight": _lerp(std_air, air_target, conf),
                     "draw_weight": 0.75 if street != "RIVER" else 0.15,
                     "underpair_weight": 0.25 if street == "FLOP" else 0.10,
                 }
             elif street != "PREFLOP" and hist_range is not None:
                 effective_villain_range = hist_range
                 if bet_to_call > 0:
+                    std_air = 0.22 if street == "FLOP" else (0.16 if street == "TURN" else 0.12)
+                    air_target = (
+                        std_air * 0.35 if profile == "nit"
+                        else (min(0.45, std_air * 1.8) if profile == "maniac" else std_air)
+                    )
                     board_filter = {
-                        "air_weight": 0.22 if street == "FLOP" else (0.16 if street == "TURN" else 0.12),
+                        "air_weight": _lerp(std_air, air_target, conf),
                         "draw_weight": 0.85 if street != "RIVER" else 0.18,
                         "underpair_weight": 0.40 if street == "FLOP" else (0.22 if street == "TURN" else 0.10),
                     }
             elif street != "PREFLOP" and bet_to_call > 0:
-                # Board-Aware Monte Carlo calibrated to real $0.50/$1 (~29% VPIP) tables:
-                # Filter villain betting combos against the actual board with realistic bluff frequencies.
+                # Board-Aware Monte Carlo calibrated to real GGPoker tables + 4 profiles with Trust-the-Read blending
                 pot_before_bet = max(pot - bet_to_call, big_blind)
                 bet_ratio = bet_to_call / pot_before_bet
                 is_big = bet_ratio >= 0.65
+                std_pct = 24.0 if (street == "RIVER" and is_big) else (30.0 if is_big else 38.0)
+                std_air = (0.24 if is_big else 0.32) if street == "FLOP" else (
+                    (0.16 if is_big else 0.22) if street == "TURN" else (0.13 if is_big else 0.18)
+                )
                 if profile == "recreational":
-                    effective_villain_range = "top 40%" if is_big else "top 50%"
-                    air_w = 0.24 if street == "FLOP" else (0.16 if street == "TURN" else 0.10)
+                    target_pct = 40.0 if is_big else 50.0
+                    target_air = 0.24 if street == "FLOP" else (0.16 if street == "TURN" else 0.10)
+                elif profile == "nit":
+                    target_pct = 11.0 if is_big else 16.0
+                    target_air = 0.08 if street == "FLOP" else (0.05 if street == "TURN" else 0.04)
+                elif profile == "maniac":
+                    target_pct = 48.0 if is_big else 58.0
+                    target_air = 0.44 if street == "FLOP" else (0.38 if street == "TURN" else 0.34)
                 else:
-                    if street == "RIVER" and is_big:
-                        effective_villain_range = "top 24%"
-                    elif is_big:
-                        effective_villain_range = "top 30%"
-                    else:
-                        effective_villain_range = "top 38%"
-                    if street == "FLOP":
-                        air_w = 0.24 if is_big else 0.32
-                    elif street == "TURN":
-                        air_w = 0.16 if is_big else 0.22
-                    else:
-                        air_w = 0.13 if is_big else 0.18
+                    target_pct = std_pct
+                    target_air = std_air
+                effective_villain_range = f"top {round(_lerp(std_pct, target_pct, conf))}%"
                 board_filter = {
-                    "air_weight": air_w,
-                    "draw_weight": 0.85 if street != "RIVER" else 0.18,
+                    "air_weight": _lerp(std_air, target_air, conf),
+                    "draw_weight": 0.85 if street != "RIVER" else (0.28 if profile == "maniac" else 0.18),
                     "underpair_weight": 0.45 if street == "FLOP" else (0.25 if street == "TURN" else 0.10),
                 }
+            elif street != "PREFLOP" and bet_to_call == 0 and profile == "nit" and conf >= 0.70:
+                effective_villain_range = "top 18%"
+            elif street != "PREFLOP" and bet_to_call == 0 and profile == "maniac" and conf >= 0.70:
+                effective_villain_range = "top 50%"
 
         eq_res = calculate_equity_detailed(
             hero_cards=hero_cards,
@@ -559,6 +644,7 @@ class PokerAdvisor:
                 stack_bb=max(0.5, float(stack_bb)),
                 open_raise_to=open_raise_to,
                 limpers=limpers,
+                read_confidence=conf,
                 t0=t0,
             )
 
@@ -581,6 +667,7 @@ class PokerAdvisor:
             implied_odds=implied_odds,
             bayesian_pool=bayesian_pool,
             stack_bb=max(0.5, float(stack_bb)),
+            read_confidence=conf,
             equity=equity,
             win_rate=eq_res.win_rate,
             tie_rate=eq_res.tie_rate,
@@ -612,13 +699,16 @@ class PokerAdvisor:
         stack_bb: float,
         open_raise_to: float | None,
         limpers: int | None,
+        read_confidence: float,
         t0: float,
     ) -> AdviceResult:
         pos_ranges = self.ranges[t_size][profile][pos]
         pos_pcts = self.range_pcts[t_size][profile][pos]
+        std_ranges = self.ranges[t_size]["standard"][pos]
         prof_meta = self.metadata["profiles"][profile]
-        prof_name = "mesa recreativa (rivales pagadores)" if profile == "recreational" else "mesa estándar"
+        prof_name = PROFILE_NAMES_ES.get(profile, "mesa normal")
         pos_es = POSITION_LABELS_ES[pos]
+        low_conf = profile != "standard" and read_confidence < 0.70
 
         scen = preflop_scenario.strip().lower()
         is_vs_3bet = False
@@ -654,8 +744,10 @@ class PokerAdvisor:
                     f"Paga o mete todas tus fichas (All-in) por valor máximo "
                     f"(mínimo requerido: {pot_odds * 100:.1f}%)."
                 )
-            elif (canonical in _FIVE_BET_CALL_STD and profile == "standard" and equity >= pot_odds - 0.02) or (
-                equity >= pot_odds + 0.02
+            elif (
+                (canonical in _FIVE_BET_CALL_STD and profile == "standard" and equity >= pot_odds - 0.02)
+                or (canonical in _FIVE_BET_CALL_MANIAC and profile == "maniac" and read_confidence >= 0.70 and equity >= pot_odds - 0.04)
+                or (profile != "nit" and equity >= pot_odds + 0.02)
             ):
                 action = "CALL"
                 suggested_size = None
@@ -682,7 +774,13 @@ class PokerAdvisor:
                 )
         elif is_vs_3bet:
             is_ip = pos in {"CO", "BTN"}
-            if profile == "recreational":
+            if profile == "nit" and not low_conf:
+                four_bet_set = _FOUR_BET_NIT
+                call_3bet_set = _CALL_3BET_NIT
+            elif profile == "maniac" and not low_conf:
+                four_bet_set = _FOUR_BET_MANIAC
+                call_3bet_set = _CALL_3BET_MANIAC
+            elif profile == "recreational":
                 four_bet_set = _FOUR_BET_RECREATIONAL
                 call_3bet_set = _CALL_3BET_RECREATIONAL
             else:
@@ -752,8 +850,9 @@ class PokerAdvisor:
                     f"retírate disciplinado (FOLD)."
                 )
         elif is_rfi:
-            rfi_set = pos_ranges["rfi"]
-            rfi_pct = pos_pcts["rfi"]
+            # Trust the Read: at low confidence (<70%), avoid wide unverified steals vs suspected Nit
+            rfi_set = std_ranges["rfi"] if (low_conf and profile == "nit") else pos_ranges["rfi"]
+            rfi_pct = self.range_pcts[t_size]["standard"][pos]["rfi"] if (low_conf and profile == "nit") else pos_pcts["rfi"]
             base_mult = float(prof_meta["open_size_bb"][pos])
             if stack_bb <= 25.0:
                 base_mult = min(base_mult, 2.2)
@@ -809,6 +908,14 @@ class PokerAdvisor:
         else:
             three_bet_set = pos_ranges["three_bet"]
             call_set = pos_ranges["call"]
+            if low_conf:
+                # Trust the Read (<70%): stay disciplined without extreme light 3-bets or reckless calls
+                if profile == "maniac":
+                    three_bet_set = std_ranges["three_bet"] | (pos_ranges["three_bet"] & std_ranges["call"])
+                    call_set = std_ranges["call"] | (pos_ranges["three_bet"] - three_bet_set)
+                elif profile == "nit":
+                    three_bet_set = pos_ranges["three_bet"]
+                    call_set = pos_ranges["call"] | (std_ranges["call"] & {"QQ", "JJ", "TT", "AQs", "AJs", "KQs", "AQo"})
             tb_pct = pos_pcts["three_bet"]
             call_pct = pos_pcts["call"]
             is_ip = pos in {"CO", "BTN"}
@@ -933,7 +1040,11 @@ class PokerAdvisor:
             base_size_label=suggested_label,
             profile=profile,
             bayesian_pool=bayesian_pool,
+            read_confidence=read_confidence,
         )
+
+        if low_conf:
+            line2 = f"{line2} (Confianza {round(read_confidence * 100)}%: ajuste moderado hasta confirmar al rival)."
 
         explanation = f"{line1}\n{line2}"
         verdict_audit = audit_verdict(
@@ -981,6 +1092,7 @@ class PokerAdvisor:
             spr=round((stack_bb * big_blind) / max(pot, big_blind), 2),
             outs_detail=None,
             audit=verdict_audit,
+            read_confidence=round(read_confidence, 2),
         )
 
     def _advise_postflop(
@@ -1004,6 +1116,7 @@ class PokerAdvisor:
         implied_odds: bool | None,
         bayesian_pool: dict[str, Any] | None,
         stack_bb: float,
+        read_confidence: float,
         equity: float,
         win_rate: float,
         tie_rate: float,
@@ -1012,13 +1125,14 @@ class PokerAdvisor:
         t0: float,
     ) -> AdviceResult:
         analysis = analyze_postflop_hand(hero_cards, board_cards)
-        prof_name = "rivales recreativos (pagan de más)" if profile == "recreational" else "mesa estándar"
+        prof_name = PROFILE_NAMES_ES.get(profile, "mesa normal")
         pos_es = POSITION_LABELS_ES[pos]
         base_pot = max(pot, big_blind)
         stack_chips = stack_bb * big_blind
         spr = round(stack_chips / base_pot, 2)
         facing_raise = raise_level >= 1
         facing_4bet = raise_level >= 2
+        conf = _clamp_confidence(read_confidence, profile)
 
         # Implied odds bonus only before River, when holding a strong draw at a reasonable price (none vs 4-bet all-in)
         if bet_to_call <= 0 or street == "RIVER" or implied_odds is False or facing_4bet:
@@ -1043,7 +1157,20 @@ class PokerAdvisor:
                 realization = 0.92
 
         realized_equity = equity * realization
-        effective_equity = realized_equity + implied_bonus
+        # Profile-aware postflop exploit margin damped by Trust-the-Read confidence
+        profile_call_shift = 0.0
+        if bet_to_call > 0:
+            if profile == "nit":
+                # Nits massively under-bluff postflop: demand higher equity before paying off
+                base_pen = 0.08 if (street in {"TURN", "RIVER"} or facing_raise) else 0.05
+                profile_call_shift = -base_pen * conf
+            elif profile == "maniac":
+                # Maniacs heavily over-bluff: defend pairs and strong Ace-high more often
+                if analysis.rank_class <= 8 or (analysis.rank_class == 9 and num_opponents == 1):
+                    base_bon = 0.06 if (street in {"TURN", "RIVER"} and not facing_4bet) else 0.04
+                    profile_call_shift = base_bon * conf
+
+        effective_equity = realized_equity + implied_bonus + profile_call_shift
         edge_pct = (equity - pot_odds) * 100.0
 
         hero_norm_ranks = [normalize_card(c)[0] for c in hero_cards]
@@ -1101,6 +1228,78 @@ class PokerAdvisor:
                         f"Contra {prof_name} los faroles no funcionan porque rara vez se retiran: "
                         f"pasa gratis (CHECK) y controla el bote."
                     )
+            elif profile == "nit":
+                # Nits fold ~63-71% on Flop/Turn: attack unclaimed pots smaller/wider, value-bet medium cleanly
+                nit_stab_eq = _lerp(0.54, 0.36, conf)
+                if equity >= 0.68 and not is_unpaired_air:
+                    size = round(base_pot * 0.60, 2)
+                    action = "RAISE"
+                    suggested_size = size
+                    suggested_label = f"{_fmt_num(size)} (60% del bote)"
+                    line1 = (
+                        f"{street}: Tu mano ({analysis.category_es}) domina con {equity * 100:.1f}% frente a {prof_name}."
+                    )
+                    line2 = (
+                        f"Apuesta {_fmt_num(size)} (60% del bote) para cobrar valor sin espantar a un rival tan cerrado."
+                    )
+                elif (
+                    (equity >= 0.50 and not is_unpaired_air)
+                    or (street in {"FLOP", "TURN"} and num_opponents == 1 and (analysis.draw_outs >= 4 or equity >= nit_stab_eq))
+                ):
+                    size = round(base_pot * 0.45, 2)
+                    action = "RAISE"
+                    suggested_size = size
+                    suggested_label = f"{_fmt_num(size)} (45% del bote — presión a Nit)"
+                    line1 = (
+                        f"{street}: Nadie apostó contra {prof_name} ({analysis.category_es}, {equity * 100:.1f}%)."
+                    )
+                    line2 = (
+                        f"Un jugador muy cerrado se tira demasiado cuando falla la mesa: apuesta {_fmt_num(size)} (45%) para llevarte el bote barato."
+                    )
+                else:
+                    action = "CHECK"
+                    suggested_size = None
+                    suggested_label = None
+                    line1 = (
+                        f"{street}: Tu mano ({analysis.category_es}) tiene {equity * 100:.1f}% en bote de {_fmt_num(pot)}."
+                    )
+                    line2 = (
+                        f"Pasa gratis (CHECK) y ahorra fichas sin forzar el bote contra {prof_name}."
+                    )
+            elif profile == "maniac":
+                # Maniacs over-bluff when checked to: value-bet strong hands big, check medium bluff-catchers to induce!
+                if equity >= 0.66 and not is_unpaired_air:
+                    size = round(base_pot * 0.78, 2)
+                    action = "RAISE"
+                    suggested_size = size
+                    suggested_label = f"{_fmt_num(size)} (78% del bote — valor)"
+                    line1 = (
+                        f"{street}: Tu mano ({analysis.category_es}) domina con {equity * 100:.1f}% contra {prof_name}."
+                    )
+                    line2 = (
+                        f"Apuesta fuerte {_fmt_num(size)} (78%): un maníaco paga y resube con mucho menos."
+                    )
+                elif analysis.has_strong_draw and equity >= 0.45 and num_opponents == 1:
+                    size = round(base_pot * 0.55, 2)
+                    action = "RAISE"
+                    suggested_size = size
+                    suggested_label = f"{_fmt_num(size)} (55% del bote)"
+                    line1 = (
+                        f"{street}: Proyecto muy fuerte ({analysis.category_es}, {equity * 100:.1f}%) contra {prof_name}."
+                    )
+                    line2 = (
+                        f"Construye bote apostando {_fmt_num(size)} (55%) con mucha probabilidad de mejorar."
+                    )
+                else:
+                    action = "CHECK"
+                    suggested_size = None
+                    suggested_label = None
+                    line1 = (
+                        f"{street}: Tu mano ({analysis.category_es}) tiene {equity * 100:.1f}% frente a {prof_name}."
+                    )
+                    line2 = (
+                        f"Pasa gratis (CHECK) para controlar el bote y dejar que el rival hiper-agresivo farolee solo."
+                    )
             else:
                 if equity >= 0.68 and not is_unpaired_air:
                     size = round(base_pot * 0.70, 2)
@@ -1155,14 +1354,25 @@ class PokerAdvisor:
             )
             # Pure unimproved air (High Card or playing only a board pair with no strong draw)
             # facing a real postflop bet: vs a betting villain range, calling with air is -EV.
-            pure_air_fold = is_unpaired_air and (
+            pure_air_fold = is_unpaired_air and not (profile == "maniac" and conf >= 0.70 and has_ace_high and pot_odds <= 0.30 and num_opponents == 1) and (
                 (street in {"TURN", "RIVER"} and not analysis.has_strong_draw and not has_ace_high and pot_odds >= 0.16)
                 or (street in {"TURN", "RIVER"} and not analysis.has_strong_draw and has_ace_high and pot_odds >= 0.28 and equity < pot_odds + 0.12)
                 or (street == "FLOP" and analysis.draw_outs < 4 and not has_ace_high and num_opponents >= 2 and pot_odds >= 0.16)
                 or (street == "FLOP" and analysis.draw_outs < 4 and not has_ace_high and pot_odds >= 0.22)
                 or (street == "FLOP" and analysis.draw_outs < 4 and has_ace_high and pot_odds >= 0.28 and equity < pot_odds + 0.12)
             )
-            if effective_equity < pot_odds or single_pair_4bet_fold or pure_air_fold:
+            # Nit postflop raise/big-bet discipline: one-pair hands bleed massive money paying off a Nit's heavy aggression
+            nit_agg_fold = (
+                profile == "nit"
+                and conf >= 0.70
+                and analysis.rank_class >= 8
+                and not analysis.has_strong_draw
+                and (
+                    (facing_raise and pot_odds >= 0.22 and equity < pot_odds + 0.14)
+                    or (street in {"TURN", "RIVER"} and pot_odds >= 0.30 and not analysis.is_top_or_overpair and equity < pot_odds + 0.10)
+                )
+            )
+            if effective_equity < pot_odds or single_pair_4bet_fold or pure_air_fold or nit_agg_fold:
                 action = "FOLD"
                 suggested_size = None
                 suggested_label = None
@@ -1180,6 +1390,14 @@ class PokerAdvisor:
                     line2 = (
                         f"Con una sola pareja vas casi siempre dominado ante fuerza extrema en {street}: "
                         f"haz FOLD disciplinado y protege tu stack."
+                    )
+                elif nit_agg_fold:
+                    line1 = (
+                        f"{ctx} contra {prof_name}: Un jugador muy cerrado casi nunca apuesta/resube fuerte de farol "
+                        f"en {street} (tu {analysis.category_es} suele ir dominada frente a Doble pareja o Trío)."
+                    )
+                    line2 = (
+                        f"Pagarle manos monstruosas a un Nit es la fuga más cara del póker: haz FOLD disciplinado."
                     )
                 elif pure_air_fold:
                     line1 = (
@@ -1204,23 +1422,20 @@ class PokerAdvisor:
             else:
                 if facing_4bet:
                     should_raise_rec = profile == "recreational" and equity >= 0.75 and analysis.rank_class <= 6
-                    should_raise_std = profile == "standard" and equity >= 0.72 and analysis.rank_class <= 6
+                    should_raise_std = profile in {"standard", "nit", "maniac"} and equity >= 0.72 and analysis.rank_class <= 6
                 elif facing_raise or prior_reraise:
                     should_raise_rec = profile == "recreational" and equity >= 0.74 and analysis.rank_class <= 7
-                    should_raise_std = profile == "standard" and (
-                        (equity >= 0.72 and analysis.rank_class <= 7)
-                        or (street == "FLOP" and analysis.draw_outs >= 12 and equity >= 0.50)
+                    should_raise_std = (
+                        (profile == "standard" and ((equity >= 0.72 and analysis.rank_class <= 7) or (street == "FLOP" and analysis.draw_outs >= 12 and equity >= 0.50)))
+                        or (profile == "nit" and equity >= 0.78 and analysis.rank_class <= 6)
+                        or (profile == "maniac" and equity >= 0.74 and analysis.rank_class <= 7)
                     )
                 else:
                     should_raise_rec = profile == "recreational" and equity >= 0.72 and analysis.rank_class <= 8
-                    should_raise_std = profile == "standard" and (
-                        equity >= 0.70
-                        or (
-                            street == "FLOP"
-                            and analysis.draw_outs >= 12
-                            and equity >= 0.45
-                            and bet_to_call <= 0.6 * max(pot, 0.01)
-                        )
+                    should_raise_std = (
+                        (profile == "standard" and (equity >= 0.70 or (street == "FLOP" and analysis.draw_outs >= 12 and equity >= 0.45 and bet_to_call <= 0.6 * max(pot, 0.01))))
+                        or (profile == "nit" and equity >= 0.76 and analysis.rank_class <= 7)
+                        or (profile == "maniac" and equity >= 0.78 and analysis.rank_class <= 7)
                     )
 
                 if should_raise_rec or should_raise_std:
@@ -1310,6 +1525,7 @@ class PokerAdvisor:
             base_size_label=suggested_label,
             profile=profile,
             bayesian_pool=bayesian_pool,
+            read_confidence=conf,
         )
 
         # When Bayesian Pool evidence is provided & armed (|z| clears noise), apply Layer-3 calibrated exploit
@@ -1355,6 +1571,8 @@ class PokerAdvisor:
             suggested_label = None
 
         outs_detail = explain_exact_outs(hero_cards, board_cards)
+        if profile != "standard" and conf < 0.99:
+            line2 = f"{line2} (Confianza {round(conf * 100)}%: ajuste amortiguado)."
         explanation = f"{line1}\n{line2}"
         verdict_audit = audit_verdict(
             street=street,
@@ -1401,6 +1619,7 @@ class PokerAdvisor:
             spr=spr,
             outs_detail=outs_detail,
             audit=verdict_audit,
+            read_confidence=round(conf, 2),
         )
 
 
@@ -1427,6 +1646,7 @@ def advise(
     stack_bb: float = 100.0,
     open_raise_to: float | None = None,
     limpers: int | None = None,
+    read_confidence: float = 1.0,
     iterations: int = 2000,
     seed: int | None = None,
 ) -> AdviceResult:
@@ -1451,6 +1671,7 @@ def advise(
         stack_bb=stack_bb,
         open_raise_to=open_raise_to,
         limpers=limpers,
+        read_confidence=read_confidence,
         iterations=iterations,
         seed=seed,
     )

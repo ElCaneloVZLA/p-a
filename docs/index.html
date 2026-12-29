@@ -7,33 +7,41 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Poker Advisor" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="theme-color" content="#0b111b" />
-  <title>Poker Advisor — Local NLHE Study Engine & Offline Trainer</title>
+  <meta name="theme-color" content="#08080a" />
+  <title>Poker Advisor — Private Club NLHE</title>
   <meta name="description" content="100% local, offline NLHE poker study engine (<50ms): 3-Layer GTO + Bayesian Exploit model, manual session recorder, client-side .txt analyzer & contrast, exact outs, and offline training gym (MIT)." />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="Poker Advisor — Local NLHE Study Engine & Offline .txt Analyzer (TAG v21)" />
+  <meta property="og:title" content="Poker Advisor — Private Club NLHE Study Engine (v23)" />
   <meta property="og:description" content="Board-Aware Monte Carlo (<50ms), 3-Layer GTO + Bayes, River CFR+ Nash solver, manual session recorder, offline mobile .txt analyzer & contrast, exact outs, and training gym. 100% Open Source (MIT)." />
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:creator" content="@ElCaneloVZLA" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="preconnect" href="https://api.fontshare.com" />
+  <link href="https://api.fontshare.com/v2/css?f[]=satoshi@300,400,500,700,900&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #0b111b;
-      --panel: #131c2b;
-      --panel-alt: #19253a;
-      --border: #263650;
-      --text: #eef3fb;
-      --muted: #9db0cc;
-      --subtle: #788ba8;
-      --accent: #38bdf8;
-      --gold: #f59e0b;
+      --bg: #08080a;
+      --bg-elev: #111115;
+      --panel: rgba(21, 21, 26, 0.68);
+      --panel-alt: rgba(32, 32, 39, 0.56);
+      --glass-inset: rgba(11, 11, 14, 0.64);
+      --border: rgba(255, 255, 255, 0.085);
+      --specular: rgba(255, 255, 255, 0.09);
+      --text: #f5f2eb;
+      --muted: #a6a198;
+      --subtle: #757068;
+      --accent: #d6b986;
+      --accent-soft: #ead8b8;
+      --accent-dim: rgba(214, 185, 134, 0.14);
+      --accent-border: rgba(214, 185, 134, 0.38);
+      --gold: #e6b85c;
       --fold: #ef4444;
       --check: #3b82f6;
       --call: #f59e0b;
       --raise: #10b981;
-      --spade: #e2e8f0;
+      --spade: #edeae3;
       --heart: #fb7185;
       --diamond: #38bdf8;
       --club: #34d399;
@@ -1456,14 +1464,616 @@
       border-color: var(--accent);
       color: #ffffff;
     }
+
+    .m-conf-row {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 5px;
+      padding: 5px 8px;
+      border-radius: 8px;
+      background: rgba(99, 102, 241, 0.10);
+      border: 1px solid rgba(99, 102, 241, 0.30);
+      font-size: 0.68rem;
+      color: #e0e7ff;
+    }
+    .m-conf-row.show { display: flex; flex-wrap: wrap; }
+    .m-conf-pills { display: flex; gap: 4px; }
+    .m-conf-pill {
+      padding: 3px 7px;
+      font-size: 0.66rem;
+      font-weight: 800;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #0d1522;
+      color: var(--muted);
+    }
+    .m-conf-pill.active {
+      background: rgba(99, 102, 241, 0.28);
+      border-color: #818cf8;
+      color: #ffffff;
+    }
+    .m-wiz-box {
+      display: none;
+      margin-top: 6px;
+      padding: 8px 9px;
+      border-radius: 9px;
+      background: #0d1626;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      font-size: 0.7rem;
+    }
+    .m-wiz-box.open { display: block; }
+    .m-wiz-opts { display: flex; gap: 4px; flex-wrap: wrap; margin: 4px 0 6px; }
+    .m-wiz-opt {
+      padding: 3px 7px;
+      font-size: 0.66rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #131f33;
+      color: #cbd5e1;
+    }
+    .m-wiz-opt.active {
+      background: rgba(56, 189, 248, 0.24);
+      border-color: #38bdf8;
+      color: #ffffff;
+      font-weight: 800;
+    }
+    .m-cfr-btn {
+      display: none;
+      padding: 3px 8px;
+      font-size: 0.68rem;
+      font-weight: 800;
+      border-radius: 6px;
+      background: rgba(129, 140, 248, 0.18);
+      border: 1px solid rgba(129, 140, 248, 0.5);
+      color: #e0e7ff;
+    }
+    .m-cfr-row {
+      display: grid;
+      grid-template-columns: 110px 1fr 68px;
+      gap: 6px;
+      align-items: center;
+      margin: 5px 0;
+      font-size: 0.75rem;
+    }
+    .m-cfr-track { height: 8px; border-radius: 99px; background: rgba(8, 8, 10, 0.85); overflow: hidden; }
+    .m-cfr-fill { height: 100%; background: linear-gradient(90deg, #d6b986, #34d399); }
+
+    /* === OBSIDIAN CHAMPAGNE LIQUID GLASS THEME (iPhone PWA v23) === */
+    html, body {
+      font-family: 'Satoshi', -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif;
+      font-weight: 400;
+      -webkit-font-smoothing: antialiased;
+      background-color: var(--bg);
+      color: var(--text);
+    }
+
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse 80% 42% at 88% -4%, rgba(214, 185, 134, 0.16) 0%, rgba(214, 185, 134, 0.04) 46%, transparent 74%),
+        radial-gradient(ellipse 60% 36% at 8% 12%, rgba(16, 185, 129, 0.055) 0%, transparent 65%),
+        var(--bg);
+    }
+
+    header {
+      border-bottom: 1px solid rgba(214, 185, 134, 0.14);
+    }
+
+    .brand-badge {
+      font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+      background: linear-gradient(145deg, rgba(214, 185, 134, 0.2), rgba(164, 132, 78, 0.06));
+      border: 1px solid rgba(214, 185, 134, 0.42);
+      color: var(--accent-soft);
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      border-radius: 999px;
+      padding: 3px 7px;
+      box-shadow: inset 0 1px 0 rgba(255, 245, 224, 0.18);
+    }
+
+    .brand h1 {
+      font-weight: 300;
+      letter-spacing: -0.025em;
+      color: #faf7f2;
+    }
+
+    .brand small {
+      font-weight: 400;
+      color: var(--subtle);
+    }
+
+    /* Liquid Glass Surfaces (preserving exact mobile padding & heights!) */
+    .card-panel,
+    .modal-card {
+      background: linear-gradient(155deg, rgba(28, 28, 35, 0.68), rgba(14, 14, 18, 0.64));
+      backdrop-filter: blur(20px) saturate(135%);
+      -webkit-backdrop-filter: blur(20px) saturate(135%);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: inset 0 1px 0 var(--specular), 0 10px 28px rgba(0, 0, 0, 0.45);
+    }
+
+    button {
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      background: rgba(255, 255, 255, 0.038);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+    }
+
+    .btn-glossary,
+    .btn-hist-toggle {
+      border-color: rgba(214, 185, 134, 0.36);
+      background: rgba(214, 185, 134, 0.1);
+      color: var(--accent-soft);
+    }
+
+    .btn-hist-toggle.on {
+      border-color: var(--accent);
+      background: rgba(214, 185, 134, 0.24);
+      color: #faf6ee;
+    }
+
+    .btn-train-toggle.on {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: rgba(52, 211, 153, 0.6);
+      color: #a7f3d0;
+    }
+
+    .btn-reset {
+      border-color: rgba(239, 68, 68, 0.4);
+      background: rgba(239, 68, 68, 0.11);
+      color: #fca5a5;
+    }
+
+    .mh-btn-primary,
+    .mt-next {
+      background: linear-gradient(135deg, #e7cfa3, #c4a062);
+      color: #12100b;
+      border: 1px solid rgba(255, 244, 220, 0.34);
+      font-weight: 600;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    }
+
+    .bb-select {
+      background: rgba(214, 185, 134, 0.09) !important;
+      border: 1px solid rgba(214, 185, 134, 0.32) !important;
+      color: var(--accent-soft) !important;
+      font-weight: 500 !important;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .bb-select option,
+    select option {
+      background: #141418;
+      color: var(--text);
+    }
+
+    .ios-banner {
+      background: rgba(214, 185, 134, 0.11);
+      border-color: rgba(214, 185, 134, 0.34);
+      color: var(--accent-soft);
+    }
+
+    /* Matte Obsidian VIP Verdict Card */
+    .verdict-hero {
+      border-radius: 12px;
+      border: 1px solid rgba(214, 185, 134, 0.28);
+      background: linear-gradient(155deg, rgba(22, 22, 27, 0.9), rgba(9, 9, 12, 0.96));
+      box-shadow: inset 0 1px 0 rgba(234, 216, 184, 0.14), 0 8px 22px rgba(0, 0, 0, 0.46);
+    }
+
+    .verdict-hero.action-FOLD {
+      border-color: rgba(239, 68, 68, 0.65);
+      background: linear-gradient(155deg, rgba(239, 68, 68, 0.16), rgba(11, 11, 14, 0.95) 68%);
+    }
+
+    .verdict-hero.action-CHECK {
+      border-color: rgba(59, 130, 246, 0.65);
+      background: linear-gradient(155deg, rgba(59, 130, 246, 0.16), rgba(11, 11, 14, 0.95) 68%);
+    }
+
+    .verdict-hero.action-CALL {
+      border-color: rgba(245, 158, 11, 0.68);
+      background: linear-gradient(155deg, rgba(245, 158, 11, 0.16), rgba(11, 11, 14, 0.95) 68%);
+    }
+
+    .verdict-hero.action-RAISE {
+      border-color: rgba(16, 185, 129, 0.68);
+      background: linear-gradient(155deg, rgba(16, 185, 129, 0.17), rgba(11, 11, 14, 0.95) 68%);
+    }
+
+    .verdict-main {
+      font-weight: 400;
+      letter-spacing: -0.02em;
+    }
+
+    .verdict-size-pill {
+      font-weight: 500;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+      background: rgba(16, 185, 129, 0.14);
+      border-color: rgba(52, 211, 153, 0.42);
+    }
+
+    .v-subline {
+      font-weight: 400;
+      color: var(--accent-soft);
+    }
+
+    .mini-stat {
+      background: rgba(10, 10, 14, 0.68);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+    }
+
+    .mini-stat .ml,
+    .step-title,
+    .q-label,
+    .slot-group-label,
+    .mh-kpi .kl {
+      font-weight: 500;
+      letter-spacing: 0.05em;
+    }
+
+    .q-label {
+      letter-spacing: 0.01em;
+    }
+
+    .mini-stat .mv,
+    .mh-kpi .kv,
+    .pot-pill,
+    .mqe-field input,
+    .seats-ctrl span {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mini-stat .mv,
+    .mh-kpi .kv {
+      font-weight: 400;
+      letter-spacing: -0.02em;
+    }
+
+    .bar-track {
+      background: rgba(8, 8, 10, 0.85);
+      border-color: rgba(255, 255, 255, 0.08);
+    }
+
+    .bar-fill {
+      background: linear-gradient(90deg, #d6b986, #10b981);
+    }
+
+    .bar-marker {
+      background: #f5e6c8;
+    }
+
+    .v-meta-line {
+      font-weight: 500;
+    }
+
+    .plain-order-mobile {
+      background: rgba(255, 255, 255, 0.036);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      color: var(--text);
+      font-weight: 400;
+    }
+
+    .plain-order-mobile b {
+      font-weight: 600;
+    }
+
+    .plain-order-next {
+      color: var(--accent-soft);
+      font-weight: 500;
+    }
+
+    .outs-pill {
+      background: rgba(214, 185, 134, 0.1);
+      border: 1px solid rgba(214, 185, 134, 0.34);
+      color: var(--accent-soft);
+      font-weight: 500;
+    }
+
+    .m-cfr-btn {
+      background: rgba(214, 185, 134, 0.14);
+      border: 1px solid rgba(214, 185, 134, 0.45);
+      color: var(--accent-soft);
+      font-weight: 500;
+      border-radius: 999px;
+    }
+
+    /* Smoked Pine Felt & Porcelain Cards */
+    .table-felt,
+    .mt-felt {
+      background: linear-gradient(150deg, rgba(16, 40, 33, 0.78), rgba(10, 19, 17, 0.92));
+      border: 1px solid rgba(214, 185, 134, 0.22);
+      border-radius: 11px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 0 20px rgba(0, 0, 0, 0.35);
+    }
+
+    .slot-group-label {
+      color: #d4c3a1;
+    }
+
+    .felt-sep {
+      background: rgba(214, 185, 134, 0.24);
+    }
+
+    .card-slot {
+      border-radius: 8px;
+      border-color: rgba(255, 255, 255, 0.22);
+      background: rgba(0, 0, 0, 0.3);
+    }
+
+    .card-slot.active-target {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(214, 185, 134, 0.34);
+    }
+
+    .card-slot.filled,
+    .mt-card {
+      border-color: #e2ded4;
+      background: #faf9f6;
+      color: #141418;
+      font-weight: 600;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.36);
+    }
+
+    .card-slot .slot-rank,
+    .mt-card .r {
+      font-weight: 600;
+    }
+
+    .suit-s { color: #16161a; }
+
+    /* iPhone Thumb Picker & 52-Card Matrix (exact same tap geometry, liquid glass look!) */
+    .suit-tab,
+    .rank-key,
+    .deck-card {
+      background: rgba(255, 255, 255, 0.036);
+      border: 1px solid rgba(255, 255, 255, 0.085);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+
+    .suit-tab.active {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: currentColor;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 1px currentColor;
+    }
+
+    .rank-key .rk-r,
+    .deck-card .d-rank {
+      font-weight: 600;
+    }
+
+    .used-hero {
+      background: rgba(214, 185, 134, 0.22) !important;
+      border-color: var(--accent) !important;
+      box-shadow: inset 0 0 0 1px var(--accent);
+    }
+
+    .used-hero .deck-tag {
+      background: var(--accent);
+      color: #14110b;
+      font-weight: 600;
+    }
+
+    .used-board {
+      background: rgba(56, 189, 248, 0.18) !important;
+      border-color: #38bdf8 !important;
+      box-shadow: inset 0 0 0 1px #38bdf8;
+    }
+
+    .used-board .deck-tag {
+      background: #38bdf8;
+      color: #061d2e;
+      font-weight: 600;
+    }
+
+    /* Pills & Controls */
+    .pill {
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      color: var(--muted);
+      font-weight: 500;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+
+    .pill .sub {
+      font-weight: 400;
+      color: var(--subtle);
+    }
+
+    .pill.active {
+      background: linear-gradient(155deg, rgba(214, 185, 134, 0.22), rgba(214, 185, 134, 0.08));
+      border-color: rgba(214, 185, 134, 0.58);
+      color: #faf6ee;
+      font-weight: 600;
+      box-shadow: inset 0 1px 0 rgba(255, 245, 224, 0.2), 0 0 0 1px rgba(214, 185, 134, 0.22);
+    }
+
+    .pill.active .sub { color: var(--accent-soft); }
+    .pill.bet-zero.active { background: rgba(59, 130, 246, 0.22); border-color: rgba(96, 165, 250, 0.72); color: #eff6ff; }
+    .pill.bet-zero.active .sub { color: #bfdbfe; }
+    .pill.bet-danger.active { background: rgba(245, 158, 11, 0.2); border-color: rgba(245, 158, 11, 0.7); color: #fffbeb; }
+    .pill.bet-danger.active .sub { color: #fde68a; }
+    .pill.bet-3bet.active { background: rgba(220, 38, 38, 0.34); border-color: rgba(248, 113, 113, 0.78); color: #fef2f2; }
+
+    .dealer-btn {
+      border-color: rgba(214, 185, 134, 0.48);
+      background: rgba(214, 185, 134, 0.14);
+      color: var(--accent-soft);
+      font-weight: 500;
+    }
+
+    .dealer-auto,
+    .seats-ctrl,
+    .pot-est-ctrl,
+    .m-quick-exact,
+    details.advanced-box,
+    details.explain-drawer,
+    .mh-col,
+    .mt-fb,
+    .m-rec-note {
+      background: var(--glass-inset);
+      border-color: var(--border);
+    }
+
+    details.explain-drawer {
+      border-left: 2px solid var(--accent);
+    }
+
+    details.explain-drawer summary {
+      color: var(--accent-soft);
+      font-weight: 500;
+    }
+
+    .seats-ctrl span {
+      color: var(--accent-soft);
+      font-weight: 500;
+    }
+
+    .pot-pill.active {
+      background: rgba(214, 185, 134, 0.22);
+      border-color: rgba(214, 185, 134, 0.56);
+      color: var(--accent-soft);
+      font-weight: 600;
+    }
+
+    .mqe-field input,
+    input[type="number"],
+    select {
+      background: rgba(10, 10, 14, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .m-conf-row {
+      background: rgba(214, 185, 134, 0.08);
+      border-color: rgba(214, 185, 134, 0.26);
+      color: var(--accent-soft);
+    }
+
+    .m-conf-pill {
+      background: rgba(12, 12, 16, 0.72);
+      border-color: var(--border);
+      border-radius: 999px;
+      font-weight: 500;
+    }
+
+    .m-conf-pill.active {
+      background: rgba(214, 185, 134, 0.22);
+      border-color: var(--accent);
+      color: var(--accent-soft);
+      font-weight: 600;
+    }
+
+    .m-wiz-box {
+      background: rgba(14, 14, 18, 0.84);
+      border-color: rgba(214, 185, 134, 0.32);
+      border-radius: 11px;
+    }
+
+    .m-wiz-opt {
+      background: rgba(255, 255, 255, 0.04);
+      border-color: var(--border);
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .m-wiz-opt.active {
+      background: rgba(214, 185, 134, 0.2);
+      border-color: var(--accent);
+      color: var(--accent-soft);
+      font-weight: 600;
+    }
+
+    .mh-kpi,
+    .mh-st-card,
+    .mh-card,
+    .gloss-group {
+      background: rgba(255, 255, 255, 0.032);
+      border-color: var(--border);
+    }
+
+    .mh-filters button.active {
+      background: rgba(214, 185, 134, 0.2);
+      border-color: var(--accent);
+      color: var(--accent-soft);
+    }
+
+    .mt-mode-btn {
+      background: rgba(14, 14, 18, 0.68);
+      font-weight: 500;
+    }
+
+    .mt-mode-btn.active {
+      background: rgba(214, 185, 134, 0.18);
+      border-color: var(--accent);
+      color: var(--accent-soft);
+    }
+
+    .mt-act { font-weight: 600; }
+
+    .modal-backdrop {
+      background: rgba(4, 4, 6, 0.76);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+
+    .modal-card {
+      border-color: rgba(214, 185, 134, 0.34);
+      border-radius: 16px;
+    }
+
+    .modal-head h2 {
+      font-weight: 300;
+      letter-spacing: -0.02em;
+      color: var(--accent-soft);
+    }
+
+    .m-rec-bar {
+      background: linear-gradient(90deg, rgba(239, 68, 68, 0.16), rgba(16, 16, 20, 0.88) 60%);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+
+    .felt-tools button {
+      white-space: nowrap;
+    }
+
+    .q-row-split {
+      align-items: start;
+    }
+
+    @media (max-width: 600px) {
+      .q-row-split {
+        grid-template-columns: 1fr;
+        gap: 6px;
+      }
+    }
+
+    button:focus:not(:focus-visible) {
+      outline: none;
+    }
+
+    button:focus-visible {
+      outline: 1.5px solid var(--accent);
+      outline-offset: 2px;
+    }
   </style>
 </head>
 <body>
   <div class="container">
     <header style="flex-wrap:wrap;">
       <div class="brand">
-        <div class="brand-badge">TAG v21</div>
-        <h1>Poker <small id="offlineBadge">v21</small></h1>
+        <div class="brand-badge">Nº 23</div>
+        <h1>Poker <small id="offlineBadge">Club</small></h1>
       </div>
       <div class="header-actions" style="flex-wrap:wrap;justify-content:flex-end;">
         <button type="button" id="btnToggleRecord" class="btn-rec-m" title="Graba tus jugadas estudiadas para contrastarlas con tus .txt"><span class="rec-dot-m"></span><span id="btnRecLabel">Grabar</span></button>
@@ -1510,7 +2120,7 @@
         <input type="text" id="mRecNote" class="m-rec-note" placeholder="Nota opcional..." maxlength="140" />
         <button type="button" id="btnMRecSave" class="mh-btn-primary" style="padding:4px 8px;font-size:0.7rem;">Guardar</button>
         <button type="button" id="btnMRecExport" style="padding:4px 7px;font-size:0.7rem;">Exportar</button>
-        <button type="button" id="btnMRecContrast" style="padding:4px 7px;font-size:0.7rem;color:#bae6fd;border-color:rgba(56,189,248,0.45);">Contrastar</button>
+        <button type="button" id="btnMRecContrast" style="padding:4px 7px;font-size:0.7rem;color:#ead8b8;border-color:rgba(214,185,134,0.42);">Contrastar</button>
       </div>
     </div>
 
@@ -1518,13 +2128,15 @@
       <section class="card-panel">
         <div class="mh-head">
           <div>
-            <strong style="font-size:0.88rem;color:#e0f2fe;">📂 Analizar `.txt` en tu celular (100% offline)</strong>
+            <strong style="font-size:0.88rem;font-weight:500;color:#ead8b8;">📂 Analizar `.txt` en tu celular (100% offline)</strong>
             <div style="font-size:0.7rem;color:var(--muted);" id="mhTxtStatus">Sube tus archivos .txt de GGPoker / PokerCraft directo desde tu celular — sin servidor.</div>
           </div>
           <div style="display:flex;gap:5px;flex-wrap:wrap;">
             <select id="mhProfileSelect" class="bb-select" style="font-size:0.7rem;">
               <option value="auto" selected>Perfil: Auto</option>
               <option value="recreational">Pagador</option>
+              <option value="nit">Cerrado (Nit)</option>
+              <option value="maniac">Maníaco</option>
               <option value="standard">Normal</option>
             </select>
             <input type="file" id="mhTxtInput" accept=".txt,text/plain,.json,application/json" multiple style="display:none;" />
@@ -1548,6 +2160,7 @@
           <div id="mhBreakdownNote" style="margin-top:6px;font-size:0.71rem;color:#cbd5e1;"></div>
 
           <div class="mh-streets" id="mhStreetsGrid"></div>
+          <div id="mhRivalRadarBox" style="display:none;margin-top:8px;padding:7px 9px;border-radius:9px;background:rgba(10,10,14,0.68);border:1px solid var(--border);font-size:0.71rem;"></div>
           <div class="mh-list" id="mhPatternsList"></div>
 
           <details class="explain-drawer" style="margin-top:8px;">
@@ -1560,7 +2173,7 @@
       <section class="card-panel">
         <div class="mh-head">
           <div>
-            <strong style="font-size:0.88rem;color:#fde68a;">⚖️ Tus Jugadas Grabadas vs. `.txt`</strong>
+            <strong style="font-size:0.88rem;font-weight:500;color:#ead8b8;">⚖️ Tus Jugadas Grabadas vs. `.txt`</strong>
             <div style="font-size:0.7rem;color:var(--muted);" id="mhContrastStatus">Activa «Grabar» arriba para registrar tus manos y cruzarlas aquí o exportarlas a tu PC.</div>
           </div>
           <div style="display:flex;gap:5px;flex-wrap:wrap;">
@@ -1579,7 +2192,7 @@
           <div class="mh-kpi"><div class="kl">Solo grabadas</div><div class="kv" id="mhCtUnmatched">0</div><div class="ks">sin .txt</div></div>
         </div>
 
-        <div id="mhContrastInsights" style="display:none;margin-top:7px;background:#0d1522;border:1px solid var(--border);border-radius:8px;padding:7px 9px;font-size:0.73rem;line-height:1.4;color:#dbe6f5;"></div>
+        <div id="mhContrastInsights" style="display:none;margin-top:7px;background:rgba(10,10,14,0.68);border:1px solid var(--border);border-radius:9px;padding:7px 9px;font-size:0.73rem;line-height:1.4;color:#e8e4dc;"></div>
         <div class="mh-filters" id="mhContrastFilters" style="display:none;">
           <button type="button" class="active" data-mflt="all">Todas</button>
           <button type="button" data-mflt="issues">Con diferencias</button>
@@ -1587,6 +2200,20 @@
           <button type="button" data-mflt="clean">Limpias</button>
         </div>
         <div class="mh-list" id="mhContrastList"></div>
+      </section>
+
+      <section class="card-panel">
+        <div class="mh-head">
+          <div>
+            <strong style="font-size:0.86rem;font-weight:500;color:#ead8b8;">🔬 Estudios Exactos desde PC (GTOpen)</strong>
+            <div style="font-size:0.69rem;color:var(--muted);" id="mhGtopenStatus">Pega o importa estudios resueltos en tu laptop para repasarlos sin internet en tu celular.</div>
+          </div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            <button type="button" id="btnMhPasteGtopen" class="mh-btn-primary" style="padding:4px 8px;font-size:0.7rem;">Pegar de PC</button>
+            <button type="button" id="btnMhClearGtopen" class="btn-reset" style="padding:4px 8px;font-size:0.7rem;display:none;">Borrar</button>
+          </div>
+        </div>
+        <div class="mh-list" id="mhGtopenList"></div>
       </section>
     </div>
 
@@ -1597,6 +2224,7 @@
       </div>
       <div class="mt-modes" id="mtModeBar">
         <button type="button" class="mt-mode-btn active" data-mode="flop_turn_river">🔥 Flop/Turn/River</button>
+        <button type="button" class="mt-mode-btn" data-mode="rival_reads">🧠 Lectura Rivales</button>
         <button type="button" class="mt-mode-btn" data-mode="facing_bet">🛡️ Pagar/Fold</button>
         <button type="button" class="mt-mode-btn" data-mode="value_or_check">💰 Apostar/Pasar</button>
         <button type="button" class="mt-mode-btn" data-mode="preflop">🃏 Preflop</button>
@@ -1752,16 +2380,59 @@
             </div>
 
             <div class="q-row">
-              <div class="q-label"><span>Rival</span></div>
+              <div class="q-label">
+                <span>Rival</span>
+                <button type="button" id="btnMToggleWiz" style="padding:2px 7px;font-size:0.64rem;border-radius:999px;background:rgba(214,185,134,0.12);border:1px solid rgba(214,185,134,0.4);color:#ead8b8;">¿Cómo es?</button>
+              </div>
               <div class="pill-group" id="profileGroup">
                 <button type="button" class="pill active" data-val="standard">
                   <span>Normal</span>
-                  <span class="sub">TAG</span>
+                  <span class="sub">GG</span>
                 </button>
                 <button type="button" class="pill" data-val="recreational">
                   <span>Pagador</span>
-                  <span class="sub">Station</span>
+                  <span class="sub">Fish</span>
                 </button>
+                <button type="button" class="pill" data-val="nit">
+                  <span>Cerrado</span>
+                  <span class="sub">Nit</span>
+                </button>
+                <button type="button" class="pill" data-val="maniac">
+                  <span>Maníaco</span>
+                  <span class="sub">Loco</span>
+                </button>
+              </div>
+              <div class="m-conf-row" id="mConfRow">
+                <span>🎯 Confianza:</span>
+                <div class="m-conf-pills" id="mConfGroup">
+                  <button type="button" class="m-conf-pill" data-conf="0.5">50%</button>
+                  <button type="button" class="m-conf-pill" data-conf="0.75">75%</button>
+                  <button type="button" class="m-conf-pill active" data-conf="1">100%</button>
+                </div>
+              </div>
+              <div class="m-wiz-box" id="mWizBox">
+                <b style="color:#e2e8f0;">1. ¿En cuántas manos entra?</b>
+                <div class="m-wiz-opts" data-mwq="freq">
+                  <button type="button" class="m-wiz-opt" data-v="low">Casi nunca (&lt;1/7)</button>
+                  <button type="button" class="m-wiz-opt active" data-v="mid">Normal</button>
+                  <button type="button" class="m-wiz-opt" data-v="high">Muchas (1/3+)</button>
+                </div>
+                <b style="color:#e2e8f0;">2. Cuando entra, ¿qué hace?</b>
+                <div class="m-wiz-opts" data-mwq="entry">
+                  <button type="button" class="m-wiz-opt" data-v="limp">Solo paga / Limp</button>
+                  <button type="button" class="m-wiz-opt active" data-v="balanced">Sube normal</button>
+                  <button type="button" class="m-wiz-opt" data-v="agg">Sube y resube todo</button>
+                </div>
+                <b style="color:#e2e8f0;">3. ¿Hace cuánto lo ves?</b>
+                <div class="m-wiz-opts" data-mwq="sample">
+                  <button type="button" class="m-wiz-opt active" data-v="0.5">Nuevo (&lt;15m)</button>
+                  <button type="button" class="m-wiz-opt" data-v="0.75">Un rato</button>
+                  <button type="button" class="m-wiz-opt" data-v="1">Ya lo conozco</button>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <span id="mWizHint" style="color:#ead8b8;font-weight:500;">Normal</span>
+                  <button type="button" id="btnMApplyWiz" class="mh-btn-primary" style="padding:3px 9px;font-size:0.68rem;">Aplicar</button>
+                </div>
               </div>
             </div>
           </div>
@@ -1855,7 +2526,10 @@
             </div>
             <div class="v-meta-line">
               <span id="barSummary">PREFLOP • BTN</span>
-              <span id="latencyTag">Offline • 0 ms</span>
+              <span style="display:inline-flex;align-items:center;gap:6px;">
+                <button type="button" id="btnMRiverCfr" class="m-cfr-btn">⚡ River CFR+</button>
+                <span id="latencyTag">Offline • 0 ms</span>
+              </span>
             </div>
           </div>
           <div class="coach-pill" id="coachPill"></div>
@@ -1877,6 +2551,23 @@
           </div>
         </details>
       </section>
+    </div>
+  </div>
+
+  <!-- Offline Mobile River CFR+ Modal -->
+  <div class="modal-backdrop" id="mCfrModal" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width:520px;">
+      <div class="modal-head">
+        <h2>⚡ River CFR+ (Offline)</h2>
+        <button type="button" id="btnCloseMCfr">Cerrar</button>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;" id="mCfrLockBar">
+        <button type="button" class="m-conf-pill active" data-mlock="none">GTO</button>
+        <button type="button" class="m-conf-pill" data-mlock="nit">Nit</button>
+        <button type="button" class="m-conf-pill" data-mlock="recreational">Pagador</button>
+        <button type="button" class="m-conf-pill" data-mlock="maniac">Maníaco</button>
+      </div>
+      <div id="mCfrBody" style="font-size:0.78rem;color:var(--muted);">Calculando…</div>
     </div>
   </div>
 
@@ -1928,8 +2619,8 @@
     </div>
   </div>
 
-  <script src="./ranges.js?v=21"></script>
-  <script src="./engine.js?v=21"></script>
+  <script src="./ranges.js?v=23"></script>
+  <script src="./engine.js?v=23"></script>
   <script>
     const advisor = window.PokerEngine.createAdvisor(window.PREFLOP_RANGES);
 
@@ -2095,6 +2786,7 @@
       seatedPlayers: initialSeatedPlayers,
       numOpponents: 1,
       tableProfile: "standard",
+      readConfidence: 1.0,
       tableSize: initialSeatedPlayers >= 7 ? "9-max" : "6-max",
       preset: "pf_open",
       sessionBB: initialSessionBB,
@@ -2774,13 +3466,55 @@
       });
     });
 
-    document.querySelectorAll("#profileGroup .pill").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll("#profileGroup .pill").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        state.tableProfile = btn.dataset.val;
-        runAdvise();
+    const mConfRow = document.getElementById("mConfRow");
+    const mWizBox = document.getElementById("mWizBox");
+    const mWizState = { freq: "mid", entry: "balanced", sample: 0.5 };
+
+    function mSetProfile(val) {
+      state.tableProfile = val;
+      document.querySelectorAll("#profileGroup .pill").forEach((b) => b.classList.toggle("active", b.dataset.val === val));
+      mConfRow.classList.toggle("show", val !== "standard");
+    }
+    function mSetConf(val) {
+      state.readConfidence = val;
+      document.querySelectorAll("#mConfGroup .m-conf-pill").forEach((b) => {
+        b.classList.toggle("active", Math.abs(parseFloat(b.dataset.conf) - val) < 0.01);
       });
+    }
+    function mComputeWiz() {
+      let profile = "standard", lbl = "Normal (GG)";
+      if (mWizState.freq === "low" && mWizState.entry !== "limp") { profile = "nit"; lbl = "Cerrado (Nit)"; }
+      else if (mWizState.freq === "high" && mWizState.entry === "agg") { profile = "maniac"; lbl = "Maníaco"; }
+      else if (mWizState.entry === "limp" || (mWizState.freq === "high" && mWizState.entry !== "agg")) { profile = "recreational"; lbl = "Pagador"; }
+      else if (mWizState.entry === "agg") { profile = "maniac"; lbl = "Maníaco"; }
+      const conf = profile === "standard" ? 1.0 : mWizState.sample;
+      document.getElementById("mWizHint").textContent = profile === "standard" ? lbl : `${lbl} · ${Math.round(conf * 100)}%`;
+      return { profile, conf };
+    }
+    document.getElementById("btnMToggleWiz").addEventListener("click", () => { mWizBox.classList.toggle("open"); mComputeWiz(); });
+    document.querySelectorAll("#mWizBox .m-wiz-opts").forEach((grp) => {
+      const k = grp.dataset.mwq;
+      grp.querySelectorAll(".m-wiz-opt").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          grp.querySelectorAll(".m-wiz-opt").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          mWizState[k] = k === "sample" ? parseFloat(btn.dataset.v) : btn.dataset.v;
+          mComputeWiz();
+        });
+      });
+    });
+    document.getElementById("btnMApplyWiz").addEventListener("click", () => {
+      const r = mComputeWiz();
+      mSetProfile(r.profile);
+      mSetConf(r.conf);
+      mWizBox.classList.remove("open");
+      runAdvise();
+    });
+    document.querySelectorAll("#profileGroup .pill").forEach((btn) => {
+      btn.addEventListener("click", () => { mSetProfile(btn.dataset.val); runAdvise(); });
+    });
+    document.querySelectorAll("#mConfGroup .m-conf-pill").forEach((btn) => {
+      btn.addEventListener("click", () => { mSetConf(parseFloat(btn.dataset.conf) || 1.0); runAdvise(); });
     });
 
     document.querySelectorAll("#preflopActionGroup .pill, #postflopActionGroup .pill").forEach((btn) => {
@@ -2943,7 +3677,8 @@
           raise_level: state.raiseLevel,
           hand_history: getPriorHandHistory(boardCards.length),
           bayesian_pool: state.bayesEnabled ? state.bayesianPool : null,
-          stack_bb: state.stackBB
+          stack_bb: state.stackBB,
+          read_confidence: state.readConfidence
         });
         renderVerdict(data);
       } catch (err) {
@@ -3114,7 +3849,70 @@
         expHtml += `<div><span class="exp-tag">Bayes</span>${escapeHtml(l3.reason_es)}</div>`;
       }
       document.getElementById("explanationBox").innerHTML = expHtml;
+      const mCfrBtn = document.getElementById("btnMRiverCfr");
+      if (mCfrBtn) mCfrBtn.style.display = data.street === "RIVER" ? "inline-flex" : "none";
       if (typeof mUpdateLatestSnapshot === "function") mUpdateLatestSnapshot(data);
+    }
+
+    // --- Offline Mobile River CFR+ Modal ---
+    const mCfrModal = document.getElementById("mCfrModal");
+    const mCfrBody = document.getElementById("mCfrBody");
+    let mCfrLock = "none";
+    document.getElementById("btnCloseMCfr").addEventListener("click", () => mCfrModal.classList.remove("open"));
+    mCfrModal.addEventListener("click", (e) => { if (e.target === mCfrModal) mCfrModal.classList.remove("open"); });
+    document.querySelectorAll("#mCfrLockBar .m-conf-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        mCfrLock = btn.dataset.mlock || "none";
+        document.querySelectorAll("#mCfrLockBar .m-conf-pill").forEach((b) => b.classList.toggle("active", b === btn));
+        mRunRiverCfr();
+      });
+    });
+    document.getElementById("btnMRiverCfr").addEventListener("click", () => {
+      mCfrLock = state.tableProfile === "standard" ? "none" : state.tableProfile;
+      document.querySelectorAll("#mCfrLockBar .m-conf-pill").forEach((b) => b.classList.toggle("active", (b.dataset.mlock || "none") === mCfrLock));
+      mCfrModal.classList.add("open");
+      mRunRiverCfr();
+    });
+    function mRunRiverCfr() {
+      const heroCards = [state.slots[0], state.slots[1]].filter(Boolean);
+      const boardCards = state.slots.slice(2).filter(Boolean);
+      if (heroCards.length !== 2 || boardCards.length !== 5) return;
+      const potVal = Math.max(1, parseFloat(potInput.value) || 6);
+      const betVal = Math.max(0, parseFloat(betInput.value) || 0);
+      const heroIsIp = state.position === "BTN" || state.position === "CO";
+      const spot = betVal > 0 ? (state.raiseLevel >= 1 ? "facing_raise" : "facing_bet") : (heroIsIp ? "ip_after_check" : "root_oop");
+      const potBefore = betVal > 0 ? Math.max(1, potVal - betVal) : potVal;
+      try {
+        const res = window.PokerEngine.solveRiverCfr({
+          hero_cards: heroCards,
+          board_cards: boardCards,
+          pot: potBefore,
+          bet_size: betVal > 0 ? betVal : Math.round(potBefore * 0.66 * 100) / 100,
+          hero_is_ip: heroIsIp,
+          spot,
+          villain_lock: mCfrLock,
+          lock_trust: state.readConfidence,
+          compare_sizes: betVal === 0,
+        });
+        const rows = (res.actions || []).map((a) => {
+          const pct = Math.round(a.freq * 100);
+          const ev = (a.ev_usd < 0 ? "-$" : "+$") + Math.abs(a.ev_usd).toFixed(2);
+          return `<div class="m-cfr-row"><div><b>${escapeHtml(a.action)}</b> (${pct}%)</div><div class="m-cfr-track"><div class="m-cfr-fill" style="width:${pct}%"></div></div><div style="text-align:right;font-weight:800;color:${a.ev_usd >= 0 ? "#34d399" : "#f87171"};">${ev}</div></div>`;
+        }).join("");
+        const cmpHtml = Array.isArray(res.size_comparison) && res.size_comparison.length
+          ? `<div style="margin-top:8px;padding:6px 8px;border-radius:8px;background:rgba(10,10,14,0.72);border:1px solid var(--border);font-size:0.71rem;"><b>📏 Mejor tamaño EV:</b> ` +
+            res.size_comparison.map((s, i) => `${i === 0 ? "⭐" : ""}${escapeHtml(s.label)} (${s.bet_ev_usd >= 0 ? "+" : "-"}$${Math.abs(s.bet_ev_usd).toFixed(2)})`).join(" · ") +
+            `</div>`
+          : "";
+        mCfrBody.innerHTML = `
+          <div style="color:#ead8b8;font-weight:500;margin-bottom:6px;">🔒 ${escapeHtml(res.lock_label_es)}</div>
+          ${rows}
+          ${cmpHtml}
+          <div style="margin-top:8px;font-size:0.69rem;color:var(--subtle);">α=${Math.round(res.alpha * 100)}% • MDF=${Math.round(res.mdf * 100)}% • ${res.elapsed_ms} ms offline</div>
+        `;
+      } catch (err) {
+        mCfrBody.innerHTML = `<div style="color:#f87171;">${escapeHtml(err.message || "Error CFR+")}</div>`;
+      }
     }
 
     function escapeHtml(text) {
@@ -3153,7 +3951,7 @@
           .register("./sw.js")
           .then((reg) => {
             reg.update().catch(() => {});
-            document.getElementById("offlineBadge").textContent = "v21";
+            document.getElementById("offlineBadge").textContent = "v22";
           })
           .catch(() => {});
       });
@@ -3230,7 +4028,47 @@
       }
 
       let spot;
-      if (mtState.mode === "preflop") {
+      if (mtState.mode === "rival_reads") {
+        const scenarios = [
+          {
+            profile: "nit", profLabel: "Cerrado (Nit)",
+            evWarn: "Pagarle subidas a un Nit con manos dominadas sangra 80–200 BB/100.",
+            street: "PREFLOP", pos: "CO", hero: ["Ad", "Jc"], board: [], potBb: 4, betBb: 2.5, pfScen: "vs_raise", hist: [], facingRaise: false,
+            story: "👀 Rival: solo jugó 3 de 35 manos (~9%), 0 limps, solo entra con monstruos. Subió antes que tú en CO."
+          },
+          {
+            profile: "nit", profLabel: "Cerrado (Nit)",
+            evWarn: "Contra Nits en las ciegas, robar barato desde el Botón imprime dinero fácil.",
+            street: "PREFLOP", pos: "BTN", hero: ["Kh", "7d"], board: [], potBb: 1.5, betBb: 1.0, pfScen: "rfi", hist: [], facingRaise: false,
+            story: "👀 Ciegas muy cerradas: llevan 3 vueltas tirándose casi a cada subida. Nadie subió antes que tú en BTN."
+          },
+          {
+            profile: "recreational", profLabel: "Pagador (Calling Station)",
+            evWarn: "Contra un Pagador tus faroles pierden dinero: toma carta gratis o cobra más grande con valor.",
+            street: "FLOP", pos: "BTN", hero: ["8s", "5s"], board: ["As", "Jd", "2s"], potBb: 12, betBb: 0, pfScen: "auto", hist: ["pf_raise"], facingRaise: false,
+            story: "👀 Rival: entra en la mitad de las manos limpeando y nunca se tira en el Flop. Nadie apostó ($0)."
+          },
+          {
+            profile: "maniac", profLabel: "Maníaco (Hiper-Agresivo)",
+            evWarn: "Contra un Maníaco tus Ases/parejas dominan su basura: 3-Bet por valor o paga sus faroles.",
+            street: "PREFLOP", pos: "BTN", hero: ["Ad", "Ts"], board: [], potBb: 4, betBb: 2.5, pfScen: "vs_raise", hist: [], facingRaise: false,
+            story: "👀 Rival: entra en >50% de manos subiendo todo, hizo 3-Bet 3 veces en 10 min. Volvió a subir antes que tú."
+          },
+          {
+            profile: "maniac", profLabel: "Maníaco (Hiper-Agresivo)",
+            evWarn: "Contra un Maníaco que sobre-farolea, tu pareja alta aguanta bien el pago.",
+            street: "TURN", pos: "BB", hero: ["Ks", "Jd"], board: ["Kh", "8c", "4d", "2s"], potBb: 24, betBb: 10, pfScen: "auto", hist: ["pf_raise"], facingRaise: false,
+            story: "👀 Rival: apostó grande 4 de los últimos 5 Turns y mostró farol puro antes. Te vuelve a apostar fuerte."
+          }
+        ];
+        const sc = mtPick(scenarios);
+        spot = {
+          street: sc.street, pos: sc.pos, hero: sc.hero, board: sc.board,
+          pot: Math.round(sc.potBb * bb * 100) / 100, bet: Math.round(sc.betBb * bb * 100) / 100,
+          bb, stackBb: 100, pfScen: sc.pfScen, hist: sc.hist, tableProfile: sc.profile,
+          facingRaise: sc.facingRaise, profLabel: sc.profLabel, evWarn: sc.evWarn, story: sc.story
+        };
+      } else if (mtState.mode === "preflop") {
         const pos = mtPick(["UTG", "MP", "CO", "BTN", "SB", "BB"]);
         const isRaise = Math.random() < 0.55;
         const pot = Math.round((isRaise ? 4.0 : 1.5) * bb * 100) / 100;
@@ -3290,8 +4128,8 @@
       const s = mtState.spot;
       const rec = advisor.advise({
         hero_cards: s.hero, board_cards: s.board, position: s.pos, pot: s.pot, bet_to_call: s.bet,
-        big_blind: s.bb, table_profile: "standard", table_size: "6-max", num_opponents: 1,
-        preflop_scenario: s.pfScen, hand_history: s.hist, stack_bb: s.stackBb, iterations: 1200, seed: 42
+        big_blind: s.bb, table_profile: s.tableProfile || "standard", table_size: "6-max", num_opponents: 1,
+        preflop_scenario: s.pfScen, facing_raise: Boolean(s.facingRaise), hand_history: s.hist, stack_bb: s.stackBb, iterations: 1200, seed: 42
       });
       const ok = userAct === rec.action;
       mtState.stats.total++;
@@ -3301,7 +4139,8 @@
       const fb = document.getElementById("mtFeedback");
       fb.className = `mt-fb show ${ok ? "ok" : "bad"}`;
       document.getElementById("mtFbHead").textContent = ok ? `✅ ¡Exacto! ${plain.mainWord}` : `❌ Lo correcto era: ${plain.mainWord}`;
-      document.getElementById("mtFbLesson").innerHTML = plain.orderHtml;
+      const rivalExtra = s.profLabel ? `<div style="margin-top:5px;color:#7dd3fc;">🕵️ Era un rival <b>${escapeHtml(s.profLabel)}</b>. ${escapeHtml(s.evWarn || "")}</div>` : "";
+      document.getElementById("mtFbLesson").innerHTML = plain.orderHtml + rivalExtra;
       const fo = document.getElementById("mtFbOuts");
       if (rec.outs_detail && rec.outs_detail.summary_es) {
         fo.textContent = `🎯 ${rec.outs_detail.summary_es}`;
@@ -3494,6 +4333,7 @@
       if (mRecState.historyOpen) {
         mRenderTxtReport();
         mRenderContrastSection();
+        mRenderGtopenStudies();
       }
     }
 
@@ -3522,7 +4362,8 @@
       document.getElementById("mhKpiLeaks").textContent = `${r.leaks_count} fugas clave`;
       const fees = (r.fees && r.fees.total_fees_usd) || 0;
       document.getElementById("mhKpiFees").textContent = `$${fees.toFixed(2)}`;
-      document.getElementById("mhKpiProfile").textContent = r.active_profile === "recreational" ? "Mesa: Pagadora" : "Mesa: Normal";
+      const profMap = { recreational: "Mesa: Pagadora", nit: "Mesa: Cerrada (Nit)", maniac: "Mesa: Maníaca", standard: "Mesa: Normal" };
+      document.getElementById("mhKpiProfile").textContent = profMap[r.active_profile] || "Mesa: Normal";
       const lb = r.loss_breakdown;
       const bdEl = document.getElementById("mhBreakdownNote");
       if (bdEl && lb) {
@@ -3537,6 +4378,25 @@
         const col = st.total === 0 ? "var(--subtle)" : (st.pct >= 75 ? "#34d399" : (st.pct >= 55 ? "#fbbf24" : "#f87171"));
         return `<div class="mh-st-card"><div style="color:var(--muted);font-weight:700;">${st.label}</div><div style="font-size:0.95rem;font-weight:900;color:${col};">${st.total ? st.pct + "%" : "—"}</div><div style="font-size:0.62rem;color:var(--subtle);">${st.ok}/${st.total}</div></div>`;
       }).join("");
+
+      const radarBox = document.getElementById("mhRivalRadarBox");
+      const rr = r.rival_radar;
+      if (radarBox && rr && rr.classified_count > 0) {
+        radarBox.style.display = "block";
+        const bp = rr.by_profile || {};
+        const fUsd = (v) => (v < -0.004 ? "-$" : "+$") + Math.abs(v).toFixed(2);
+        const chips = ["nit", "recreational", "maniac", "standard"]
+          .map((k) => {
+            const it = bp[k];
+            if (!it || !it.rivals) return "";
+            return `<span><b>${escapeHtml(it.label_es)} (${it.rivals}):</b> <span style="color:${it.hero_net_usd >= 0 ? "#34d399" : "#f87171"};font-weight:800;">${fUsd(it.hero_net_usd)}</span></span>`;
+          })
+          .filter(Boolean)
+          .join(" • ");
+        radarBox.innerHTML = `<div style="color:#ead8b8;font-weight:500;margin-bottom:3px;">🕵️ Radar de Rivales (${rr.classified_count} clasificados)</div><div>${chips}</div>`;
+      } else if (radarBox) {
+        radarBox.style.display = "none";
+      }
 
       const patEl = document.getElementById("mhPatternsList");
       patEl.innerHTML = (r.pattern_cards || []).map((c) => `
@@ -3571,6 +4431,61 @@
         fList.appendChild(card);
       });
     }
+
+    function mLoadGtopenStudies() {
+      try {
+        const arr = JSON.parse(localStorage.getItem("pa_mobile_gtopen_studies_v1") || "[]");
+        return Array.isArray(arr) ? arr : [];
+      } catch (_) { return []; }
+    }
+    function mRenderGtopenStudies() {
+      const list = mLoadGtopenStudies();
+      const box = document.getElementById("mhGtopenList");
+      const clr = document.getElementById("btnMhClearGtopen");
+      const st = document.getElementById("mhGtopenStatus");
+      if (!box) return;
+      if (!list.length) {
+        clr.style.display = "none";
+        st.textContent = "Pega estudios copiados desde GTOpen en tu PC para repasarlos sin internet en tu celular.";
+        box.innerHTML = "";
+        return;
+      }
+      clr.style.display = "inline-flex";
+      st.textContent = `${list.length} estudio(s) exacto(s) guardados offline en este celular.`;
+      box.innerHTML = list.map((s) => {
+        const hTxt = (s.hero_cards || []).map(mFmtCard).join(" ");
+        const bTxt = (s.board_cards || []).map(mFmtCard).join(" ");
+        return `
+          <div class="mh-card lvl-info">
+            <div style="display:flex;justify-content:space-between;gap:6px;">
+              <b>${escapeHtml(hTxt)} en ${escapeHtml(bTxt)} • ${escapeHtml(s.street || "")}</b>
+              <span style="color:#6ee7b7;font-weight:800;">${escapeHtml(s.recommended_es || s.recommended_action || "")}</span>
+            </div>
+            <div style="color:#e2e8f0;">${escapeHtml(s.summary_es || "")}</div>
+          </div>
+        `;
+      }).join("");
+    }
+    document.getElementById("btnMhPasteGtopen").addEventListener("click", () => {
+      const raw = prompt("Pega aquí los estudios copiados desde GTOpen en tu PC (JSON):");
+      if (!raw || !raw.trim()) return;
+      try {
+        const parsed = JSON.parse(raw);
+        const incoming = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.studies) ? parsed.studies : [parsed]);
+        const prev = mLoadGtopenStudies();
+        const byId = new Map(prev.map((x) => [x.id, x]));
+        incoming.forEach((s) => { if (s && s.hero_cards) byId.set(s.id || ("gto_" + Math.random().toString(36).slice(2)), s); });
+        localStorage.setItem("pa_mobile_gtopen_studies_v1", JSON.stringify([...byId.values()].slice(0, 100)));
+        mRenderGtopenStudies();
+      } catch (err) {
+        alert("El texto pegado no es un JSON válido de estudios.");
+      }
+    });
+    document.getElementById("btnMhClearGtopen").addEventListener("click", () => {
+      if (!confirm("¿Borrar los estudios de PC guardados en este celular?")) return;
+      localStorage.removeItem("pa_mobile_gtopen_studies_v1");
+      mRenderGtopenStudies();
+    });
 
     function mRenderContrastSection() {
       const txtDecs = (mRecState.txtReport && mRecState.txtReport.decisions) || [];

@@ -11,6 +11,7 @@ from .equity import RANKS, SUITS
 
 TRAINER_MODES: dict[str, str] = {
     "my_leaks": "Mis Fugas Reales (Historial)",
+    "rival_reads": "Lectura de Rivales (Nit / Pagador / Maníaco)",
     "flop_turn_river": "Flop / Turn / River",
     "facing_bet": "Pagar o Retirarse",
     "value_or_check": "Apostar o Pasar",
@@ -26,7 +27,161 @@ CATEGORY_LABELS_ES: dict[str, str] = {
     "turn_vs_bet": "Turn (ante apuesta)",
     "river_free": "River (nadie apostó)",
     "river_vs_bet": "River (ante apuesta)",
+    "rival_nit": "Lectura: Rival Cerrado (Nit)",
+    "rival_recreational": "Lectura: Rival Pagador",
+    "rival_maniac": "Lectura: Rival Maníaco",
 }
+
+# Curated high-EV rival-reading scenarios (grounded in GTOpen cross-exploit loss matrix)
+_RIVAL_READ_SCENARIOS: tuple[dict[str, Any], ...] = (
+    {
+        "profile": "nit",
+        "profile_label_es": "Cerrado (Nit)",
+        "category": "rival_nit",
+        "cues_es": [
+            "Lleva 35 manos sentado y solo jugó 3 veces (~9%)",
+            "Nunca entra igualando la ciega sin subir (0 limps)",
+            "Cuando sube preflop suele mostrar parejas altas o As-Rey",
+        ],
+        "ev_warning_es": "Pagarle subidas a un Nit con cartas dominadas es el error más caro del póker (sangra 80–200 BB/100).",
+        "street": "PREFLOP",
+        "position": "CO",
+        "hero_cards": ["Ad", "Jc"],
+        "board_cards": [],
+        "pot_bb": 4.0,
+        "bet_bb": 2.5,
+        "open_bb": 2.5,
+        "preflop_scenario": "vs_raise",
+        "facing_raise": False,
+        "hand_history": [],
+    },
+    {
+        "profile": "nit",
+        "profile_label_es": "Cerrado (Nit)",
+        "category": "rival_nit",
+        "cues_es": [
+            "Las ciegas llevan 3 vueltas tirándose casi a cada subida tuya",
+            "Casi nunca defienden ni hacen 3-Bet fuera de posición",
+            "Solo ponen fichas con manos muy fuertes",
+        ],
+        "ev_warning_es": "Contra Nits en las ciegas, robar barato desde el Botón imprime dinero fácil cada vuelta.",
+        "street": "PREFLOP",
+        "position": "BTN",
+        "hero_cards": ["Kh", "7d"],
+        "board_cards": [],
+        "pot_bb": 1.5,
+        "bet_bb": 1.0,
+        "open_bb": None,
+        "preflop_scenario": "rfi",
+        "facing_raise": False,
+        "hand_history": [],
+    },
+    {
+        "profile": "nit",
+        "profile_label_es": "Cerrado (Nit)",
+        "category": "rival_nit",
+        "cues_es": [
+            "En 40 manos solo jugó 4 veces y nunca faroleó un Turn",
+            "Pasó en el Flop, tú apostaste y ahora te RESUBE fuerte en el Turn",
+            "Se tira a casi todo cuando no liga, pero con monstruos mete fichas",
+        ],
+        "ev_warning_es": "Una resubida en Turn de un jugador ultra-cerrado casi siempre es Doble pareja o Trío: foldea una pareja.",
+        "street": "TURN",
+        "position": "BTN",
+        "hero_cards": ["Jh", "Js"],
+        "board_cards": ["Qs", "9c", "4d", "6s"],
+        "pot_bb": 32.0,
+        "bet_bb": 16.0,
+        "open_bb": None,
+        "preflop_scenario": "auto",
+        "facing_raise": True,
+        "hand_history": ["pf_raise"],
+    },
+    {
+        "profile": "recreational",
+        "profile_label_es": "Pagador (Calling Station)",
+        "category": "rival_recreational",
+        "cues_es": [
+            "Entra en casi la mitad de las manos pagando la ciega sin subir",
+            "Lleva 4 limps seguidos en las últimas 2 vueltas",
+            "En el Flop casi nunca se tira a la primera apuesta (paga hasta con pareja baja)",
+        ],
+        "ev_warning_es": "Contra un Pagador, tus faroles pierden dinero: guarda las fichas con proyectos débiles y cobra más grande cuando ligues.",
+        "street": "FLOP",
+        "position": "BTN",
+        "hero_cards": ["8s", "5s"],
+        "board_cards": ["As", "Jd", "2s"],
+        "pot_bb": 12.0,
+        "bet_bb": 0.0,
+        "open_bb": None,
+        "preflop_scenario": "auto",
+        "facing_raise": False,
+        "hand_history": ["pf_raise"],
+    },
+    {
+        "profile": "recreational",
+        "profile_label_es": "Pagador (Calling Station)",
+        "category": "rival_recreational",
+        "cues_es": [
+            "Paga casi cualquier subida preflop y odia retirarse",
+            "Muy rara vez hace 3-Bet o farolea el River",
+            "Te pagó Flop y Turn rápido con mesa coordinada",
+        ],
+        "ev_warning_es": "Contra un Calling Station, con mano fuerte apuesta más grande (75–80% del bote) porque te paga con manos mucho peores.",
+        "street": "RIVER",
+        "position": "BTN",
+        "hero_cards": ["Kh", "Kd"],
+        "board_cards": ["Ks", "9d", "4c", "2h", "7s"],
+        "pot_bb": 24.0,
+        "bet_bb": 0.0,
+        "open_bb": None,
+        "preflop_scenario": "auto",
+        "facing_raise": False,
+        "hand_history": ["pf_raise"],
+    },
+    {
+        "profile": "maniac",
+        "profile_label_es": "Maníaco (Hiper-Agresivo)",
+        "category": "rival_maniac",
+        "cues_es": [
+            "Entra en más de la mitad de las manos y casi siempre sube",
+            "Ya resubió preflop 3 veces en los últimos 10 minutos con basura",
+            "Apuesta casi todos los Flops y Turns aunque no haya ligado nada",
+        ],
+        "ev_warning_es": "Contra un Maníaco, tus parejas medias y Ases fuertes dominan su rango: resube por valor y no te asustes.",
+        "street": "PREFLOP",
+        "position": "BTN",
+        "hero_cards": ["Ad", "Ts"],
+        "board_cards": [],
+        "pot_bb": 4.0,
+        "bet_bb": 2.5,
+        "open_bb": 2.5,
+        "preflop_scenario": "vs_raise",
+        "facing_raise": False,
+        "hand_history": [],
+    },
+    {
+        "profile": "maniac",
+        "profile_label_es": "Maníaco (Hiper-Agresivo)",
+        "category": "rival_maniac",
+        "cues_es": [
+            "Ha apostado grande en 4 de los últimos 5 Turns seguidos",
+            "Mostró farol total con carta alta en un bote anterior",
+            "Sube y mete presión en cuanto detecta un Check",
+        ],
+        "ev_warning_es": "Contra un Maníaco que sobre-farolea, tu pareja media o alta aguanta bien el pago: no regales el bote tirándote fácil.",
+        "street": "TURN",
+        "position": "BB",
+        "hero_cards": ["Ks", "Jd"],
+        "board_cards": ["Kh", "8c", "4d", "2s"],
+        "pot_bb": 24.0,
+        "bet_bb": 10.0,
+        "open_bb": None,
+        "preflop_scenario": "auto",
+        "facing_raise": False,
+        "hand_history": ["pf_raise"],
+    },
+)
 
 _FULL_CARDS: tuple[str, ...] = tuple(f"{r}{s}" for r in RANKS for s in SUITS)
 
@@ -222,6 +377,57 @@ def generate_trainer_spot(
                 big_blind=hand_bb,
             ),
             "available_actions": _available_actions(street, bet, stack_bb * hand_bb),
+        }
+
+    # Mode 2: Rival-Reading Drills (Nit / Pagador / Maníaco) with observable cues
+    if clean_mode == "rival_reads":
+        sc = rng.choice(_RIVAL_READ_SCENARIOS)
+        pot = round(float(sc["pot_bb"]) * bb, 2)
+        bet = round(float(sc["bet_bb"]) * bb, 2)
+        open_to = round(float(sc["open_bb"]) * bb, 2) if sc.get("open_bb") is not None else None
+        stack_bb = 100.0
+        cues = list(sc["cues_es"])
+        base_story = _build_story_es(
+            street=sc["street"],
+            position=sc["position"],
+            pot=pot,
+            bet_to_call=bet,
+            num_opponents=1,
+            preflop_scenario=sc["preflop_scenario"],
+            facing_raise=bool(sc["facing_raise"]),
+            stack_bb=stack_bb,
+            big_blind=bb,
+        )
+        cues_block = " • ".join(cues)
+        return {
+            "spot_id": str(uuid.uuid4())[:12],
+            "mode": clean_mode,
+            "source_label": "Entrenamiento • Lectura de Rival (Pistas en Mesa)",
+            "source_hand_id": None,
+            "real_hero_action": None,
+            "category": sc["category"],
+            "category_label_es": CATEGORY_LABELS_ES.get(sc["category"], sc["category"]),
+            "street": sc["street"],
+            "position": sc["position"],
+            "position_es": POSITION_LABELS_ES.get(sc["position"], sc["position"]),
+            "hero_cards": list(sc["hero_cards"]),
+            "board_cards": list(sc["board_cards"]),
+            "pot": pot,
+            "bet_to_call": bet,
+            "big_blind": bb,
+            "stack_bb": stack_bb,
+            "num_opponents": 1,
+            "table_profile": sc["profile"],
+            "table_size": "6-max",
+            "preflop_scenario": sc["preflop_scenario"],
+            "facing_raise": bool(sc["facing_raise"]),
+            "hand_history": list(sc["hand_history"]),
+            "open_raise_to": open_to,
+            "rival_cues_es": cues,
+            "hidden_profile_label_es": sc["profile_label_es"],
+            "ev_warning_es": sc["ev_warning_es"],
+            "story_es": f"👀 Pistas del rival: {cues_block}. — {base_story}",
+            "available_actions": _available_actions(sc["street"], bet, stack_bb * bb),
         }
 
     # Synthetic realistic offline spot generation
@@ -470,6 +676,9 @@ def grade_trainer_decision(
             real_note = f"¡Corregiste tu fuga real! En {spot['source_hand_id']} jugaste {real_act_es} y ahora acertaste."
         else:
             real_note = f"En tu partida real ({spot['source_hand_id']}) habías jugado {real_act_es}."
+    elif spot.get("hidden_profile_label_es"):
+        ev_warn = spot.get("ev_warning_es") or ""
+        real_note = f"🕵️ Era un rival {spot['hidden_profile_label_es']}. {ev_warn}".strip()
 
     return {
         "is_correct": is_correct,

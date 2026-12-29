@@ -3,23 +3,32 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Poker Advisor — TAG Exploitative NLHE</title>
+  <title>Poker Advisor — Private Club NLHE</title>
+  <link rel="preconnect" href="https://api.fontshare.com" />
+  <link href="https://api.fontshare.com/v2/css?f[]=satoshi@300,400,500,700,900&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #0b111b;
-      --panel: #131c2b;
-      --panel-alt: #19253a;
-      --border: #263650;
-      --text: #eef3fb;
-      --muted: #9db0cc;
-      --subtle: #788ba8;
-      --accent: #38bdf8;
-      --gold: #f59e0b;
+      --bg: #08080a;
+      --bg-elev: #111115;
+      --panel: rgba(21, 21, 26, 0.68);
+      --panel-alt: rgba(32, 32, 39, 0.56);
+      --glass-inset: rgba(11, 11, 14, 0.64);
+      --border: rgba(255, 255, 255, 0.085);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --specular: rgba(255, 255, 255, 0.09);
+      --text: #f5f2eb;
+      --muted: #a6a198;
+      --subtle: #757068;
+      --accent: #d6b986;
+      --accent-soft: #ead8b8;
+      --accent-dim: rgba(214, 185, 134, 0.14);
+      --accent-border: rgba(214, 185, 134, 0.38);
+      --gold: #e6b85c;
       --fold: #ef4444;
       --check: #3b82f6;
       --call: #f59e0b;
       --raise: #10b981;
-      --spade: #cbd5e1;
+      --spade: #edeae3;
       --heart: #fb7185;
       --diamond: #38bdf8;
       --club: #34d399;
@@ -2382,14 +2391,865 @@
       font-weight: 700;
       width: auto;
     }
+    .conf-row {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 6px;
+      padding: 6px 9px;
+      border-radius: 8px;
+      background: rgba(99, 102, 241, 0.08);
+      border: 1px solid rgba(99, 102, 241, 0.28);
+      font-size: 0.74rem;
+    }
+    .conf-row.show { display: flex; flex-wrap: wrap; }
+    .conf-pills { display: flex; gap: 4px; }
+    .conf-pill {
+      padding: 3px 8px;
+      font-size: 0.71rem;
+      font-weight: 800;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #0d1522;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .conf-pill.active {
+      background: rgba(99, 102, 241, 0.25);
+      border-color: #818cf8;
+      color: #e0e7ff;
+    }
+    .wizard-box {
+      display: none;
+      margin-top: 8px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #0d1626;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      font-size: 0.76rem;
+    }
+    .wizard-box.open { display: block; }
+    .wiz-q { margin-bottom: 8px; }
+    .wiz-q strong { display: block; color: #e2e8f0; margin-bottom: 4px; font-size: 0.75rem; }
+    .wiz-opts { display: flex; gap: 5px; flex-wrap: wrap; }
+    .wiz-opt {
+      padding: 4px 8px;
+      font-size: 0.72rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #131f33;
+      color: #cbd5e1;
+      cursor: pointer;
+    }
+    .wiz-opt.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: #38bdf8;
+      color: #e0f2fe;
+      font-weight: 800;
+    }
+    .radar-panel, .gtopen-bar {
+      background: #0f1726;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+    .radar-summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 8px;
+      margin: 8px 0 10px;
+    }
+    .radar-stat {
+      background: #0a101b;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.74rem;
+    }
+    .radar-stat b { display: block; font-size: 0.92rem; margin-top: 2px; }
+    .gtopen-btn {
+      background: rgba(14, 165, 233, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.48);
+      color: #bae6fd;
+      padding: 4px 8px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .gtopen-btn:hover { background: rgba(14, 165, 233, 0.28); }
+    .cfr-lock-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      align-items: center;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .cfr-size-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+      font-size: 0.76rem;
+    }
+    .cfr-size-table th, .cfr-size-table td {
+      padding: 5px 7px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+
+    /* === OBSIDIAN CHAMPAGNE LIQUID GLASS THEME (v23) === */
+    body {
+      font-family: 'Satoshi', -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif;
+      font-weight: 400;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      background:
+        radial-gradient(ellipse 68% 46% at 86% -6%, rgba(214, 185, 134, 0.16) 0%, rgba(214, 185, 134, 0.04) 44%, transparent 74%),
+        radial-gradient(ellipse 52% 40% at 10% 14%, rgba(16, 185, 129, 0.05) 0%, transparent 64%),
+        radial-gradient(ellipse 60% 42% at 50% 108%, rgba(214, 185, 134, 0.06) 0%, transparent 66%),
+        var(--bg);
+      background-attachment: fixed;
+      color: var(--text);
+    }
+
+    header {
+      border-bottom: 1px solid rgba(214, 185, 134, 0.14);
+      padding-bottom: 10px;
+    }
+
+    .brand-badge {
+      font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+      background: linear-gradient(145deg, rgba(214, 185, 134, 0.2), rgba(164, 132, 78, 0.06));
+      border: 1px solid rgba(214, 185, 134, 0.42);
+      color: var(--accent-soft);
+      font-weight: 500;
+      letter-spacing: 0.09em;
+      font-size: 0.72rem;
+      padding: 4px 9px;
+      border-radius: 999px;
+      box-shadow: inset 0 1px 0 rgba(255, 245, 224, 0.18);
+    }
+
+    .brand h1 {
+      font-size: 1.12rem;
+      font-weight: 300;
+      letter-spacing: -0.025em;
+      color: #faf7f2;
+    }
+
+    .brand span {
+      font-weight: 400;
+      color: var(--subtle);
+      letter-spacing: 0.02em;
+    }
+
+    /* Glass Panels & Surfaces */
+    .card-panel,
+    .patterns-box,
+    .street-bars-box,
+    .strengths-box,
+    .bayes-panel,
+    .radar-panel,
+    .gtopen-bar,
+    .bankroll-bar,
+    .xray-panel,
+    .modal-card {
+      background: linear-gradient(155deg, rgba(28, 28, 35, 0.68), rgba(14, 14, 18, 0.62));
+      backdrop-filter: blur(22px) saturate(135%);
+      -webkit-backdrop-filter: blur(22px) saturate(135%);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: inset 0 1px 0 var(--specular), 0 14px 36px rgba(0, 0, 0, 0.45);
+    }
+
+    .strengths-box {
+      border-color: rgba(16, 185, 129, 0.28);
+    }
+
+    .bayes-panel {
+      border-color: rgba(214, 185, 134, 0.24);
+    }
+
+    .xray-panel {
+      background: linear-gradient(145deg, rgba(36, 18, 22, 0.62), rgba(14, 14, 18, 0.72));
+      border-color: rgba(239, 68, 68, 0.34);
+    }
+
+    .dropzone {
+      background: rgba(12, 12, 16, 0.56);
+      border: 1.5px dashed rgba(214, 185, 134, 0.32);
+      border-radius: 14px;
+    }
+
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(214, 185, 134, 0.08);
+    }
+
+    /* Navigation Tabs */
+    .nav-tabs {
+      background: rgba(14, 14, 18, 0.7);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 3px;
+    }
+
+    .nav-tab {
+      border-radius: 999px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      padding: 5px 12px;
+      color: var(--muted);
+    }
+
+    .nav-tab:hover {
+      background: rgba(255, 255, 255, 0.05);
+      border-color: transparent;
+      color: var(--text);
+    }
+
+    .nav-tab.active {
+      background: linear-gradient(145deg, rgba(214, 185, 134, 0.22), rgba(214, 185, 134, 0.09));
+      color: var(--accent-soft);
+      box-shadow: inset 0 1px 0 rgba(255, 245, 224, 0.22), 0 0 0 1px rgba(214, 185, 134, 0.36);
+    }
+
+    /* Global Thin Typography & Tabular Figures */
+    button {
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      background: rgba(255, 255, 255, 0.038);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+      transition: transform 0.08s ease, background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    }
+
+    button:hover {
+      border-color: var(--accent-border);
+      background: rgba(214, 185, 134, 0.09);
+      color: #faf7f2;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #e7cfa3, #c4a062);
+      color: #12100b;
+      border: 1px solid rgba(255, 244, 220, 0.35);
+      font-weight: 600;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 4px 16px rgba(214, 185, 134, 0.22);
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #f0dbb4, #cfa96a);
+      color: #0e0c08;
+      border-color: rgba(255, 244, 220, 0.55);
+    }
+
+    .btn-glossary,
+    .gtopen-btn {
+      border-color: rgba(214, 185, 134, 0.36);
+      background: rgba(214, 185, 134, 0.1);
+      color: var(--accent-soft);
+      font-weight: 500;
+    }
+
+    .btn-glossary:hover,
+    .gtopen-btn:hover {
+      border-color: rgba(214, 185, 134, 0.62);
+      background: rgba(214, 185, 134, 0.18);
+    }
+
+    .btn-reset {
+      border-color: rgba(239, 68, 68, 0.38);
+      background: rgba(239, 68, 68, 0.1);
+      color: #fca5a5;
+    }
+
+    .btn-reset:hover {
+      border-color: rgba(239, 68, 68, 0.68);
+      background: rgba(239, 68, 68, 0.2);
+    }
+
+    .bb-select {
+      background: rgba(214, 185, 134, 0.08) !important;
+      border: 1px solid rgba(214, 185, 134, 0.32) !important;
+      color: var(--accent-soft) !important;
+      font-weight: 500 !important;
+      border-radius: 10px !important;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .bb-select option,
+    select option {
+      background: #141418;
+      color: var(--text);
+    }
+
+    /* Section Headers & Micro Labels */
+    .step-title,
+    .q-label,
+    .slot-group-label,
+    .kpi-card .kl,
+    .br-lbl,
+    .num-pill .lbl,
+    .tl-head,
+    .tr-stat-box .l,
+    .patterns-box h3 {
+      font-weight: 500;
+      letter-spacing: 0.06em;
+    }
+
+    .patterns-box h3 {
+      color: var(--accent-soft);
+    }
+
+    .q-label {
+      letter-spacing: 0.015em;
+    }
+
+    /* Tabular Numerals & Thin Display Figures */
+    .verdict-size-pill,
+    .num-pill .val,
+    .kpi-card .kv,
+    .br-val,
+    .tr-stat-box .v,
+    .bayes-val,
+    .cfr-kpi b,
+    .pot-pill,
+    .qe-field input,
+    .seats-ctrl span,
+    .findings-table td,
+    .cfr-size-table td {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .kpi-card .kv,
+    .br-val,
+    .num-pill .val,
+    .tr-stat-box .v,
+    .bayes-val {
+      font-weight: 300;
+      letter-spacing: -0.025em;
+    }
+
+    /* Smoked Pine Private-Club Felt & Porcelain Cards */
+    .table-felt,
+    .tr-table-felt {
+      background: linear-gradient(150deg, rgba(16, 40, 33, 0.78), rgba(10, 19, 17, 0.92));
+      border: 1px solid rgba(214, 185, 134, 0.22);
+      border-radius: 13px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 0 26px rgba(0, 0, 0, 0.35);
+    }
+
+    .slot-group-label,
+    .tr-card-group-lbl {
+      color: #d4c3a1;
+      font-weight: 500;
+    }
+
+    .street-divider {
+      background: rgba(214, 185, 134, 0.24);
+    }
+
+    .card-slot {
+      border-radius: 10px;
+      border: 1.5px dashed rgba(255, 255, 255, 0.2);
+      background: rgba(0, 0, 0, 0.3);
+    }
+
+    .card-slot.active-target {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(214, 185, 134, 0.32);
+    }
+
+    .card-slot.filled,
+    .tr-card {
+      border-style: solid;
+      border-color: #e2ded4;
+      background: #faf9f6;
+      color: #141418;
+      font-weight: 600;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.38);
+    }
+
+    .card-slot .slot-rank,
+    .tr-card .r {
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .suit-s { color: #16161a; }
+
+    /* 52-Card Glass Matrix */
+    .suit-row-label,
+    .deck-card {
+      background: rgba(255, 255, 255, 0.036);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 8px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+
+    .suit-row-label {
+      background: rgba(12, 12, 16, 0.56);
+      font-weight: 500;
+    }
+
+    .deck-card:hover {
+      border-color: rgba(214, 185, 134, 0.5);
+      background: rgba(214, 185, 134, 0.11);
+    }
+
+    .deck-card .d-rank {
+      font-weight: 600;
+    }
+
+    .deck-card.used-hero {
+      background: rgba(214, 185, 134, 0.22);
+      border-color: var(--accent);
+      box-shadow: inset 0 0 0 1px var(--accent);
+    }
+
+    .used-hero .deck-tag {
+      background: var(--accent);
+      color: #14110b;
+      font-weight: 600;
+    }
+
+    .deck-card.used-board {
+      background: rgba(56, 189, 248, 0.17);
+      border-color: #38bdf8;
+      box-shadow: inset 0 0 0 1px #38bdf8;
+    }
+
+    .used-board .deck-tag {
+      background: #38bdf8;
+      color: #061d2e;
+      font-weight: 600;
+    }
+
+    /* Pills & Quick Controls */
+    .pill {
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--muted);
+      font-weight: 500;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+
+    .pill .sub {
+      font-weight: 400;
+      color: var(--subtle);
+    }
+
+    .pill.active {
+      background: linear-gradient(155deg, rgba(214, 185, 134, 0.22), rgba(214, 185, 134, 0.08));
+      border-color: rgba(214, 185, 134, 0.58);
+      color: #faf6ee;
+      font-weight: 600;
+      box-shadow: inset 0 1px 0 rgba(255, 245, 224, 0.22), 0 0 0 1px rgba(214, 185, 134, 0.22);
+    }
+
+    .pill.active .sub {
+      color: var(--accent-soft);
+    }
+
+    .pill.bet-zero.active {
+      background: rgba(59, 130, 246, 0.2);
+      border-color: rgba(96, 165, 250, 0.72);
+      color: #eff6ff;
+      box-shadow: inset 0 1px 0 rgba(191, 219, 254, 0.2);
+    }
+    .pill.bet-zero.active .sub { color: #bfdbfe; }
+
+    .pill.bet-danger.active {
+      background: rgba(245, 158, 11, 0.2);
+      border-color: rgba(245, 158, 11, 0.7);
+      color: #fffbeb;
+      box-shadow: inset 0 1px 0 rgba(254, 243, 199, 0.2);
+    }
+    .pill.bet-danger.active .sub { color: #fde68a; }
+
+    .pill.bet-3bet.active {
+      background: rgba(220, 38, 38, 0.34);
+      border-color: rgba(248, 113, 113, 0.78);
+      color: #fef2f2;
+      box-shadow: inset 0 1px 0 rgba(254, 202, 202, 0.2);
+    }
+
+    .dealer-btn {
+      border-color: rgba(214, 185, 134, 0.48);
+      background: rgba(214, 185, 134, 0.14);
+      color: var(--accent-soft);
+      font-weight: 500;
+    }
+
+    .dealer-auto,
+    .coach-toggle-btn {
+      background: rgba(14, 14, 18, 0.62);
+      border-color: var(--border);
+      font-weight: 500;
+    }
+
+    .dealer-auto.on,
+    .coach-toggle-btn.on {
+      border-color: rgba(16, 185, 129, 0.45);
+      background: rgba(16, 185, 129, 0.14);
+      color: #86efac;
+    }
+
+    .seats-ctrl,
+    .pot-est-ctrl,
+    .quick-exact-row,
+    .kbd-hint kbd,
+    details.advanced-box,
+    details.tech-drawer,
+    .explanation-box,
+    .tl-card,
+    .bayes-card,
+    .xray-box,
+    .contrast-col,
+    .contrast-insights,
+    .hist-mode-bar,
+    .radar-stat,
+    .cfr-kpi,
+    .tr-stat-box,
+    .tr-feedback,
+    .period-select,
+    .rec-note-input {
+      background: var(--glass-inset);
+      border-color: var(--border);
+    }
+
+    .seats-ctrl span {
+      color: var(--accent-soft);
+      font-weight: 500;
+    }
+
+    .pot-pill.active {
+      background: rgba(214, 185, 134, 0.22);
+      border-color: rgba(214, 185, 134, 0.56);
+      color: var(--accent-soft);
+      font-weight: 600;
+    }
+
+    .qe-field input,
+    input[type="number"],
+    select {
+      background: rgba(10, 10, 14, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .qe-field input:focus,
+    input[type="number"]:focus,
+    select:focus {
+      border-color: var(--accent);
+    }
+
+    .conf-row {
+      background: rgba(214, 185, 134, 0.08);
+      border: 1px solid rgba(214, 185, 134, 0.24);
+      border-radius: 10px;
+      color: var(--accent-soft);
+    }
+
+    .conf-pill {
+      background: rgba(12, 12, 16, 0.7);
+      border: 1px solid var(--border);
+      font-weight: 500;
+      border-radius: 999px;
+      padding: 3px 9px;
+    }
+
+    .conf-pill.active {
+      background: rgba(214, 185, 134, 0.22);
+      border-color: var(--accent);
+      color: var(--accent-soft);
+      font-weight: 600;
+    }
+
+    .wizard-box {
+      background: rgba(14, 14, 18, 0.8);
+      border: 1px solid rgba(214, 185, 134, 0.3);
+      border-radius: 12px;
+    }
+
+    .wiz-opt {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .wiz-opt.active {
+      background: rgba(214, 185, 134, 0.2);
+      border-color: var(--accent);
+      color: var(--accent-soft);
+      font-weight: 600;
+    }
+
+    /* Matte Obsidian VIP Verdict Hero */
+    .hint-banner {
+      background: rgba(214, 185, 134, 0.1);
+      border: 1px solid rgba(214, 185, 134, 0.32);
+      color: var(--accent-soft);
+      border-radius: 11px;
+      font-weight: 400;
+    }
+
+    .verdict-hero {
+      border-radius: 15px;
+      padding: 20px 16px;
+      border: 1px solid rgba(214, 185, 134, 0.28);
+      background: linear-gradient(155deg, rgba(22, 22, 27, 0.9), rgba(9, 9, 12, 0.96));
+      box-shadow: inset 0 1px 0 rgba(234, 216, 184, 0.16), 0 14px 34px rgba(0, 0, 0, 0.52);
+    }
+
+    .verdict-hero.action-FOLD {
+      border-color: rgba(239, 68, 68, 0.65);
+      background: linear-gradient(155deg, rgba(239, 68, 68, 0.16), rgba(11, 11, 14, 0.95) 66%);
+      box-shadow: inset 0 1px 0 rgba(252, 165, 165, 0.2), 0 12px 30px rgba(239, 68, 68, 0.1);
+    }
+
+    .verdict-hero.action-CHECK {
+      border-color: rgba(59, 130, 246, 0.65);
+      background: linear-gradient(155deg, rgba(59, 130, 246, 0.16), rgba(11, 11, 14, 0.95) 66%);
+      box-shadow: inset 0 1px 0 rgba(191, 219, 254, 0.2), 0 12px 30px rgba(59, 130, 246, 0.1);
+    }
+
+    .verdict-hero.action-CALL {
+      border-color: rgba(245, 158, 11, 0.68);
+      background: linear-gradient(155deg, rgba(245, 158, 11, 0.16), rgba(11, 11, 14, 0.95) 66%);
+      box-shadow: inset 0 1px 0 rgba(253, 230, 138, 0.2), 0 12px 30px rgba(245, 158, 11, 0.1);
+    }
+
+    .verdict-hero.action-RAISE {
+      border-color: rgba(16, 185, 129, 0.68);
+      background: linear-gradient(155deg, rgba(16, 185, 129, 0.17), rgba(11, 11, 14, 0.95) 66%);
+      box-shadow: inset 0 1px 0 rgba(167, 243, 208, 0.2), 0 12px 30px rgba(16, 185, 129, 0.12);
+    }
+
+    .street-pill {
+      font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      color: var(--accent-soft);
+    }
+
+    .verdict-main {
+      font-size: 2.48rem;
+      font-weight: 300;
+      letter-spacing: -0.025em;
+    }
+
+    .verdict-eng {
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      font-size: 0.74rem;
+    }
+
+    .verdict-size-pill {
+      font-weight: 500;
+      border-radius: 999px;
+      padding: 5px 14px;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(52, 211, 153, 0.42);
+    }
+
+    .hand-summary-badge {
+      font-weight: 400;
+      color: var(--accent-soft);
+    }
+
+    .plain-order-box {
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 11px;
+      font-weight: 400;
+      color: var(--text);
+    }
+
+    .plain-order-box b {
+      font-weight: 600;
+      color: #ffffff;
+    }
+
+    .plain-order-next {
+      color: var(--accent-soft);
+      font-weight: 500;
+    }
+
+    .outs-pill {
+      background: rgba(214, 185, 134, 0.1);
+      border: 1px solid rgba(214, 185, 134, 0.34);
+      color: var(--accent-soft);
+      font-weight: 500;
+      border-radius: 10px;
+    }
+
+    /* Equity Compare Card */
+    .compare-card {
+      background: rgba(24, 24, 30, 0.56);
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .num-pill {
+      background: rgba(10, 10, 14, 0.64);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    .bar-track,
+    .st-bar-track,
+    .evo-bar-track,
+    .cfr-bar-track,
+    .tr-cat-bar {
+      background: rgba(8, 8, 10, 0.85);
+      border-color: rgba(255, 255, 255, 0.08);
+    }
+
+    .bar-fill,
+    .tr-cat-fill {
+      background: linear-gradient(90deg, #d6b986, #10b981);
+    }
+
+    .cfr-bar-fill {
+      background: linear-gradient(90deg, #d6b986, #34d399);
+    }
+
+    .bar-marker {
+      background: #f5e6c8;
+      box-shadow: 0 0 8px rgba(214, 185, 134, 0.85);
+    }
+
+    .cfr-btn {
+      background: rgba(214, 185, 134, 0.14);
+      border: 1px solid rgba(214, 185, 134, 0.45);
+      color: var(--accent-soft);
+      font-weight: 500;
+      border-radius: 999px;
+      padding: 3px 10px;
+    }
+
+    .cfr-btn:hover {
+      background: rgba(214, 185, 134, 0.24);
+    }
+
+    /* Tables & Cards inside History / Trainer / Modals */
+    .kpi-card,
+    .coach-card,
+    .st-bar-card,
+    .contrast-card,
+    .gloss-group {
+      background: rgba(255, 255, 255, 0.032);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    .coach-title {
+      font-weight: 600;
+    }
+
+    .findings-table th {
+      background: rgba(14, 14, 18, 0.92);
+      font-weight: 500;
+      letter-spacing: 0.06em;
+    }
+
+    .findings-table td {
+      border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+    }
+
+    .findings-table tr:hover td {
+      background: rgba(214, 185, 134, 0.05);
+    }
+
+    .tr-mode-btn {
+      background: rgba(14, 14, 18, 0.68);
+      font-weight: 500;
+    }
+
+    .tr-mode-btn.active {
+      background: rgba(214, 185, 134, 0.18);
+      border-color: var(--accent);
+      color: var(--accent-soft);
+    }
+
+    .tr-belt-card {
+      background: linear-gradient(145deg, rgba(214, 185, 134, 0.14), rgba(12, 12, 16, 0.78) 72%);
+      border-color: rgba(214, 185, 134, 0.34);
+    }
+
+    .tr-belt-name {
+      color: var(--accent-soft);
+      font-weight: 400;
+      letter-spacing: -0.01em;
+    }
+
+    .tr-act-btn {
+      font-weight: 600;
+    }
+
+    .tr-next-btn {
+      background: linear-gradient(135deg, #e7cfa3, #c4a062);
+      border-color: rgba(255, 244, 220, 0.35);
+      color: #12100b;
+      font-weight: 600;
+    }
+
+    .modal-backdrop {
+      background: rgba(4, 4, 6, 0.74);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+
+    .modal-card {
+      border-color: rgba(214, 185, 134, 0.34);
+      border-radius: 18px;
+    }
+
+    .modal-head h2 {
+      font-weight: 300;
+      letter-spacing: -0.02em;
+      color: var(--accent-soft);
+    }
+
+    .rec-bar {
+      background: linear-gradient(90deg, rgba(239, 68, 68, 0.15), rgba(16, 16, 20, 0.85) 55%);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-radius: 12px;
+    }
+
+    button:focus:not(:focus-visible) {
+      outline: none;
+    }
+
+    button:focus-visible {
+      outline: 1.5px solid var(--accent);
+      outline-offset: 2px;
+    }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
       <div class="brand">
-        <div class="brand-badge">TAG v21</div>
-        <h1>Poker Advisor <span>Modo Claro • Grabador y Contraste</span></h1>
+        <div class="brand-badge">CLUB Nº 23</div>
+        <h1>Poker Advisor <span>Membresía Privada • Modo Claro</span></h1>
       </div>
       <div class="nav-tabs">
         <button type="button" class="nav-tab active" id="tabCalc">Calculadora Rápida</button>
@@ -2434,7 +3294,7 @@
         <input type="text" id="recNoteInput" class="rec-note-input" placeholder="Nota opcional (ej. dudé si pagar)" maxlength="160" />
         <button type="button" id="btnRecSaveNow" class="btn-primary" style="padding:5px 10px;font-size:0.74rem;">Guardar jugada</button>
         <button type="button" id="btnRecExportBar" style="padding:5px 9px;font-size:0.74rem;">Exportar sesión</button>
-        <button type="button" id="btnRecGoContrast" style="padding:5px 9px;font-size:0.74rem;border-color:rgba(56,189,248,0.5);color:#bae6fd;">Contrastar con .txt →</button>
+        <button type="button" id="btnRecGoContrast" style="padding:5px 9px;font-size:0.74rem;border-color:rgba(214,185,134,0.45);color:#ead8b8;">Contrastar con .txt →</button>
       </div>
     </div>
 
@@ -2568,16 +3428,65 @@
             </div>
 
             <div class="q-row">
-              <div class="q-label"><span>Tipo de rival</span></div>
+              <div class="q-label">
+                <span>Tipo de rival</span>
+                <button type="button" id="btnToggleRivalWizard" style="padding:2px 8px;font-size:0.68rem;border-radius:999px;background:rgba(214,185,134,0.12);border:1px solid rgba(214,185,134,0.38);color:#ead8b8;cursor:pointer;">¿Cómo es?</button>
+              </div>
               <div class="pill-group" id="profileGroup">
                 <button type="button" class="pill active" data-val="standard">
                   <span>Normal</span>
-                  <span class="sub">Estándar</span>
+                  <span class="sub">GGPoker</span>
                 </button>
                 <button type="button" class="pill" data-val="recreational">
                   <span>Pagador</span>
                   <span class="sub">No se tira</span>
                 </button>
+                <button type="button" class="pill" data-val="nit">
+                  <span>Cerrado</span>
+                  <span class="sub">Nit / Roca</span>
+                </button>
+                <button type="button" class="pill" data-val="maniac">
+                  <span>Maníaco</span>
+                  <span class="sub">Sube todo</span>
+                </button>
+              </div>
+              <div class="conf-row" id="confidenceRow">
+                <span>🎯 Confianza en tu lectura:</span>
+                <div class="conf-pills" id="confidenceGroup">
+                  <button type="button" class="conf-pill" data-conf="0.5">50% Nuevo</button>
+                  <button type="button" class="conf-pill" data-conf="0.75">75% Probable</button>
+                  <button type="button" class="conf-pill active" data-conf="1">100% Seguro</button>
+                </div>
+              </div>
+              <div class="wizard-box" id="rivalWizardBox">
+                <div class="wiz-q">
+                  <strong>1. ¿En cuántas manos entra por vuelta?</strong>
+                  <div class="wiz-opts" data-wq="freq">
+                    <button type="button" class="wiz-opt" data-v="low">Casi ninguna (&lt;1 de 7)</button>
+                    <button type="button" class="wiz-opt active" data-v="mid">Normal (~1 de 5)</button>
+                    <button type="button" class="wiz-opt" data-v="high">Muchas (1 de 3 o más)</button>
+                  </div>
+                </div>
+                <div class="wiz-q">
+                  <strong>2. Cuando entra, ¿qué suele hacer?</strong>
+                  <div class="wiz-opts" data-wq="entry">
+                    <button type="button" class="wiz-opt" data-v="limp">Solo iguala / Limpea seguido</button>
+                    <button type="button" class="wiz-opt active" data-v="balanced">Sube selectivo</button>
+                    <button type="button" class="wiz-opt" data-v="agg">Sube y resube casi todo</button>
+                  </div>
+                </div>
+                <div class="wiz-q" style="margin-bottom:6px;">
+                  <strong>3. ¿Hace cuántas manos lo observas?</strong>
+                  <div class="wiz-opts" data-wq="sample">
+                    <button type="button" class="wiz-opt active" data-v="0.5">Recién llegó (&lt;15 manos)</button>
+                    <button type="button" class="wiz-opt" data-v="0.75">Un rato (15–30 manos)</button>
+                    <button type="button" class="wiz-opt" data-v="1">Ya lo conozco (30+)</button>
+                  </div>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;">
+                  <span id="wizResultHint" style="color:#ead8b8;font-weight:500;">Sugerencia: Normal</span>
+                  <button type="button" id="btnApplyWizard" class="btn-primary" style="padding:4px 10px;font-size:0.72rem;">Aplicar perfil</button>
+                </div>
               </div>
             </div>
           </div>
@@ -2704,7 +3613,8 @@
         <div class="meta-footer">
           <span id="canonicalTag">Mano: —</span>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
-            <button type="button" id="btnRiverCfrCalc" class="cfr-btn" style="display:none;" title="Resuelve este spot exacto del River a Equilibrio de Nash (CFR+) 100% offline">⚡ River CFR+</button>
+            <button type="button" id="btnGtopenCalc" class="gtopen-btn" style="display:none;" title="Resolver este Flop/Turn/River exactamente con tu servidor local de GTOpen (127.0.0.1:3737)">🔬 GTOpen</button>
+            <button type="button" id="btnRiverCfrCalc" class="cfr-btn" style="display:none;" title="Resuelve este spot exacto del River a Equilibrio de Nash (CFR+) con bloqueo de rival 100% offline">⚡ River CFR+</button>
             <button type="button" id="btnBayesToggle" class="coach-toggle-btn on" title="Calibra la línea explotativa con el perfil Bayesiano (Beta-Binomial) de tu historial SQLite">Bayes: ON</button>
             <button type="button" id="btnCoachToggle" class="coach-toggle-btn on" title="Activa alertas en vivo basadas en tus fugas y fortalezas reales del Historial">Coach: ON</button>
             <span id="latencyTag">Motor local • 0 ms</span>
@@ -2718,6 +3628,7 @@
       <div class="card-panel">
         <div class="trainer-modes" id="trainerModeBar">
           <button type="button" class="tr-mode-btn active" data-mode="my_leaks">🎯 Mis Fugas Reales</button>
+          <button type="button" class="tr-mode-btn" data-mode="rival_reads">🧠 Lectura de Rivales</button>
           <button type="button" class="tr-mode-btn" data-mode="flop_turn_river">🔥 Flop / Turn / River</button>
           <button type="button" class="tr-mode-btn" data-mode="facing_bet">🛡️ Pagar o Retirarse</button>
           <button type="button" class="tr-mode-btn" data-mode="value_or_check">💰 Apostar o Pasar</button>
@@ -2789,7 +3700,9 @@
             <select id="histProfileSelect" style="width:auto;">
               <option value="auto" selected>Perfil: Auto (por VPIP real)</option>
               <option value="recreational">Forzar: Pagador / Recreativa</option>
-              <option value="standard">Forzar: Estándar (TAG)</option>
+              <option value="nit">Forzar: Cerrado (Nit)</option>
+              <option value="maniac">Forzar: Maníaco (Agresivo)</option>
+              <option value="standard">Forzar: Normal (GGPoker)</option>
             </select>
             <input type="file" id="histFileInput" accept=".txt,.json" multiple style="display:none;" />
             <button type="button" id="btnPickTxt" class="btn-primary">Elegir archivos .txt</button>
@@ -2801,7 +3714,7 @@
       <div class="card-panel contrast-panel" id="contrastPanel">
         <div class="contrast-head">
           <div>
-            <strong style="font-size:0.92rem;color:#e0f2fe;">⚖️ Contraste: Tus Jugadas Grabadas vs. Historial `.txt`</strong>
+            <strong style="font-size:0.94rem;font-weight:500;color:#ead8b8;">⚖️ Contraste: Tus Jugadas Grabadas vs. Historial `.txt`</strong>
             <div style="font-size:0.74rem;color:var(--muted);" id="contrastStatusLine">
               Graba tus jugadas en PC o importa una sesión del celular (.json) para cruzarlas con tus .txt.
             </div>
@@ -2940,7 +3853,7 @@
         <div class="bayes-panel" id="bayesPanel" style="display:none;">
           <div class="bayes-head">
             <div>
-              <strong style="font-size:0.9rem;color:#c7d2fe;">Modelo Bayesiano de tu Pool (Capas 2 y 3 · Beta-Binomial)</strong>
+              <strong style="font-size:0.92rem;font-weight:500;color:#ead8b8;">Modelo Bayesiano de tu Pool (Capas 2 y 3 · Beta-Binomial)</strong>
               <div style="font-size:0.73rem;color:var(--muted);" id="bayesArchetypeNote">Arquetipo: —</div>
             </div>
             <div style="display:flex;gap:6px;align-items:center;">
@@ -2948,6 +3861,48 @@
             </div>
           </div>
           <div class="bayes-grid" id="bayesMetricsGrid"></div>
+        </div>
+
+        <div class="radar-panel" id="rivalRadarPanel" style="display:none;">
+          <div class="bayes-head">
+            <div>
+              <strong style="font-size:0.92rem;font-weight:500;color:#ead8b8;">🕵️ Radar de Rivales (Nit / Pagador / Maníaco / Normal)</strong>
+              <div style="font-size:0.73rem;color:var(--muted);" id="rivalRadarSubtitle">Clasificación post-sesión de rivales repetidos (≥8 manos) en tus .txt</div>
+            </div>
+          </div>
+          <div class="radar-summary-grid" id="rivalRadarSummary"></div>
+          <div class="findings-table-wrap" style="max-height:190px;">
+            <table class="findings-table">
+              <thead>
+                <tr>
+                  <th>Rival</th>
+                  <th>Manos</th>
+                  <th>Perfil</th>
+                  <th>VPIP / PFR / Limp</th>
+                  <th>Balance vs Rival</th>
+                  <th>Lectura</th>
+                </tr>
+              </thead>
+              <tbody id="rivalRadarBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="gtopen-bar" id="gtopenBridgeBar">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div>
+              <strong style="font-size:0.88rem;font-weight:500;color:#ead8b8;">🔬 Puente GTOpen Local (Resolución exacta bajo demanda en CPU)</strong>
+              <div style="font-size:0.73rem;color:var(--muted);" id="gtopenStatusText">Verificando si GTOpen está abierto en 127.0.0.1:3737…</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <button type="button" id="btnCheckGtopen" style="padding:4px 9px;font-size:0.72rem;">Comprobar conexión</button>
+              <button type="button" id="btnCopyGtopenIphone" style="padding:4px 9px;font-size:0.72rem;display:none;">📲 Copiar estudios para iPhone</button>
+            </div>
+          </div>
+          <details style="margin-top:6px;font-size:0.72rem;color:var(--subtle);">
+            <summary style="cursor:pointer;">Ver guía para arrancar GTOpen seguro en esta laptop (CPU i9 sin NVIDIA)</summary>
+            <div id="gtopenLaptopGuide" style="margin-top:4px;line-height:1.45;color:#cbd5e1;"></div>
+          </details>
         </div>
 
         <div class="strengths-box" id="strengthsBox" style="display:none;">
@@ -3024,13 +3979,39 @@
 
   <!-- Offline River CFR+ Nash Solver Modal -->
   <div class="modal-backdrop" id="cfrModal" role="dialog" aria-modal="true">
-    <div class="modal-card" style="max-width:640px;">
+    <div class="modal-card" style="max-width:680px;">
       <div class="modal-head">
-        <h2>⚡ Solver Nash de River (CFR+ Offline)</h2>
+        <h2>⚡ Solver Nash de River (CFR+ Offline + Bloqueo)</h2>
         <button type="button" id="btnCloseCfr">Cerrar</button>
+      </div>
+      <div class="cfr-lock-bar" id="cfrLockControls">
+        <span style="font-size:0.73rem;color:var(--muted);font-weight:700;">Bloqueo rival:</span>
+        <button type="button" class="conf-pill active" data-lock="none">GTO puro</button>
+        <button type="button" class="conf-pill" data-lock="nit">Nit (sin farol)</button>
+        <button type="button" class="conf-pill" data-lock="recreational">Pagador</button>
+        <button type="button" class="conf-pill" data-lock="maniac">Maníaco</button>
+        <label style="margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-size:0.73rem;color:#cbd5e1;cursor:pointer;">
+          <input type="checkbox" id="chkCfrCompareSizes" checked /> Comparar tamaños
+        </label>
       </div>
       <div id="cfrModalBody" style="font-size:0.84rem;color:var(--muted);">
         Calculando equilibrio de Nash con remoción exacta de 52 cartas...
+      </div>
+    </div>
+  </div>
+
+  <!-- Local GTOpen Selective Solver Modal -->
+  <div class="modal-backdrop" id="gtopenModal" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width:660px;">
+      <div class="modal-head">
+        <h2>🔬 Resolución Exacta con GTOpen (PC CPU)</h2>
+        <div style="display:flex;gap:6px;">
+          <button type="button" id="btnStopGtopen" style="display:none;color:#fca5a5;">Detener CPU</button>
+          <button type="button" id="btnCloseGtopen">Cerrar</button>
+        </div>
+      </div>
+      <div id="gtopenModalBody" style="font-size:0.84rem;color:var(--muted);">
+        Preparando mano para GTOpen local...
       </div>
     </div>
   </div>
@@ -3225,6 +4206,7 @@
       seatedPlayers: initialSeatedPlayers,
       numOpponents: 1,
       tableProfile: "standard",
+      readConfidence: 1.0,
       tableSize: initialSeatedPlayers >= 7 ? "9-max" : "6-max",
       preset: "pf_open",
       sessionBB: initialSessionBB,
@@ -3266,6 +4248,7 @@
     const btnCoachToggle = document.getElementById("btnCoachToggle");
     const btnBayesToggle = document.getElementById("btnBayesToggle");
     const btnRiverCfrCalc = document.getElementById("btnRiverCfrCalc");
+    const btnGtopenCalc = document.getElementById("btnGtopenCalc");
     const stackSelect = document.getElementById("stackSelect");
     state.useBayesianPool = localStorage.getItem("pa_bayes_on") !== "0";
     const savedStackBB = parseFloat(localStorage.getItem("pa_stack_bb") || "100");
@@ -3309,6 +4292,29 @@
         bet_size: betVal > 0 ? betVal : Math.round(potBefore * 0.66 * 100) / 100,
         hero_is_ip: heroIsIp,
         spot: spot,
+        villain_lock: state.tableProfile === "standard" ? "none" : state.tableProfile,
+        lock_trust: state.readConfidence,
+      });
+    });
+
+    btnGtopenCalc.addEventListener("click", () => {
+      const heroCards = [state.slots[0], state.slots[1]].filter(Boolean);
+      const boardCards = state.slots.slice(2).filter(Boolean);
+      if (heroCards.length !== 2 || boardCards.length < 3) return;
+      const potVal = Math.max(1.0, parseFloat(potInput.value) || 6.0);
+      const heroIsIp = state.position === "BTN" || state.position === "CO";
+      const bb = getEffectiveBB();
+      openGtopenSolveModal({
+        hero_cards: heroCards,
+        board_cards: boardCards,
+        pot: potVal,
+        effective_stack: Math.round(state.stackBB * bb * 100) / 100,
+        big_blind: bb,
+        position: state.position,
+        hero_is_ip: heroIsIp,
+        villain_profile: state.tableProfile,
+        trust: state.readConfidence,
+        is_3bet_pot: state.streetMemory.PREFLOP === "pf_3bet" || state.streetMemory.PREFLOP === "pf_5bet",
       });
     });
 
@@ -3916,11 +4922,80 @@
       });
     });
 
+    const confidenceRow = document.getElementById("confidenceRow");
+    const rivalWizardBox = document.getElementById("rivalWizardBox");
+    const wizState = { freq: "mid", entry: "balanced", sample: 0.5 };
+
+    function setTableProfileUI(val) {
+      state.tableProfile = val;
+      document.querySelectorAll("#profileGroup .pill").forEach((b) => b.classList.toggle("active", b.dataset.val === val));
+      confidenceRow.classList.toggle("show", val !== "standard");
+    }
+
+    function setConfidenceUI(val) {
+      state.readConfidence = val;
+      document.querySelectorAll("#confidenceGroup .conf-pill").forEach((b) => {
+        b.classList.toggle("active", Math.abs(parseFloat(b.dataset.conf) - val) < 0.01);
+      });
+    }
+
+    function computeWizardRecommendation() {
+      let profile = "standard";
+      let label = "Normal (GGPoker)";
+      if (wizState.freq === "low" && wizState.entry !== "limp") {
+        profile = "nit";
+        label = "Cerrado (Nit)";
+      } else if (wizState.freq === "high" && wizState.entry === "agg") {
+        profile = "maniac";
+        label = "Maníaco (Sube todo)";
+      } else if (wizState.entry === "limp" || (wizState.freq === "high" && wizState.entry !== "agg")) {
+        profile = "recreational";
+        label = "Pagador (Calling Station)";
+      } else if (wizState.entry === "agg") {
+        profile = "maniac";
+        label = "Maníaco (Agresivo)";
+      }
+      const conf = profile === "standard" ? 1.0 : wizState.sample;
+      document.getElementById("wizResultHint").textContent =
+        `Sugerencia: ${label}` + (profile !== "standard" ? ` · Confianza ${Math.round(conf * 100)}%` : "");
+      return { profile, conf };
+    }
+
+    document.getElementById("btnToggleRivalWizard").addEventListener("click", () => {
+      rivalWizardBox.classList.toggle("open");
+      computeWizardRecommendation();
+    });
+
+    document.querySelectorAll("#rivalWizardBox .wiz-opts").forEach((group) => {
+      const key = group.dataset.wq;
+      group.querySelectorAll(".wiz-opt").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          group.querySelectorAll(".wiz-opt").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          wizState[key] = key === "sample" ? parseFloat(btn.dataset.v) : btn.dataset.v;
+          computeWizardRecommendation();
+        });
+      });
+    });
+
+    document.getElementById("btnApplyWizard").addEventListener("click", () => {
+      const rec = computeWizardRecommendation();
+      setTableProfileUI(rec.profile);
+      setConfidenceUI(rec.conf);
+      rivalWizardBox.classList.remove("open");
+      triggerAdvise();
+    });
+
     document.querySelectorAll("#profileGroup .pill").forEach((btn) => {
       btn.addEventListener("click", () => {
-        document.querySelectorAll("#profileGroup .pill").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        state.tableProfile = btn.dataset.val;
+        setTableProfileUI(btn.dataset.val);
+        triggerAdvise();
+      });
+    });
+
+    document.querySelectorAll("#confidenceGroup .conf-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        setConfidenceUI(parseFloat(btn.dataset.conf) || 1.0);
         triggerAdvise();
       });
     });
@@ -4118,7 +5193,8 @@
             raise_level: state.raiseLevel,
             hand_history: getPriorHandHistory(boardCards.length),
             use_bayesian_pool: state.useBayesianPool,
-            stack_bb: state.stackBB
+            stack_bb: state.stackBB,
+            read_confidence: state.readConfidence
           })
         });
 
@@ -4333,8 +5409,9 @@
         outsEl.classList.remove("show");
       }
 
-      // Show offline River CFR+ button whenever 5 board cards are dealt
+      // Show offline River CFR+ button on River and selective GTOpen button on Flop/Turn/River when available
       btnRiverCfrCalc.style.display = data.street === "RIVER" ? "inline-flex" : "none";
+      btnGtopenCalc.style.display = (data.street !== "PREFLOP" && gtopenOnline) ? "inline-flex" : "none";
 
       // Render 3-Layer Dual-Line strip (GTO Equilibrium vs Bayesian Exploit)
       const tlStrip = document.getElementById("threeLayerStrip");
@@ -4402,6 +5479,7 @@
       if (isHist) {
         loadSavedCumulativeHistory();
         if (typeof loadContrastReport === "function") loadContrastReport();
+        if (typeof refreshGtopenBridgeStatus === "function") refreshGtopenBridgeStatus();
       }
       if (isTrain && !trainerState.currentSpot) loadNextTrainerSpot();
     }
@@ -4984,6 +6062,7 @@
       const strengths = data.strength_cards || [];
       renderLossXrayPanel(data.loss_xray, data.period_label);
       renderBayesianPoolPanel(data.bayesian_pool);
+      renderRivalRadarPanel(data.rival_radar);
       const strengthsBox = document.getElementById("strengthsBox");
       if (strengths.length > 0) {
         strengthsBox.style.display = "block";
@@ -5162,19 +6241,53 @@
 
     const cfrModal = document.getElementById("cfrModal");
     const cfrModalBody = document.getElementById("cfrModalBody");
+    const chkCfrCompareSizes = document.getElementById("chkCfrCompareSizes");
+    let lastCfrPayload = null;
+    let currentCfrLock = "none";
     document.getElementById("btnCloseCfr").addEventListener("click", () => cfrModal.classList.remove("open"));
     cfrModal.addEventListener("click", (e) => {
       if (e.target === cfrModal) cfrModal.classList.remove("open");
     });
 
+    document.querySelectorAll("#cfrLockControls .conf-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentCfrLock = btn.dataset.lock || "none";
+        document.querySelectorAll("#cfrLockControls .conf-pill").forEach((b) => b.classList.toggle("active", b === btn));
+        if (lastCfrPayload) {
+          openRiverCfrModal({ ...lastCfrPayload, villain_lock: currentCfrLock });
+        }
+      });
+    });
+
+    if (chkCfrCompareSizes) {
+      chkCfrCompareSizes.addEventListener("change", () => {
+        if (lastCfrPayload) {
+          openRiverCfrModal({ ...lastCfrPayload, villain_lock: currentCfrLock });
+        }
+      });
+    }
+
     async function openRiverCfrModal(reqPayload) {
+      const lockVal = reqPayload.villain_lock || currentCfrLock || "none";
+      currentCfrLock = lockVal;
+      document.querySelectorAll("#cfrLockControls .conf-pill").forEach((b) => {
+        b.classList.toggle("active", (b.dataset.lock || "none") === lockVal);
+      });
+      const canCompare = reqPayload.spot === "root_oop" || reqPayload.spot === "ip_after_check" || reqPayload.spot === "bet_or_check";
+      const finalPayload = {
+        ...reqPayload,
+        villain_lock: lockVal,
+        lock_trust: reqPayload.lock_trust != null ? reqPayload.lock_trust : 1.0,
+        compare_sizes: Boolean(canCompare && chkCfrCompareSizes && chkCfrCompareSizes.checked),
+      };
+      lastCfrPayload = finalPayload;
       cfrModal.classList.add("open");
       cfrModalBody.innerHTML = `<div style="padding:14px 0;">⏳ Ejecutando 180 iteraciones CFR+ con remoción exacta de 52 cartas...</div>`;
       try {
         const res = await fetch("/api/river-solver", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(reqPayload)
+          body: JSON.stringify(finalPayload)
         });
         const data = await res.json();
         if (!res.ok) {
@@ -5183,8 +6296,9 @@
         }
         const heroTxt = data.hero_cards.map(formatCardShort).join(" ");
         const boardTxt = data.board_cards.map(formatCardShort).join(" ");
+        const lockHtml = `<div style="margin:4px 0 8px;padding:5px 9px;border-radius:8px;background:rgba(214,185,134,0.12);border:1px solid rgba(214,185,134,0.34);color:#ead8b8;font-size:0.76rem;font-weight:500;">🔒 ${escapeHtml(data.lock_label_es || "Equilibrio GTO puro")}</div>`;
         const blkHtml = data.blockers && data.blockers.summary_es
-          ? `<div style="margin:6px 0 10px;color:#c4b5fd;font-weight:700;">🛡 Bloqueadores detectados: ${escapeHtml(data.blockers.summary_es)}</div>`
+          ? `<div style="margin:6px 0 10px;color:#d6b986;font-weight:500;">🛡 Bloqueadores detectados: ${escapeHtml(data.blockers.summary_es)}</div>`
           : "";
         const rowsHtml = data.actions
           .map((a) => {
@@ -5199,27 +6313,190 @@
             `;
           })
           .join("");
+        let sizeCmpHtml = "";
+        if (Array.isArray(data.size_comparison) && data.size_comparison.length > 0) {
+          sizeCmpHtml = `
+            <div style="margin:10px 0 12px;padding:8px 10px;border-radius:10px;background:rgba(10,10,14,0.72);border:1px solid var(--border);">
+              <div style="font-size:0.74rem;font-weight:500;color:#ead8b8;margin-bottom:4px;">📏 Comparador de tamaños (ordenado por mayor ganancia EV)</div>
+              <table class="cfr-size-table">
+                <thead><tr><th>Tamaño</th><th>Apuesta</th><th>Frec.</th><th>EV Apostar</th><th>vs Check</th></tr></thead>
+                <tbody>
+                  ${data.size_comparison.map((s, idx) => `
+                    <tr style="${idx === 0 ? "color:#6ee7b7;font-weight:800;" : ""}">
+                      <td>${idx === 0 ? "⭐ " : ""}${escapeHtml(s.label)}</td>
+                      <td>$${Number(s.bet_size_usd).toFixed(2)}</td>
+                      <td>${Math.round(s.bet_freq * 100)}%</td>
+                      <td>${s.bet_ev_usd >= 0 ? "+" : "-"}$${Math.abs(s.bet_ev_usd).toFixed(2)}</td>
+                      <td>${s.ev_gain_usd >= 0 ? "+" : "-"}$${Math.abs(s.ev_gain_usd).toFixed(2)}</td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+          `;
+        }
         cfrModalBody.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
-            <span style="font-size:0.95rem;color:#fff;font-weight:900;">${escapeHtml(heroTxt)} <span style="color:var(--muted);font-weight:600;">en</span> ${escapeHtml(boardTxt)}</span>
-            <span style="font-size:0.74rem;color:#a5b4fc;font-weight:800;">${escapeHtml(data.spot_label)}</span>
+            <span style="font-size:0.95rem;color:#fff;font-weight:500;">${escapeHtml(heroTxt)} <span style="color:var(--muted);font-weight:400;">en</span> ${escapeHtml(boardTxt)}</span>
+            <span style="font-size:0.74rem;color:#ead8b8;font-weight:500;">${escapeHtml(data.spot_label)}</span>
           </div>
+          ${lockHtml}
           ${blkHtml}
           <div style="margin:10px 0 12px;">${rowsHtml}</div>
+          ${sizeCmpHtml}
           <div class="cfr-kpi-row">
             <div class="cfr-kpi">Umbral α / MDF<b>${Math.round(data.alpha * 100)}% / ${Math.round(data.mdf * 100)}%</b></div>
             <div class="cfr-kpi">Defensa Rango IP/OOP<b>${data.range_summary.ip_defend_pct}% / ${data.range_summary.oop_defend_pct}%</b></div>
-            <div class="cfr-kpi">Explotabilidad Nash<b>${data.convergence.exploitability_pct_pot}% bote</b></div>
+            <div class="cfr-kpi">Explotabilidad<b>${data.convergence.exploitability_pct_pot}% bote</b></div>
             <div class="cfr-kpi">Combos / Tiempo<b>${data.range_summary.oop_combos}×${data.range_summary.ip_combos} • ${data.elapsed_ms} ms</b></div>
           </div>
           <div style="font-size:0.73rem;color:var(--subtle);">
-            Frecuencias mixtas exactas en Equilibrio de Nash (EV FOLD = $0.00 desde el nodo River; ${data.convergence.iterations} iteraciones CFR+, 100% local offline).
+            ${data.villain_lock === "none" ? "Equilibrio de Nash exacto" : "Mejor respuesta explotativa con bloqueo de rival"} (${data.convergence.iterations} iteraciones CFR+, 100% local offline).
           </div>
         `;
       } catch (err) {
         cfrModalBody.innerHTML = `<div style="color:#f87171;">Error de conexión con el solver local.</div>`;
       }
     }
+
+    // --- Rival Radar (.txt post-session) & Optional Local GTOpen Bridge ---
+    let gtopenOnline = false;
+    let cachedGtopenStudies = [];
+    const gtopenModal = document.getElementById("gtopenModal");
+    const gtopenModalBody = document.getElementById("gtopenModalBody");
+    const btnStopGtopen = document.getElementById("btnStopGtopen");
+    document.getElementById("btnCloseGtopen").addEventListener("click", () => gtopenModal.classList.remove("open"));
+    gtopenModal.addEventListener("click", (e) => { if (e.target === gtopenModal) gtopenModal.classList.remove("open"); });
+    btnStopGtopen.addEventListener("click", async () => {
+      await fetch("/api/gtopen/stop", { method: "POST" }).catch(() => {});
+      btnStopGtopen.style.display = "none";
+    });
+
+    function renderRivalRadarPanel(radar) {
+      const panel = document.getElementById("rivalRadarPanel");
+      if (!radar || !radar.classified_count) {
+        panel.style.display = "none";
+        return;
+      }
+      panel.style.display = "block";
+      document.getElementById("rivalRadarSubtitle").textContent =
+        `${radar.classified_count} rivales clasificados (de ${radar.total_rivals_tracked} vistos en tus .txt con ≥8 manos)`;
+      const bp = radar.by_profile || {};
+      document.getElementById("rivalRadarSummary").innerHTML = ["nit", "recreational", "maniac", "standard"]
+        .map((k) => {
+          const item = bp[k] || { label_es: k, rivals: 0, hands: 0, hero_net_usd: 0 };
+          const col = item.hero_net_usd > 0 ? "#34d399" : (item.hero_net_usd < 0 ? "#f87171" : "#cbd5e1");
+          return `
+            <div class="radar-stat">
+              <span style="color:var(--muted);">${escapeHtml(item.label_es)} (${item.rivals})</span>
+              <b style="color:${col};">${fmtSignedUsd(item.hero_net_usd)}</b>
+              <span style="color:var(--subtle);font-size:0.69rem;">${item.hands} manos vistas</span>
+            </div>
+          `;
+        })
+        .join("");
+      document.getElementById("rivalRadarBody").innerHTML = (radar.rivals || [])
+        .map((r) => {
+          const col = r.hero_net_vs_usd > 0 ? "#34d399" : (r.hero_net_vs_usd < 0 ? "#f87171" : "#cbd5e1");
+          const tagExtra = r.postflop_tag ? ` · ${r.postflop_tag}` : "";
+          return `
+            <tr>
+              <td><b>${escapeHtml(r.rival_tag)}</b></td>
+              <td>${r.hands}</td>
+              <td><b>${escapeHtml(r.label_es)}</b><small style="display:block;color:var(--subtle);">${Math.round(r.confidence * 100)}% conf.${escapeHtml(tagExtra)}</small></td>
+              <td>${r.vpip_pct}% / ${r.pfr_pct}% / ${r.limp_pct}%</td>
+              <td style="color:${col};font-weight:800;">${fmtSignedUsd(r.hero_net_vs_usd)}</td>
+              <td style="font-size:0.74rem;color:#cbd5e1;">${escapeHtml(r.cue_es)}</td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    async function refreshGtopenBridgeStatus() {
+      const txtEl = document.getElementById("gtopenStatusText");
+      const guideEl = document.getElementById("gtopenLaptopGuide");
+      const copyBtn = document.getElementById("btnCopyGtopenIphone");
+      try {
+        const res = await fetch("/api/gtopen/status");
+        const st = await res.json();
+        gtopenOnline = Boolean(st.online);
+        txtEl.textContent = st.message_es || "";
+        txtEl.style.color = gtopenOnline ? "#6ee7b7" : "var(--muted)";
+        if (guideEl) guideEl.textContent = st.laptop_guide_es || "";
+        const stRes = await fetch("/api/gtopen/studies?limit=50");
+        if (stRes.ok) {
+          const sd = await stRes.json();
+          cachedGtopenStudies = sd.studies || [];
+          copyBtn.style.display = cachedGtopenStudies.length > 0 ? "inline-flex" : "none";
+          copyBtn.textContent = `📲 Copiar ${cachedGtopenStudies.length} estudio(s) para iPhone`;
+        }
+      } catch (err) {
+        gtopenOnline = false;
+        txtEl.textContent = "Puente GTOpen en espera (apagado).";
+      }
+    }
+
+    document.getElementById("btnCheckGtopen").addEventListener("click", refreshGtopenBridgeStatus);
+    document.getElementById("btnCopyGtopenIphone").addEventListener("click", async () => {
+      const payload = JSON.stringify({ type: "poker_advisor_gtopen_studies", studies: cachedGtopenStudies });
+      try {
+        await navigator.clipboard.writeText(payload);
+        document.getElementById("gtopenStatusText").textContent =
+          `✓ ${cachedGtopenStudies.length} estudio(s) copiados. Pégalos en tu iPhone (pestaña .txt → Importar estudios PC).`;
+      } catch (err) {
+        prompt("Copia estos estudios para pegarlos en tu iPhone:", payload);
+      }
+    });
+
+    async function openGtopenSolveModal(reqPayload) {
+      gtopenModal.classList.add("open");
+      btnStopGtopen.style.display = "inline-flex";
+      gtopenModalBody.innerHTML = `<div style="padding:12px 0;">⏳ Enviando mano a GTOpen local en tu CPU (límite seguro 90 s)...</div>`;
+      try {
+        const res = await fetch("/api/gtopen/solve", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(reqPayload)
+        });
+        btnStopGtopen.style.display = "none";
+        const data = await res.json();
+        if (!res.ok) {
+          gtopenModalBody.innerHTML = `<div style="color:#fbbf24;line-height:1.5;">${escapeHtml(data.detail || "GTOpen no está disponible en 127.0.0.1:3737.")}</div>`;
+          return;
+        }
+        const heroTxt = (data.hero_cards || []).map(formatCardShort).join(" ");
+        const boardTxt = (data.board_cards || []).map(formatCardShort).join(" ");
+        const rowsHtml = (data.actions || []).map((a) => {
+          const pct = Math.round((a.freq || 0) * 100);
+          const evStr = a.ev != null ? `EV ${a.ev >= 0 ? "+" : ""}${Number(a.ev).toFixed(2)}` : "";
+          return `
+            <div class="cfr-action-row">
+              <div><b>${escapeHtml(a.action_es || a.action)}</b> <span style="color:var(--subtle)">(${pct}%)</span></div>
+              <div class="cfr-bar-track"><div class="cfr-bar-fill" style="width:${pct}%"></div></div>
+              <div style="text-align:right;font-weight:500;color:#ead8b8;">${escapeHtml(evStr)}</div>
+            </div>
+          `;
+        }).join("");
+        gtopenModalBody.innerHTML = `
+          <div style="font-size:0.95rem;color:#fff;font-weight:900;margin-bottom:6px;">${escapeHtml(heroTxt)} en ${escapeHtml(boardTxt)} · ${escapeHtml(data.street)}</div>
+          <div style="padding:8px 10px;border-radius:8px;background:rgba(16,185,129,0.12);border:1px solid rgba(52,211,153,0.4);color:#d1fae5;margin-bottom:10px;font-weight:700;">${escapeHtml(data.summary_es)}</div>
+          <div style="margin-bottom:10px;">${rowsHtml}</div>
+          <div style="font-size:0.75rem;color:#cbd5e1;margin-bottom:10px;">${escapeHtml(data.why_es)} (${data.elapsed_s}s)</div>
+          <button type="button" id="btnCopySingleStudy" class="btn-primary" style="padding:5px 10px;font-size:0.75rem;">📲 Copiar este estudio para iPhone</button>
+        `;
+        document.getElementById("btnCopySingleStudy").addEventListener("click", async () => {
+          const txt = JSON.stringify({ type: "poker_advisor_gtopen_studies", studies: [data] });
+          try { await navigator.clipboard.writeText(txt); } catch (e) { prompt("Copia para iPhone:", txt); }
+        });
+        refreshGtopenBridgeStatus();
+      } catch (err) {
+        btnStopGtopen.style.display = "none";
+        gtopenModalBody.innerHTML = `<div style="color:#f87171;">No se pudo conectar con el puente local de GTOpen.</div>`;
+      }
+    }
+
+    refreshGtopenBridgeStatus();
 
     function renderFindingsTable(data) {
       const tbody = document.getElementById("histTableBody");
@@ -5245,6 +6522,7 @@
         const rSize = d.recommended_size != null ? ` ($${d.recommended_size})` : "";
 
         const canCfr = d.street === "RIVER" && (d.board_cards || []).length === 5;
+        const canGtopen = d.street !== "PREFLOP" && (d.board_cards || []).length >= 3;
         tr.innerHTML = `
           <td><span class="st-badge st-${d.status}">${statusLabels[d.status] || d.status}</span></td>
           <td><b>${d.street}</b><br><small style="color:var(--subtle)">${d.position} • ${d.table_size}</small></td>
@@ -5256,9 +6534,31 @@
           <td style="white-space:nowrap;display:flex;gap:4px;">
             <button type="button" class="btn-load-row" style="padding:3px 7px;font-size:0.7rem;">Cargar</button>
             ${canCfr ? `<button type="button" class="cfr-btn btn-cfr-row" title="Resolver River con Nash CFR+ offline">CFR+</button>` : ""}
+            ${canGtopen ? `<button type="button" class="gtopen-btn btn-gtopen-row" title="Resolver exacto en tu GTOpen local (CPU)">🔬</button>` : ""}
           </td>
         `;
         tr.querySelector(".btn-load-row").addEventListener("click", () => loadDecisionIntoCalculator(d));
+        const gtoBtn = tr.querySelector(".btn-gtopen-row");
+        if (gtoBtn) {
+          gtoBtn.addEventListener("click", () => {
+            const heroIsIp = d.position === "BTN" || d.position === "CO";
+            const bb = Number(d.big_blind || 1.0);
+            openGtopenSolveModal({
+              hero_cards: d.hero_cards,
+              board_cards: d.board_cards,
+              pot: Math.max(bb, Number(d.pot || bb)),
+              effective_stack: Math.round(100 * bb * 100) / 100,
+              big_blind: bb,
+              position: d.position,
+              hero_is_ip: heroIsIp,
+              villain_profile: state.tableProfile,
+              trust: state.readConfidence,
+              is_3bet_pot: (d.hand_history || []).includes("pf_3bet"),
+              hero_real_action: d.hero_action,
+              hand_id: d.hand_id,
+            });
+          });
+        }
         const cfrBtn = tr.querySelector(".btn-cfr-row");
         if (cfrBtn) {
           cfrBtn.addEventListener("click", () => {

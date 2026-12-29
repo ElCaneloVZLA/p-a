@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from core.advisor import _DEFAULT_ADVISOR, advise
 from core.equity import calculate_equity_detailed
+from core.gtopen_bridge import check_gtopen_status, solve_spot_with_gtopen, stop_gtopen_solve
 from core.history_analyzer import analyze_hand_histories
 from core.history_store import HistoryStore
 from core.river_solver import solve_river_cfr
@@ -56,6 +57,7 @@ class AdviseRequest(BaseModel):
     implied_odds: bool | None = Field(default=None)
     use_bayesian_pool: bool = Field(default=True)
     stack_bb: float = Field(default=100.0, ge=1.0, le=500.0)
+    read_confidence: float = Field(default=1.0, ge=0.25, le=1.0)
 
 
 class RiverSolverRequest(BaseModel):
@@ -69,6 +71,26 @@ class RiverSolverRequest(BaseModel):
     oop_range: str = Field(default="top 30%")
     ip_range: str = Field(default="top 28%")
     iterations: int = Field(default=180, ge=40, le=500)
+    villain_lock: Literal["none", "nit", "recreational", "maniac"] = "none"
+    lock_trust: float = Field(default=1.0, ge=0.0, le=1.0)
+    compare_sizes: bool = Field(default=False)
+
+
+class GTOpenSolveRequest(BaseModel):
+    hero_cards: list[str] = Field(..., min_length=2, max_length=2)
+    board_cards: list[str] = Field(..., min_length=3, max_length=5)
+    pot: float = Field(..., gt=0.0)
+    effective_stack: float = Field(default=100.0, gt=0.0)
+    big_blind: float = Field(default=1.0, gt=0.0)
+    position: str = Field(default="BTN")
+    hero_is_ip: bool = Field(default=True)
+    villain_profile: str = Field(default="standard")
+    trust: float = Field(default=1.0, ge=0.0, le=1.0)
+    is_3bet_pot: bool = Field(default=False)
+    hero_real_action: str | None = Field(default=None)
+    hand_id: str | None = Field(default=None)
+    max_wait_s: float = Field(default=90.0, ge=5.0, le=240.0)
+    save_study: bool = Field(default=True)
 
 
 @app.get("/", include_in_schema=False)
@@ -172,9 +194,61 @@ def run_river_solver(payload: RiverSolverRequest) -> dict:
             oop_range=payload.oop_range,
             ip_range=payload.ip_range,
             iterations=payload.iterations,
+            villain_lock=payload.villain_lock,
+            lock_trust=payload.lock_trust,
+            compare_sizes=payload.compare_sizes,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/gtopen/status")
+def get_gtopen_status() -> dict:
+    return check_gtopen_status()
+
+
+@app.post("/api/gtopen/solve")
+def post_gtopen_solve(payload: GTOpenSolveRequest) -> dict:
+    try:
+        study = solve_spot_with_gtopen(
+            hero_cards=payload.hero_cards,
+            board_cards=payload.board_cards,
+            pot=payload.pot,
+            effective_stack=payload.effective_stack,
+            big_blind=payload.big_blind,
+            position=payload.position,
+            hero_is_ip=payload.hero_is_ip,
+            villain_profile=payload.villain_profile,
+            trust=payload.trust,
+            is_3bet_pot=payload.is_3bet_pot,
+            hero_real_action=payload.hero_real_action,
+            hand_id=payload.hand_id,
+            max_wait_s=payload.max_wait_s,
+        )
+        if payload.save_study:
+            _HISTORY_STORE.save_gtopen_study(study)
+        return study
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/gtopen/stop")
+def post_gtopen_stop() -> dict:
+    return stop_gtopen_solve()
+
+
+@app.get("/api/gtopen/studies")
+def get_gtopen_studies(limit: int = 100) -> dict:
+    studies = _HISTORY_STORE.list_gtopen_studies(limit=limit)
+    return {"studies": studies, "total": len(studies)}
+
+
+@app.delete("/api/gtopen/studies/{study_id}")
+def delete_gtopen_study(study_id: str) -> dict:
+    deleted = _HISTORY_STORE.delete_gtopen_study(study_id)
+    return {"deleted": deleted, "studies": _HISTORY_STORE.list_gtopen_studies(limit=100)}
 
 
 @app.put("/api/history/bankroll")
@@ -413,6 +487,7 @@ def get_advice(payload: AdviseRequest) -> dict:
             implied_odds=payload.implied_odds,
             bayesian_pool=pool_model,
             stack_bb=payload.stack_bb,
+            read_confidence=payload.read_confidence,
         )
         data = result.to_dict()
         data["elapsed_ms"] = round(result.elapsed_ms, 2)

@@ -13,7 +13,13 @@ import uuid
 from .advisor import PokerAdvisor
 from .bayesian_exploit import build_bayesian_pool_profile
 from .contrast import contrast_recorded_spots
-from .history_analyzer import DecisionReview, _build_coach_insights, _build_pattern_cards, _evaluate_deviation
+from .history_analyzer import (
+    DecisionReview,
+    _build_coach_insights,
+    _build_pattern_cards,
+    _evaluate_deviation,
+    build_rival_radar,
+)
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "poker_history.db"
 
@@ -184,6 +190,44 @@ class HistoryStore:
                     note TEXT NOT NULL DEFAULT ''
                 );
 
+                CREATE TABLE IF NOT EXISTS hand_rivals (
+                    hand_id TEXT NOT NULL REFERENCES hands(hand_id) ON DELETE CASCADE,
+                    rival_id TEXT NOT NULL,
+                    vpip INTEGER NOT NULL DEFAULT 0,
+                    pfr INTEGER NOT NULL DEFAULT 0,
+                    limp INTEGER NOT NULL DEFAULT 0,
+                    fold_flop_k INTEGER NOT NULL DEFAULT 0,
+                    fold_flop_n INTEGER NOT NULL DEFAULT 0,
+                    post_agg_k INTEGER NOT NULL DEFAULT 0,
+                    post_agg_n INTEGER NOT NULL DEFAULT 0,
+                    contested_net_usd REAL NOT NULL DEFAULT 0.0,
+                    PRIMARY KEY (hand_id, rival_id)
+                );
+
+                CREATE TABLE IF NOT EXISTS gtopen_studies (
+                    id TEXT PRIMARY KEY,
+                    created_at TEXT NOT NULL,
+                    hand_id TEXT,
+                    street TEXT NOT NULL,
+                    position TEXT NOT NULL,
+                    hero_cards_json TEXT NOT NULL,
+                    board_cards_json TEXT NOT NULL,
+                    pot REAL NOT NULL,
+                    stack_bb REAL NOT NULL,
+                    big_blind REAL NOT NULL DEFAULT 1.0,
+                    villain_profile TEXT NOT NULL DEFAULT 'standard',
+                    trust REAL NOT NULL DEFAULT 1.0,
+                    recommended_action TEXT NOT NULL,
+                    recommended_es TEXT NOT NULL,
+                    hero_ev REAL,
+                    summary_es TEXT NOT NULL,
+                    why_es TEXT NOT NULL,
+                    actions_json TEXT NOT NULL,
+                    exploitability_pct REAL,
+                    iterations INTEGER NOT NULL DEFAULT 0,
+                    elapsed_s REAL NOT NULL DEFAULT 0.0
+                );
+
                 INSERT OR IGNORE INTO app_settings (key, value) VALUES ('starting_bankroll', '100.0');
                 INSERT OR IGNORE INTO app_settings (key, value) VALUES ('bankroll_adjustment', '0.0');
 
@@ -191,6 +235,7 @@ class HistoryStore:
                 CREATE INDEX IF NOT EXISTS idx_hands_date ON hands(played_date);
                 CREATE INDEX IF NOT EXISTS idx_decisions_status ON decisions(status);
                 CREATE INDEX IF NOT EXISTS idx_recorded_spots_time ON recorded_spots(recorded_at);
+                CREATE INDEX IF NOT EXISTS idx_hand_rivals_id ON hand_rivals(rival_id);
                 """
             )
 
@@ -287,6 +332,27 @@ class HistoryStore:
                         float(h.get("cashout_fee_usd", 0.0)),
                     ),
                 )
+                for rv in h.get("rivals_detail") or []:
+                    conn.execute(
+                        """
+                        INSERT OR REPLACE INTO hand_rivals (
+                            hand_id, rival_id, vpip, pfr, limp, fold_flop_k, fold_flop_n,
+                            post_agg_k, post_agg_n, contested_net_usd
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                        """,
+                        (
+                            h["hand_id"],
+                            str(rv.get("rival_id") or ""),
+                            int(rv.get("vpip", 0)),
+                            int(rv.get("pfr", 0)),
+                            int(rv.get("limp", 0)),
+                            int(rv.get("fold_flop_k", 0)),
+                            int(rv.get("fold_flop_n", 0)),
+                            int(rv.get("post_agg_k", 0)),
+                            int(rv.get("post_agg_n", 0)),
+                            float(rv.get("contested_net_usd", 0.0)),
+                        ),
+                    )
                 for idx, d in enumerate(h.get("decisions", [])):
                     conn.execute(
                         """
@@ -797,6 +863,7 @@ class HistoryStore:
                     "available_dates": available_dates,
                     "bankroll": self._build_bankroll_summary(starting_bankroll, all_time_net_usd, bankroll_adjustment),
                     "bayesian_pool": bayesian_pool,
+                    "rival_radar": build_rival_radar([]),
                     "active_profile": "standard",
                     "active_profile_label": "Sin datos aún",
                     "pool_stats": {
@@ -1030,6 +1097,32 @@ class HistoryStore:
 
             net_usd = round(float(agg["net_usd"]), 2)
             net_bb = round(float(agg["net_bb"]), 2)
+            rival_rows = conn.execute(
+                f"""
+                SELECT r.*
+                FROM hand_rivals r
+                JOIN hands h ON h.hand_id = r.hand_id
+                {where_d};
+                """,
+                params_h,
+            ).fetchall()
+            rival_radar = build_rival_radar(
+                [
+                    {
+                        "rival_id": rr["rival_id"],
+                        "hands": 1,
+                        "vpip": int(rr["vpip"]),
+                        "pfr": int(rr["pfr"]),
+                        "limp": int(rr["limp"]),
+                        "fold_flop_k": int(rr["fold_flop_k"]),
+                        "fold_flop_n": int(rr["fold_flop_n"]),
+                        "post_agg_k": int(rr["post_agg_k"]),
+                        "post_agg_n": int(rr["post_agg_n"]),
+                        "contested_net_usd": float(rr["contested_net_usd"]),
+                    }
+                    for rr in rival_rows
+                ]
+            )
 
             return {
                 "hands_count": hands_count,
@@ -1046,6 +1139,7 @@ class HistoryStore:
                 "available_dates": available_dates,
                 "bankroll": self._build_bankroll_summary(starting_bankroll, all_time_net_usd, bankroll_adjustment),
                 "bayesian_pool": bayesian_pool,
+                "rival_radar": rival_radar,
                 "loss_xray": self.get_loss_xray(
                     round(starting_bankroll + all_time_net_usd + bankroll_adjustment, 2),
                     coach_insights["coach_profile"].get("postflop_profile"),
@@ -1399,3 +1493,78 @@ class HistoryStore:
                     }
                 )
         return contrast_recorded_spots(rec_list, txt_decisions)
+
+    def save_gtopen_study(self, study: dict[str, Any]) -> None:
+        """Persist a solved GTOpen study card in local SQLite for review & iPhone export."""
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO gtopen_studies (
+                    id, created_at, hand_id, street, position, hero_cards_json, board_cards_json,
+                    pot, stack_bb, big_blind, villain_profile, trust, recommended_action,
+                    recommended_es, hero_ev, summary_es, why_es, actions_json,
+                    exploitability_pct, iterations, elapsed_s
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                """,
+                (
+                    str(study.get("id") or f"gto_{uuid.uuid4().hex[:10]}"),
+                    str(study.get("created_at") or datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")),
+                    study.get("hand_id"),
+                    str(study.get("street") or "FLOP"),
+                    str(study.get("position") or "BTN"),
+                    json.dumps(study.get("hero_cards") or []),
+                    json.dumps(study.get("board_cards") or []),
+                    float(study.get("pot") or 0.0),
+                    float(study.get("stack_bb") or 100.0),
+                    float(study.get("big_blind") or 1.0),
+                    str(study.get("villain_profile") or "standard"),
+                    float(study.get("trust") or 1.0),
+                    str(study.get("recommended_action") or "CHECK"),
+                    str(study.get("recommended_es") or "PASAR GRATIS"),
+                    float(study["hero_ev"]) if study.get("hero_ev") is not None else None,
+                    str(study.get("summary_es") or ""),
+                    str(study.get("why_es") or ""),
+                    json.dumps(study.get("actions") or []),
+                    float(study["exploitability_pct"]) if study.get("exploitability_pct") is not None else None,
+                    int(study.get("iterations") or 0),
+                    float(study.get("elapsed_s") or 0.0),
+                ),
+            )
+
+    def list_gtopen_studies(self, limit: int = 100) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM gtopen_studies ORDER BY created_at DESC, rowid DESC LIMIT ?;",
+                (int(limit),),
+            ).fetchall()
+        return [
+            {
+                "id": r["id"],
+                "created_at": r["created_at"],
+                "hand_id": r["hand_id"],
+                "street": r["street"],
+                "position": r["position"],
+                "hero_cards": json.loads(r["hero_cards_json"]),
+                "board_cards": json.loads(r["board_cards_json"]),
+                "pot": float(r["pot"]),
+                "stack_bb": float(r["stack_bb"]),
+                "big_blind": float(r["big_blind"]),
+                "villain_profile": r["villain_profile"],
+                "trust": float(r["trust"]),
+                "recommended_action": r["recommended_action"],
+                "recommended_es": r["recommended_es"],
+                "hero_ev": float(r["hero_ev"]) if r["hero_ev"] is not None else None,
+                "summary_es": r["summary_es"],
+                "why_es": r["why_es"],
+                "actions": json.loads(r["actions_json"]),
+                "exploitability_pct": float(r["exploitability_pct"]) if r["exploitability_pct"] is not None else None,
+                "iterations": int(r["iterations"]),
+                "elapsed_s": float(r["elapsed_s"]),
+            }
+            for r in rows
+        ]
+
+    def delete_gtopen_study(self, study_id: str) -> bool:
+        with self._connect() as conn:
+            cur = conn.execute("DELETE FROM gtopen_studies WHERE id = ?;", (study_id,))
+            return cur.rowcount > 0

@@ -1440,6 +1440,247 @@ Total pot $5.50 | Rake $0.25
     assert r_period.json()["period_active"] == "2026-12-27"
 
 
+def test_v22_four_profiles_ggpoker_ranges_confidence_and_js_sync() -> None:
+    """Verify GGPoker 5%-rake recalibration, 4 profiles (standard/recreational/nit/maniac),
+    Trust-the-Read read_confidence interpolation, and 1:1 parity with docs/ranges.js."""
+    root = Path(__file__).resolve().parent.parent
+    py_ranges = json.loads((root / "core" / "preflop_ranges.json").read_text(encoding="utf-8"))
+    js_raw = (root / "docs" / "ranges.js").read_text(encoding="utf-8")
+    js_json_str = js_raw.split("window.PREFLOP_RANGES = ", 1)[1].rstrip().rstrip(";")
+    js_ranges = json.loads(js_json_str)
+    assert py_ranges == js_ranges, "core/preflop_ranges.json and docs/ranges.js must match 1:1"
+
+    valid_hands = set(_CANONICAL_COMBOS.keys())
+    for fmt in ("6-max", "9-max"):
+        for prof in ("standard", "recreational", "nit", "maniac"):
+            assert prof in py_ranges["ranges"][fmt]
+            for pos in ("UTG", "MP", "CO", "BTN", "SB", "BB"):
+                slot = py_ranges["ranges"][fmt][prof][pos]
+                for act in ("rfi", "call", "three_bet"):
+                    assert len(slot[act]) > 0
+                    assert set(slot[act]) <= valid_hands
+
+    # Nit exploit: steal blinds wider from BTN (K7o opens vs Nit at 100% conf, folds at 50% low conf)
+    btn_k7o_nit_full = advise(
+        hero_cards=["Kh", "7d"], board_cards=[], position="BTN",
+        pot=1.5, bet_to_call=1.0, table_profile="nit", read_confidence=1.0,
+        preflop_scenario="rfi", seed=42,
+    )
+    btn_k7o_nit_low = advise(
+        hero_cards=["Kh", "7d"], board_cards=[], position="BTN",
+        pot=1.5, bet_to_call=1.0, table_profile="nit", read_confidence=0.5,
+        preflop_scenario="rfi", seed=42,
+    )
+    assert btn_k7o_nit_full.action == "RAISE"
+    assert btn_k7o_nit_low.action == "FOLD"
+    assert btn_k7o_nit_low.read_confidence == pytest.approx(0.5)
+
+    # Nit exploit: fold dominated offsuit AJo in CO facing Nit open (avoiding -80..-200 bb/100 bleed)
+    co_ajo_nit = advise(
+        hero_cards=["Ad", "Jc"], board_cards=[], position="CO",
+        pot=4.0, bet_to_call=2.5, table_profile="nit", read_confidence=1.0,
+        preflop_scenario="vs_raise", open_raise_to=2.5, seed=42,
+    )
+    assert co_ajo_nit.action == "FOLD"
+
+    # Maniac exploit: BTN linear 3-Bet with ATo facing Maniac open
+    btn_ato_maniac = advise(
+        hero_cards=["Ad", "Ts"], board_cards=[], position="BTN",
+        pot=4.0, bet_to_call=2.5, table_profile="maniac", read_confidence=1.0,
+        preflop_scenario="vs_raise", open_raise_to=2.5, seed=42,
+    )
+    assert btn_ato_maniac.action == "RAISE"
+
+    # Turn facing raise with second pair (JJ on Q946): folds cleanly vs Nit
+    turn_nit = advise(
+        hero_cards=["Jh", "Js"], board_cards=["Qs", "9c", "4d", "6s"], position="BTN",
+        pot=32.0, bet_to_call=16.0, table_profile="nit", read_confidence=1.0,
+        facing_raise=True, hand_history=["pf_raise"], seed=42,
+    )
+    assert turn_nit.action == "FOLD"
+
+    # API accepts nit/maniac + read_confidence
+    api_r = client.post(
+        "/api/advise",
+        json={
+            "hero_cards": ["Ad", "Jc"], "board_cards": [], "position": "CO",
+            "pot": 4.0, "bet_to_call": 2.5, "table_profile": "nit",
+            "preflop_scenario": "vs_raise", "read_confidence": 0.75,
+        },
+    )
+    assert api_r.status_code == 200
+    assert api_r.json()["action"] == "FOLD"
+    assert api_r.json()["read_confidence"] == pytest.approx(0.75)
+
+
+def test_v22_river_cfr_node_locking_and_size_comparison() -> None:
+    """Verify River CFR+ Node Locking shifts Hero strategy rationally across Nit/Maniac/Pagador + size compare."""
+    from core.river_solver import solve_river_cfr
+
+    # Medium bluff-catcher (second pair Kd Td on Ah Ks 8c 4d 2s) facing River bet:
+    # vs Nit (almost zero bluffs) -> folds much more than vs Maniac (heavy over-bluffing)!
+    res_nit = solve_river_cfr(
+        hero_cards=["Kd", "Td"],
+        board_cards=["Ah", "Ks", "8c", "4d", "2s"],
+        pot=20.0, bet_size=14.0, hero_is_ip=True, spot="facing_bet",
+        oop_range="top 30%", ip_range="top 28%",
+        villain_lock="nit", lock_trust=1.0, iterations=120,
+    )
+    res_man = solve_river_cfr(
+        hero_cards=["Kd", "Td"],
+        board_cards=["Ah", "Ks", "8c", "4d", "2s"],
+        pot=20.0, bet_size=14.0, hero_is_ip=True, spot="facing_bet",
+        oop_range="top 30%", ip_range="top 28%",
+        villain_lock="maniac", lock_trust=1.0, iterations=120,
+    )
+    nit_call_act = next(a for a in res_nit["actions"] if a["action"].startswith("CALL"))
+    man_call_act = next(a for a in res_man["actions"] if a["action"].startswith("CALL"))
+    assert res_nit["villain_lock"] == "nit"
+    assert nit_call_act["freq"] < 0.05 and nit_call_act["ev_usd"] < -5.0, f"Expected unprofitable call vs Nit, got {nit_call_act}"
+    assert man_call_act["freq"] > 0.70 and man_call_act["ev_usd"] > 0.0, f"Expected profitable call vs Maniac, got {man_call_act}"
+
+    # Multi-size comparison when Hero can bet (strong top set in IP after OOP check)
+    res_cmp = solve_river_cfr(
+        hero_cards=["As", "Ad"],
+        board_cards=["Ah", "9c", "5d", "2s", "7h"],
+        pot=20.0, bet_size=13.2, effective_stack=40.0, hero_is_ip=True,
+        spot="ip_after_check", villain_lock="recreational", lock_trust=1.0,
+        compare_sizes=True, iterations=100,
+    )
+    assert res_cmp["size_comparison"] is not None
+    assert len(res_cmp["size_comparison"]) >= 3
+    # Sorted descending by bet_ev_usd
+    evs = [row["bet_ev_usd"] for row in res_cmp["size_comparison"]]
+    assert evs == sorted(evs, reverse=True)
+
+
+def test_v22_rival_radar_trainer_reads_and_gtopen_bridge(tmp_path: Path) -> None:
+    """Verify individual rival classification, Rival Radar in SQLite, rival_reads trainer mode,
+    and optional local GTOpen bridge (offline + mock live server + SQLite study persistence)."""
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    import threading
+    from core.bayesian_exploit import classify_individual_player
+    from core.gtopen_bridge import check_gtopen_status, solve_spot_with_gtopen
+    from core.history_analyzer import build_rival_radar
+    from core.history_store import HistoryStore
+    from core.trainer import generate_trainer_spot, grade_trainer_decision
+
+    # 1. Individual player classification
+    nit_cls = classify_individual_player(hands=30, vpip_k=3, pfr_k=3, limp_k=0)
+    fish_cls = classify_individual_player(hands=30, vpip_k=14, pfr_k=4, limp_k=8, fold_flop_k=2, fold_flop_n=6)
+    man_cls = classify_individual_player(hands=30, vpip_k=16, pfr_k=11, limp_k=1)
+    assert nit_cls["profile"] == "nit"
+    assert fish_cls["profile"] == "recreational"
+    assert fish_cls["postflop_tag"] == "No se tira en Flop"
+    assert man_cls["profile"] == "maniac"
+
+    radar = build_rival_radar(
+        [{"rival_id": "nit_9991", "hands": 1, "vpip": 1 if i < 2 else 0, "pfr": 1 if i < 2 else 0, "contested_net_usd": -2.0} for i in range(20)]
+        + [{"rival_id": "fish_8882", "hands": 1, "vpip": 1 if i < 10 else 0, "pfr": 1 if i < 2 else 0, "limp": 1 if i < 6 else 0, "contested_net_usd": 3.0} for i in range(20)]
+    )
+    assert radar["classified_count"] == 2
+    assert radar["by_profile"]["nit"]["rivals"] == 1
+    assert radar["by_profile"]["recreational"]["rivals"] == 1
+
+    # 2. Rival-reads trainer mode
+    spot = generate_trainer_spot(mode="rival_reads", big_blind=1.0, seed=7)
+    assert spot["mode"] == "rival_reads"
+    assert len(spot["rival_cues_es"]) == 3
+    graded = grade_trainer_decision(spot=spot, user_action="FOLD", iterations=400)
+    assert "Era un rival" in (graded["real_history_note"] or "")
+
+    # 3. GTOpen bridge offline resilience
+    off = check_gtopen_status(base_url="http://127.0.0.1:19999", timeout=0.25)
+    assert off["online"] is False
+    assert "GTOpen no está encendido" in off["message_es"]
+
+    # 4. GTOpen bridge end-to-end against mock local HTTP server
+    captured: dict = {}
+
+    class MockGTOpen(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args) -> None:  # noqa: A002
+            return
+
+        def _send(self, obj: dict, code: int = 200) -> None:
+            raw = json.dumps(obj).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self) -> None:
+            if self.path == "/api/version":
+                self._send({"version": "1.90.0", "date": "2026-12-28"})
+            elif self.path == "/api/status":
+                self._send({"running": False, "iterations": 120, "exploitability": 0.28})
+            else:
+                self._send({}, 404)
+
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+            if self.path == "/api/spot":
+                captured["spot"] = body
+                self._send({"ok": True})
+            elif self.path == "/api/solve":
+                captured["solve"] = body
+                self._send({"ok": True})
+            elif self.path == "/api/node":
+                self._send({
+                    "actions": ["Check", "Bet 33%", "Bet 75%"],
+                    "hands": [
+                        {"hand": "AsKs", "strategy": [0.15, 0.25, 0.60], "evs": [4.20, 4.55, 5.10], "ev": 4.95}
+                    ],
+                })
+            else:
+                self._send({"ok": True})
+
+    srv = HTTPServer(("127.0.0.1", 0), MockGTOpen)
+    port = srv.server_address[1]
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    try:
+        base = f"http://127.0.0.1:{port}"
+        st = check_gtopen_status(base_url=base)
+        assert st["online"] is True
+        assert st["version"] == "1.90.0"
+
+        study = solve_spot_with_gtopen(
+            hero_cards=["As", "Ks"],
+            board_cards=["Qs", "Jd", "4s"],
+            pot=12.0,
+            effective_stack=94.0,
+            big_blind=1.0,
+            position="BTN",
+            hero_is_ip=True,
+            villain_profile="nit",
+            trust=0.75,
+            hero_real_action="CHECK",
+            base_url=base,
+        )
+        assert captured["spot"]["rake_pct"] == 5.0
+        assert captured["spot"]["rake_cap"] == 3.0
+        assert study["recommended_action"] == "Bet 75%"
+        assert study["hero_ev"] == pytest.approx(4.95)
+        assert "APOSTAR" in study["recommended_es"]
+
+        store = HistoryStore(tmp_path / "gtopen_test.db")
+        store.save_gtopen_study(study)
+        saved = store.list_gtopen_studies(limit=10)
+        assert len(saved) == 1
+        assert saved[0]["recommended_action"] == "Bet 75%"
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+    # FastAPI bridge status endpoint returns cleanly even when offline
+    g_st = client.get("/api/gtopen/status")
+    assert g_st.status_code == 200
+    assert "online" in g_st.json()
+
+
+
 
 
 

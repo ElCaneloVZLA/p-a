@@ -7,7 +7,7 @@ import re
 from typing import Any, Sequence
 
 from .advisor import _DEFAULT_ADVISOR, PokerAdvisor, normalize_profile
-from .bayesian_exploit import build_bayesian_pool_profile
+from .bayesian_exploit import build_bayesian_pool_profile, classify_individual_player
 from .equity import normalize_card
 
 _HAND_HEADER_RE = re.compile(
@@ -103,6 +103,7 @@ class HandSummary:
     rake_paid_usd: float = 0.0
     jackpot_paid_usd: float = 0.0
     cashout_fee_usd: float = 0.0
+    rivals_detail: list[dict[str, Any]] = field(default_factory=list)
 
 
 def _assign_positions(seats_sorted: list[tuple[int, str]], btn_seat: int) -> dict[str, str]:
@@ -455,6 +456,14 @@ def analyze_hand_histories(
             "n": sum(h.pool_counts.get(key, {}).get("n", 0) for h in hand_summaries),
         }
     bayesian_pool = build_bayesian_pool_profile(agg_pool_counts)
+    rival_radar = build_rival_radar([r for h in hand_summaries for r in h.rivals_detail])
+
+    profile_labels = {
+        "recreational": "Pagador (Calling Station)",
+        "nit": "Cerrado (Nit)",
+        "maniac": "Maníaco (Hiper-Agresivo)",
+        "standard": "Normal (GGPoker)",
+    }
 
     return {
         "hands_count": len(hand_summaries),
@@ -467,13 +476,10 @@ def analyze_hand_histories(
         "hero_net_bb": round(total_net_bb, 2),
         "hero_bb_per_100": round(bb_per_100, 1),
         "active_profile": active_profile,
-        "active_profile_label": (
-            "Recreativa / Pagadora (Calling Station)"
-            if active_profile == "recreational"
-            else "Estándar (Regular / TAG)"
-        ),
+        "active_profile_label": profile_labels.get(active_profile, "Normal (GGPoker)"),
         "pool_stats": pool_stats,
         "bayesian_pool": bayesian_pool,
+        "rival_radar": rival_radar,
         "patterns": patterns,
         "pattern_cards": pattern_cards,
         "strength_cards": coach_insights["strength_cards"],
@@ -487,6 +493,90 @@ def analyze_hand_histories(
             }
             for h in hand_summaries
         ],
+    }
+
+
+def build_rival_radar(rival_events: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    """Aggregate per-player anonymous observations into a post-session Rival Radar (Nit / Pagador / Maníaco / Normal)."""
+    agg: dict[str, dict[str, Any]] = {}
+    for ev in rival_events:
+        rid = str(ev.get("rival_id") or "").strip()
+        if not rid or rid == "Hero":
+            continue
+        row = agg.setdefault(
+            rid,
+            {
+                "rival_id": rid,
+                "hands": 0,
+                "vpip_k": 0,
+                "pfr_k": 0,
+                "limp_k": 0,
+                "fold_flop_k": 0,
+                "fold_flop_n": 0,
+                "post_agg_k": 0,
+                "post_agg_n": 0,
+                "contested_net_usd": 0.0,
+            },
+        )
+        row["hands"] += int(ev.get("hands", 1))
+        row["vpip_k"] += int(ev.get("vpip", 0))
+        row["pfr_k"] += int(ev.get("pfr", 0))
+        row["limp_k"] += int(ev.get("limp", 0))
+        row["fold_flop_k"] += int(ev.get("fold_flop_k", 0))
+        row["fold_flop_n"] += int(ev.get("fold_flop_n", 0))
+        row["post_agg_k"] += int(ev.get("post_agg_k", 0))
+        row["post_agg_n"] += int(ev.get("post_agg_n", 0))
+        row["contested_net_usd"] += float(ev.get("contested_net_usd", 0.0))
+
+    by_profile: dict[str, dict[str, Any]] = {
+        "nit": {"label_es": "Cerrados (Nit)", "rivals": 0, "hands": 0, "hero_net_usd": 0.0},
+        "recreational": {"label_es": "Pagadores", "rivals": 0, "hands": 0, "hero_net_usd": 0.0},
+        "maniac": {"label_es": "Maníacos", "rivals": 0, "hands": 0, "hero_net_usd": 0.0},
+        "standard": {"label_es": "Normales", "rivals": 0, "hands": 0, "hero_net_usd": 0.0},
+    }
+
+    classified: list[dict[str, Any]] = []
+    for rid, row in agg.items():
+        if row["hands"] < 8:
+            continue
+        cls = classify_individual_player(
+            hands=row["hands"],
+            vpip_k=row["vpip_k"],
+            pfr_k=row["pfr_k"],
+            limp_k=row["limp_k"],
+            fold_flop_k=row["fold_flop_k"],
+            fold_flop_n=row["fold_flop_n"],
+            post_agg_k=row["post_agg_k"],
+            post_agg_n=row["post_agg_n"],
+        )
+        prof = cls["profile"]
+        net_val = round(row["contested_net_usd"], 2)
+        by_profile[prof]["rivals"] += 1
+        by_profile[prof]["hands"] += row["hands"]
+        by_profile[prof]["hero_net_usd"] = round(by_profile[prof]["hero_net_usd"] + net_val, 2)
+        short_id = rid[-4:] if len(rid) > 4 else rid
+        classified.append(
+            {
+                "rival_tag": f"Rival …{short_id}",
+                "hands": row["hands"],
+                "profile": prof,
+                "label_es": cls["label_es"],
+                "postflop_tag": cls["postflop_tag"],
+                "confidence": cls["confidence"],
+                "vpip_pct": cls["vpip_pct"],
+                "pfr_pct": cls["pfr_pct"],
+                "limp_pct": cls["limp_pct"],
+                "cue_es": cls["cue_es"],
+                "hero_net_vs_usd": net_val,
+            }
+        )
+
+    classified.sort(key=lambda r: (r["hands"], abs(r["hero_net_vs_usd"])), reverse=True)
+    return {
+        "total_rivals_tracked": len(agg),
+        "classified_count": len(classified),
+        "by_profile": by_profile,
+        "rivals": classified[:20],
     }
 
 
@@ -889,7 +979,7 @@ def _analyze_single_hand(
     hero_3bet_opp = False
     hero_3bet = False
 
-    # Layer-2 Bayesian Pool tendency counters (rivals only)
+    # Layer-2 Bayesian Pool tendency counters (rivals only) + per-rival radar counters
     pf_faced_3bet: set[str] = set()
     flop_rivals: set[str] = set()
     reached_showdown = False
@@ -900,6 +990,11 @@ def _analyze_single_hand(
     ftb_k = ftb_n = 0
     frb_k = frb_n = 0
     pagg_k = pagg_n = 0
+    pf_limp_players: set[str] = set()
+    rival_ff_k: dict[str, int] = {}
+    rival_ff_n: dict[str, int] = {}
+    rival_pagg_k: dict[str, int] = {}
+    rival_pagg_n: dict[str, int] = {}
 
     in_summary = False
     for ln in lines[1:]:
@@ -1163,8 +1258,10 @@ def _analyze_single_hand(
                     faced_first_bet[street].add(pl)
                     if street == "FLOP":
                         fcb_n += 1
+                        rival_ff_n[pl] = rival_ff_n.get(pl, 0) + 1
                         if verb == "folds":
                             fcb_k += 1
+                            rival_ff_k[pl] = rival_ff_k.get(pl, 0) + 1
                     elif street == "TURN":
                         ftb_n += 1
                         if verb == "folds":
@@ -1175,8 +1272,10 @@ def _analyze_single_hand(
                             frb_k += 1
                 if street in {"TURN", "RIVER"}:
                     pagg_n += 1
+                    rival_pagg_n[pl] = rival_pagg_n.get(pl, 0) + 1
                     if verb in {"bets", "raises"}:
                         pagg_k += 1
+                        rival_pagg_k[pl] = rival_pagg_k.get(pl, 0) + 1
 
         if street in {"FLOP", "TURN", "RIVER"} and verb == "bets" and not first_bet_seen[street]:
             first_bet_seen[street] = True
@@ -1191,6 +1290,7 @@ def _analyze_single_hand(
                 pf_vpip_players.add(pl)
             if pl != "Hero" and pf_raises_count == 0 and verb == "calls":
                 pf_limpers_count += 1
+                pf_limp_players.add(pl)
             if verb == "raises":
                 pf_pfr_players.add(pl)
 
@@ -1245,6 +1345,24 @@ def _analyze_single_hand(
         "wtsd": {"k": wtsd_k, "n": wtsd_n},
     }
 
+    contested_rivals = [r for r in rivals if (saw_flop and r in flop_rivals) or (r in pf_vpip_players and "Hero" in pf_vpip_players)]
+    net_share_per_rival = round(net_usd / len(contested_rivals), 4) if contested_rivals else 0.0
+    rivals_detail = [
+        {
+            "rival_id": r,
+            "hands": 1,
+            "vpip": 1 if r in pf_vpip_players else 0,
+            "pfr": 1 if r in pf_pfr_players else 0,
+            "limp": 1 if r in pf_limp_players else 0,
+            "fold_flop_k": rival_ff_k.get(r, 0),
+            "fold_flop_n": rival_ff_n.get(r, 0),
+            "post_agg_k": rival_pagg_k.get(r, 0),
+            "post_agg_n": rival_pagg_n.get(r, 0),
+            "contested_net_usd": net_share_per_rival if r in contested_rivals else 0.0,
+        }
+        for r in rivals
+    ]
+
     return HandSummary(
         hand_id=hand_id,
         timestamp=timestamp,
@@ -1274,4 +1392,5 @@ def _analyze_single_hand(
         rake_paid_usd=round(hand_rake, 2) if hero_won_pot else 0.0,
         jackpot_paid_usd=round(hand_jp, 2) if hero_won_pot else 0.0,
         cashout_fee_usd=round(hero_cashout_fee, 2),
+        rivals_detail=rivals_detail,
     )

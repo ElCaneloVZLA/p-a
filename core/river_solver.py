@@ -291,6 +291,93 @@ def _valid_reach_mass(
     return _eval_fold_ev(hero_combos, opp_combos, opp_reach, 1.0)
 
 
+LOCK_LABELS_ES: dict[str, str] = {
+    "none": "Equilibrio GTO puro (sin bloqueo)",
+    "nit": "Bloqueo Rival Nit (casi sin faroles en River)",
+    "recreational": "Bloqueo Rival Pagador (paga de más en River)",
+    "maniac": "Bloqueo Rival Maníaco (sobre-farolea el River)",
+}
+
+
+def _build_locked_strategies(
+    combos: list[RiverCombo],
+    lock_profile: str,
+    allow_raise: bool,
+) -> tuple[list[list[float]], list[list[float]], list[list[float]]]:
+    """Build deterministic Node-Lock strategies (bet_node, facing_bet_node, facing_raise_node)
+    ordered by combo strength percentile (0.0 = nuts, 1.0 = air)."""
+    n = len(combos)
+    denom = max(1, n - 1)
+    bet_strat: list[list[float]] = []
+    fbet_strat: list[list[float]] = []
+    fra_strat: list[list[float]] = []
+
+    for idx in range(n):
+        r = idx / denom  # 0.0 strongest -> 1.0 weakest
+        if lock_profile == "nit":
+            # Nit: bets strong value, virtually never bluffs; folds bluff-catchers vs bet/raise
+            p_bet = 0.90 if r <= 0.28 else (0.25 if r <= 0.42 else 0.03)
+            bet_strat.append([1.0 - p_bet, p_bet])
+            if allow_raise:
+                if r <= 0.14:
+                    fbet_strat.append([0.02, 0.48, 0.50])
+                elif r <= 0.34:
+                    fbet_strat.append([0.12, 0.85, 0.03])
+                else:
+                    fbet_strat.append([0.92, 0.07, 0.01])
+            else:
+                p_call = 0.95 if r <= 0.30 else (0.35 if r <= 0.42 else 0.05)
+                fbet_strat.append([1.0 - p_call, p_call])
+            p_call_r = 0.92 if r <= 0.18 else 0.06
+            fra_strat.append([1.0 - p_call_r, p_call_r])
+        elif lock_profile == "recreational":
+            # Calling Station: rarely bluffs, massively over-calls bets with medium/weak pairs
+            p_bet = 0.86 if r <= 0.36 else (0.20 if r <= 0.48 else 0.05)
+            bet_strat.append([1.0 - p_bet, p_bet])
+            if allow_raise:
+                if r <= 0.16:
+                    fbet_strat.append([0.02, 0.58, 0.40])
+                elif r <= 0.72:
+                    fbet_strat.append([0.12, 0.86, 0.02])
+                else:
+                    fbet_strat.append([0.78, 0.20, 0.02])
+            else:
+                p_call = 0.94 if r <= 0.68 else (0.55 if r <= 0.80 else 0.18)
+                fbet_strat.append([1.0 - p_call, p_call])
+            p_call_r = 0.88 if r <= 0.40 else 0.25
+            fra_strat.append([1.0 - p_call_r, p_call_r])
+        else:  # "maniac"
+            # Maniac: bets value AND massively over-bluffs bottom air; raises aggressively
+            p_bet = 0.90 if r <= 0.40 else (0.35 if r <= 0.62 else 0.64)
+            bet_strat.append([1.0 - p_bet, p_bet])
+            if allow_raise:
+                if r <= 0.22:
+                    fbet_strat.append([0.02, 0.38, 0.60])
+                elif r <= 0.62:
+                    fbet_strat.append([0.18, 0.72, 0.10])
+                else:
+                    fbet_strat.append([0.55, 0.15, 0.30])
+            else:
+                p_call = 0.92 if r <= 0.58 else 0.32
+                fbet_strat.append([1.0 - p_call, p_call])
+            p_call_r = 0.85 if r <= 0.45 else 0.22
+            fra_strat.append([1.0 - p_call_r, p_call_r])
+
+    return bet_strat, fbet_strat, fra_strat
+
+
+def _blend_strat(free: list[list[float]], locked: list[list[float]], trust: float) -> list[list[float]]:
+    if trust >= 0.999:
+        return locked
+    if trust <= 0.001:
+        return free
+    one_m = 1.0 - trust
+    return [
+        [one_m * f_row[k] + trust * l_row[k] for k in range(len(f_row))]
+        for f_row, l_row in zip(free, locked)
+    ]
+
+
 def solve_river_cfr(
     *,
     hero_cards: Sequence[str],
@@ -304,8 +391,11 @@ def solve_river_cfr(
     ip_range: str = "top 28%",
     iterations: int = 180,
     max_combos: int = 84,
+    villain_lock: str = "none",
+    lock_trust: float = 1.0,
+    compare_sizes: bool = False,
 ) -> dict[str, Any]:
-    """Solve a 2-player River subgame with CFR+ and return exact Nash frequencies & EVs."""
+    """Solve a 2-player River subgame with CFR+ (optional Node Locking + Trust-the-Read + multi-size EV)."""
     t0 = time.perf_counter()
     if len(board_cards) != 5:
         raise ValueError("El solver CFR+ de River requiere exactamente 5 cartas en el board.")
@@ -313,6 +403,13 @@ def solve_river_cfr(
         raise ValueError("Se requieren exactamente 2 cartas del Hero.")
     if pot <= 0:
         raise ValueError("El bote del River debe ser mayor que 0.")
+
+    lock_clean = villain_lock.strip().lower() if villain_lock else "none"
+    if lock_clean in {"standard", "gto", ""}:
+        lock_clean = "none"
+    if lock_clean not in LOCK_LABELS_ES:
+        raise ValueError(f"Bloqueo de rival inválido: {villain_lock!r}. Usa 'none', 'nit', 'recreational' o 'maniac'.")
+    trust = max(0.0, min(1.0, float(lock_trust))) if lock_clean != "none" else 0.0
 
     board_norm = [normalize_card(c) for c in board_cards]
     hero_norm = [normalize_card(c) for c in hero_cards]
@@ -348,6 +445,18 @@ def solve_river_cfr(
     # Action counts per decision node
     n_act_face_bet = 3 if allow_raise else 2  # [FOLD, CALL, (RAISE)]
 
+    # Precompute villain Node-Lock strategies if active (villain = OOP if hero_is_ip else IP)
+    lock_oop = lock_clean != "none" and hero_is_ip
+    lock_ip = lock_clean != "none" and not hero_is_ip
+    if lock_oop:
+        lk_o_root, lk_o_fbet, lk_o_fra = _build_locked_strategies(oop_combos, lock_clean, allow_raise)
+    else:
+        lk_o_root = lk_o_fbet = lk_o_fra = []
+    if lock_ip:
+        lk_i_chk, lk_i_fbet, lk_i_fra = _build_locked_strategies(ip_combos, lock_clean, allow_raise)
+    else:
+        lk_i_chk = lk_i_fbet = lk_i_fra = []
+
     # Regret+ tables and cumulative strategy tables
     reg_o_root = [[0.0, 0.0] for _ in range(n_o)]               # [CHECK, BET]
     sum_o_root = [[0.0, 0.0] for _ in range(n_o)]
@@ -368,13 +477,21 @@ def solve_river_cfr(
     for it in range(1, iterations + 1):
         lin_w = float(max(1, it - warmup)) if it > warmup else 0.0
 
-        # Current strategies from Regret Matching+
+        # Current strategies from Regret Matching+ (blended with Node Lock for villain when active)
         s_o_root = _regret_matching_plus(reg_o_root, 2)
         s_i_chk = _regret_matching_plus(reg_i_chk, 2)
         s_o_fbet = _regret_matching_plus(reg_o_fbet, n_act_face_bet)
         s_i_fra = _regret_matching_plus(reg_i_fra, 2)
         s_i_fbet = _regret_matching_plus(reg_i_fbet, n_act_face_bet)
         s_o_fra = _regret_matching_plus(reg_o_fra, 2)
+        if lock_oop:
+            s_o_root = _blend_strat(s_o_root, lk_o_root, trust)
+            s_o_fbet = _blend_strat(s_o_fbet, lk_o_fbet, trust)
+            s_o_fra = _blend_strat(s_o_fra, lk_o_fra, trust)
+        if lock_ip:
+            s_i_chk = _blend_strat(s_i_chk, lk_i_chk, trust)
+            s_i_fbet = _blend_strat(s_i_fbet, lk_i_fbet, trust)
+            s_i_fra = _blend_strat(s_i_fra, lk_i_fra, trust)
 
         # ----- UPDATE OOP (player 0) given IP strategy -----
         # Opponent (IP) reaches along each branch:
@@ -461,6 +578,10 @@ def solve_river_cfr(
         s_o_root = _regret_matching_plus(reg_o_root, 2)
         s_o_fbet = _regret_matching_plus(reg_o_fbet, n_act_face_bet)
         s_o_fra = _regret_matching_plus(reg_o_fra, 2)
+        if lock_oop:
+            s_o_root = _blend_strat(s_o_root, lk_o_root, trust)
+            s_o_fbet = _blend_strat(s_o_fbet, lk_o_fbet, trust)
+            s_o_fra = _blend_strat(s_o_fra, lk_o_fra, trust)
 
         # ----- UPDATE IP (player 1) given updated OOP strategy -----
         oop_chk = [w_o[i] * s_o_root[i][0] for i in range(n_o)]
@@ -533,13 +654,13 @@ def solve_river_cfr(
                     sum_i_fra[j][0] += reach_i_bet * s_i_fra[j][0]
                     sum_i_fra[j][1] += reach_i_bet * s_i_fra[j][1]
 
-    # Average Nash Equilibrium strategies
-    avg_o_root = _avg_strategy(sum_o_root, 2)
-    avg_i_chk = _avg_strategy(sum_i_chk, 2)
-    avg_o_fbet = _avg_strategy(sum_o_fbet, n_act_face_bet)
-    avg_i_fra = _avg_strategy(sum_i_fra, 2)
-    avg_i_fbet = _avg_strategy(sum_i_fbet, n_act_face_bet)
-    avg_o_fra = _avg_strategy(sum_o_fra, 2)
+    # Average Nash Equilibrium strategies (applying exact villain lock mixture when active)
+    avg_o_root = _blend_strat(_avg_strategy(sum_o_root, 2), lk_o_root, trust) if lock_oop else _avg_strategy(sum_o_root, 2)
+    avg_i_chk = _blend_strat(_avg_strategy(sum_i_chk, 2), lk_i_chk, trust) if lock_ip else _avg_strategy(sum_i_chk, 2)
+    avg_o_fbet = _blend_strat(_avg_strategy(sum_o_fbet, n_act_face_bet), lk_o_fbet, trust) if lock_oop else _avg_strategy(sum_o_fbet, n_act_face_bet)
+    avg_i_fra = _blend_strat(_avg_strategy(sum_i_fra, 2), lk_i_fra, trust) if lock_ip else _avg_strategy(sum_i_fra, 2)
+    avg_i_fbet = _blend_strat(_avg_strategy(sum_i_fbet, n_act_face_bet), lk_i_fbet, trust) if lock_ip else _avg_strategy(sum_i_fbet, n_act_face_bet)
+    avg_o_fra = _blend_strat(_avg_strategy(sum_o_fra, 2), lk_o_fra, trust) if lock_oop else _avg_strategy(sum_o_fra, 2)
 
     # Compute exact Nash Best-Response Exploitability & final per-action EVs under average strategy
     # Total valid pair mass Z = sum_{i,j non-conflicting} w_o[i]*w_i[j]
@@ -693,6 +814,54 @@ def solve_river_cfr(
     blockers = analyze_blockers(hero_norm, board_norm, rank_cls)
 
     best_act = max(actions_out, key=lambda a: a["freq"])
+
+    size_comparison: list[dict[str, Any]] | None = None
+    if compare_sizes and spot_clean in {"root_oop", "ip_after_check", "bet_or_check"}:
+        size_candidates = [
+            ("33% bote", round(min(eff_stack, P * 0.33), 2)),
+            ("66% bote", round(min(eff_stack, P * 0.66), 2)),
+            ("100% bote", round(min(eff_stack, P * 1.00), 2)),
+        ]
+        if eff_stack > P * 1.15:
+            size_candidates.append(("All-in", round(eff_stack, 2)))
+        seen_sizes: set[float] = set()
+        size_comparison = []
+        sub_iters = max(60, min(90, iterations // 2))
+        for lbl, cand_b in size_candidates:
+            if cand_b <= 0 or cand_b in seen_sizes:
+                continue
+            seen_sizes.add(cand_b)
+            sub = solve_river_cfr(
+                hero_cards=hero_norm,
+                board_cards=board_norm,
+                pot=P,
+                bet_size=cand_b,
+                effective_stack=eff_stack,
+                hero_is_ip=hero_is_ip,
+                spot=spot,
+                oop_range=oop_range,
+                ip_range=ip_range,
+                iterations=sub_iters,
+                max_combos=min(max_combos, 64),
+                villain_lock=lock_clean,
+                lock_trust=trust if lock_clean != "none" else 1.0,
+                compare_sizes=False,
+            )
+            chk_ev = next((a["ev_usd"] for a in sub["actions"] if a["action"] == "CHECK"), 0.0)
+            bet_act = next((a for a in sub["actions"] if a["action"].startswith("BET")), None)
+            bet_ev = bet_act["ev_usd"] if bet_act else chk_ev
+            size_comparison.append(
+                {
+                    "label": lbl,
+                    "bet_size_usd": cand_b,
+                    "bet_freq": bet_act["freq"] if bet_act else 0.0,
+                    "bet_ev_usd": bet_ev,
+                    "check_ev_usd": chk_ev,
+                    "ev_gain_usd": round(bet_ev - chk_ev, 2),
+                }
+            )
+        size_comparison.sort(key=lambda x: x["bet_ev_usd"], reverse=True)
+
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
 
     return {
@@ -705,8 +874,12 @@ def solve_river_cfr(
         "bet_frac_pot": round(bet_s, 3),
         "alpha": round(alpha, 4),
         "mdf": round(mdf, 4),
+        "villain_lock": lock_clean,
+        "lock_trust": round(trust, 2) if lock_clean != "none" else 0.0,
+        "lock_label_es": LOCK_LABELS_ES[lock_clean],
         "recommended_action": best_act["action"],
         "actions": actions_out,
+        "size_comparison": size_comparison,
         "blockers": blockers,
         "range_summary": {
             "oop_combos": n_o,

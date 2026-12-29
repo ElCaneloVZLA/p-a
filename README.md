@@ -2,7 +2,7 @@
 
 [![Live Demo PWA](https://img.shields.io/badge/Live_Demo-iPhone_%26_Web_PWA-10b981?style=for-the-badge)](https://elcanelovzla.github.io/poker-advisor/)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3b82f6?style=for-the-badge)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/Tests-20%2F20_Passing-22c55e?style=for-the-badge)](#running-tests)
+[![Tests](https://img.shields.io/badge/Tests-23%2F23_Passing-22c55e?style=for-the-badge)](#running-tests)
 [![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge)](./LICENSE)
 
 A **100% local, zero-LLM, sub-200 ms** Texas Hold'em No-Limit (NLHE) study engine, offline iPhone PWA, and post-session hand-history auditor. Built for rapid decision training, leak detection, and mathematical calibration — with **zero external APIs** and **zero screen scraping**.
@@ -13,7 +13,8 @@ A **100% local, zero-LLM, sub-200 ms** Texas Hold'em No-Limit (NLHE) study engin
 
 ## ✨ Key Capabilities
 
-### 1. Three-Layer Decision Architecture (`< 50 ms`)
+### 1. Three-Layer Decision Architecture & 4-Profile GGPoker Recalibration (`< 50 ms`)
+- **GGPoker 5%-Rake Ranges (`6-max` & `9-max`) across 4 Rival Profiles:** Calibrated for high-rake cash tables (5% rake, 3 BB cap, 3-Bet raked) across **Normal (`standard`)**, **Pagador (`recreational`)**, **Cerrado (`nit`)**, and **Maníaco (`maniac`)**, with **Trust-the-Read confidence scaling** (`50% / 75% / 100%`) and a 3-question **`¿Cómo es?` rival classifier** on both PC and iPhone.
 - **Layer 1 · Game Theory Baseline:** Computes exact bluff breakeven threshold $\alpha = \frac{s}{1 + s}$, Minimum Defense Frequency $\text{MDF} = 1 - \alpha$, **Board-Aware Monte Carlo** (2,000 iterations conditioning villain ranges to the actual board), equity realization, implied odds, and **card-removal blockers** (nut-flush blockers, straight blockers, top-set blockers, unblocking missed draws).
 - **Layer 2 · Beta-Binomial Bayesian Pool Model:** Tracks 8 real opponent tendencies (`VPIP`, `PFR`, `Fold-to-3Bet`, `Fold-to-CBet Flop/Turn/River`, `Turn/River Aggression`, `WTSD`) from imported `.txt` hand histories:
   $$\hat{p} = \frac{k + m \cdot b}{n + m}, \qquad z = \frac{\hat{p} - p^*}{\sigma}$$
@@ -22,19 +23,22 @@ A **100% local, zero-LLM, sub-200 ms** Texas Hold'em No-Limit (NLHE) study engin
   $$\Delta = \operatorname{clamp}\!\big(\kappa(\hat{p} - p^*),\; -\text{cap},\; +\text{cap}\big) \cdot \frac{n}{n + 15}$$
   Displays **both** the GTO equilibrium line and the Bayesian exploit line side-by-side.
 
-### 2. Offline River Nash Equilibrium Solver (`CFR+`)
-- Pure-Python **Counterfactual Regret Minimization Plus (`CFR+`)** solver (`core/river_solver.py`) for post-session River auditing.
+### 2. Offline River Nash Equilibrium Solver (`CFR+`) + Node Locking (PC & iPhone JS)
+- Pure-Python (`core/river_solver.py`) and pure-JavaScript (`docs/engine.js`) **Counterfactual Regret Minimization Plus (`CFR+`)** solver for post-session River auditing.
+- Supports **Villain Node Locking** (`none`, `nit`, `recreational`, `maniac`) with confidence weighting and **multi-sizing EV comparison** (`33% / 66% / 100% / 150% pot`).
 - Uses an exact **$O(N)$ inclusion-exclusion 52-card-removal showdown evaluator** (verified against naive $O(N^2)$ pair evaluation to `< 1e-11` error).
-- Converges to **`~0.05%–0.06%` pot exploitability** in **`~150 ms`** with zero NumPy/C++ dependencies.
+- Converges to **`~0.05%–0.06%` pot exploitability** in **`~50–150 ms`** with zero NumPy/C++ dependencies.
+- **Optional Local GTOpen CPU Bridge (`core/gtopen_bridge.py`):** connects on demand to a locally running GTOpen server (`127.0.0.1:3737`) for exact Flop/Turn/River studies and exports compact JSON summaries to review offline on iPhone.
 
-### 3. Post-Session Hand History Auditor & Bankroll X-Ray (PC + SQLite)
+### 3. Post-Session Hand History Auditor, Rival Radar & Bankroll X-Ray (PC + SQLite)
 - Imports exported PokerCraft / GGPoker `.txt` files locally into SQLite (`data/poker_history.db`, never uploaded).
 - Penny-exact accounting including **EV Cashout Risk / Receives Cashout**, **missed blinds**, **time bank cards**, **rake**, and **jackpot drops**.
+- **Rival Radar (`build_rival_radar`):** classifies repeat opponents from `.txt` histories into `Nit`, `Pagador`, `Maníaco`, or `Normal` with per-profile win/loss breakdown (also available 100% offline on iPhone).
 - Generates **Loss X-Ray** diagnostics (fees paid, performance by stack depth `<25 BB / 25–50 BB / 50+ BB`, short-handed vs full-ring ROI, postflop aggression & fold-to-bet vs MDF) and **Live Coach** cues.
 
 ### 4. Offline Training Gym & Real-Leak Drills (`🎮 Entrenar`)
 - Zero-risk interactive poker gym built directly into both the PC app (`core/trainer.py` + SQLite mastery tracking) and the standalone offline iPhone PWA (`docs/index.html`).
-- **5 targeted drill modes:** **My Real Leaks** (replays your exact Turn/River/Flop mistakes from SQLite!), **Flop / Turn / River**, **Call vs Fold**, **Bet vs Check**, and **Preflop** (including short-stack `16 BB` spots).
+- **6 targeted drill modes:** **My Real Leaks** (replays your exact Turn/River/Flop mistakes from SQLite!), **Lectura de Rivales** (trains spotting `Nit / Pagador / Maníaco` from 3 live table cues), **Flop / Turn / River**, **Call vs Fold**, **Bet vs Check**, and **Preflop** (including short-stack `16 BB` spots).
 - Tracks live streak, per-situation mastery bars, and belt progression (*White → Yellow → Blue → Purple → Black*).
 
 ### 5. Real-Time Coherence Auditor, Exact Outs & Modo Claro (`core/auditor.py`)
@@ -47,11 +51,12 @@ A **100% local, zero-LLM, sub-200 ms** Texas Hold'em No-Limit (NLHE) study engin
 - Auto-captures each street snapshot on street advance or `Nueva Mano`, plus manual quick-save with optional study notes (preserved across auto-saves), always-visible exact `Pot ($)` / `Bet ($)` inputs, and automatic `Rivales en el bote → 1` reset when entering the Flop.
 - **Side-by-side `.txt` contrast:** matches recorded spots against real GGPoker / PokerCraft `.txt` histories (order-independent card matching) with filter pills (`Todas` / `Con diferencias` / `Pendientes` / `Limpias`), measuring **plan adherence %**, **postflop opponent mismatches**, **input accuracy** (without false preflop `$0 vs 1 BB` noise), and **verdict-change detection**.
 
-### 7. One-Glance Offline iPhone PWA & Cumulative Mobile `.txt` Analyzer (`docs/`)
-- Full JavaScript port of the evaluator, Board-Aware Monte Carlo, 3-Layer Bayesian engine, Stack/SPR logic, Coherence Auditor, Exact Outs, Offline Training Gym, **Manual Session Recorder**, **`.txt` Contrast Engine**, and dynamic **2–9 player Dealer rotation** (`2j` to `9j`).
-- **100% client-side cumulative offline `.txt` analyzer (`📂 .txt`):** upload GGPoker / PokerCraft `.txt` files directly on iPhone without a server; new files merge and deduplicate automatically by `hand_id` with previous sessions, showing net USD, `BB/100`, **Errors vs. Clean Variance**, fees, street accuracy, top leaks, side-by-side contrast, and **1-tap Bayesian pool calibration** directly on the phone.
+### 7. One-Glance Offline iPhone PWA & Obsidian Champagne Liquid Glass UI (`docs/`)
+- Full JavaScript port of the evaluator, Board-Aware Monte Carlo, 4-profile GGPoker ranges, 3-Layer Bayesian engine, **River CFR+ Node Locking solver**, Stack/SPR logic, Coherence Auditor, Exact Outs, Offline Training Gym (with *Lectura de Rivales*), **Manual Session Recorder**, **`.txt` Contrast Engine & Rival Radar**, and dynamic **2–9 player Dealer rotation** (`2j` to `9j`).
+- **Obsidian Champagne Liquid Glass UI (`v23`):** dark smoked glass panels, warm champagne membership accents, thin `Satoshi` typography (`SF Pro` offline fallback), tabular numerals, and preserved 4-color deck + semantic action colors across both PC and iPhone.
+- **100% client-side cumulative offline `.txt` analyzer (`📂 .txt`):** upload GGPoker / PokerCraft `.txt` files directly on iPhone without a server; new files merge and deduplicate automatically by `hand_id` with previous sessions, showing net USD, `BB/100`, **Errors vs. Clean Variance**, fees, street accuracy, top leaks, Rival Radar, side-by-side contrast, and **1-tap Bayesian pool calibration** directly on the phone.
 - **Session / Date Period Filter (PC):** switch the Financial X-Ray & KPIs between **All-Time Cumulative**, **Latest Session**, or any specific session date, with **Errors vs. Clean Variance** decomposition.
-- Works 100% offline in Airplane Mode via Service Worker (`TAG v21`).
+- Works 100% offline in Airplane Mode via Service Worker (`v23`).
 - Try it live: **[elcanelovzla.github.io/poker-advisor](https://elcanelovzla.github.io/poker-advisor/)**
 
 ---
@@ -60,29 +65,30 @@ A **100% local, zero-LLM, sub-200 ms** Texas Hold'em No-Limit (NLHE) study engin
 
 ```text
 poker-advisor/
-├── app.py                     # FastAPI backend (advise, trainer, history, recorded spots, contrast, River CFR+)
+├── app.py                     # FastAPI backend (advise, trainer, history, recorded spots, contrast, River CFR+, GTOpen bridge)
 ├── desktop.py                 # Native Windows desktop launcher (pywebview + uvicorn)
 ├── core/
-│   ├── preflop_ranges.json    # 6-max & 9-max RFI / Call / 3-Bet ranges (Standard & Recreational)
+│   ├── preflop_ranges.json    # 6-max & 9-max GGPoker 5%-rake ranges (Standard, Recreational, Nit, Maniac)
 │   ├── equity.py              # Board-Aware Monte Carlo (2,000 sims with treys)
-│   ├── advisor.py             # TAG + Stack/SPR + Multi-street hand memory decision engine
+│   ├── advisor.py             # 4-profile + Trust-the-Read + Stack/SPR + Multi-street hand memory engine
 │   ├── auditor.py             # 7-point verdict coherence watchdog & exact-outs explainer
 │   ├── contrast.py            # Recorded study-spot vs. .txt hand-history contrast engine
-│   ├── trainer.py             # Offline training gym & SQLite real-leak drill engine
-│   ├── bayesian_exploit.py    # 3-Layer GTO (alpha/MDF/blockers) + Beta-Binomial + Delta engine
-│   ├── river_solver.py        # Pure-Python O(N) exact card-removal River CFR+ Nash solver
-│   ├── history_analyzer.py    # GGPoker / PokerCraft .txt parser & leak/strength coach
-│   └── history_store.py       # Local SQLite persistence, recorded sessions, bankroll sync, Loss X-Ray & trainer belts
+│   ├── trainer.py             # Offline training gym (6 modes incl. Lectura de Rivales) & SQLite real-leak drills
+│   ├── bayesian_exploit.py    # 3-Layer GTO (alpha/MDF/blockers) + Beta-Binomial + individual rival classifier
+│   ├── river_solver.py        # Pure-Python O(N) exact card-removal River CFR+ Nash solver + Node Locking
+│   ├── gtopen_bridge.py       # Optional local HTTP bridge to GTOpen CPU solver (127.0.0.1:3737)
+│   ├── history_analyzer.py    # GGPoker / PokerCraft .txt parser, Rival Radar & leak/strength coach
+│   └── history_store.py       # Local SQLite persistence, recorded sessions, rival stats, bankroll sync & Loss X-Ray
 ├── static/
-│   └── index.html             # PC single-file UI (Calculator + Recorder + Trainer Gym + History/Contrast + CFR+)
+│   └── index.html             # PC single-file UI (Obsidian Champagne Liquid Glass v23)
 ├── docs/                      # Standalone offline iPhone PWA (GitHub Pages)
-│   ├── index.html             # Mobile UI (Calculator + Recorder + Trainer + Offline .txt Analyzer & Contrast)
-│   ├── engine.js              # Full client-side JS engine + .txt parser + contrast engine
-│   ├── ranges.js
-│   ├── sw.js                  # Offline Service Worker cache (TAG v21)
+│   ├── index.html             # Mobile UI (Obsidian Champagne Liquid Glass v23)
+│   ├── engine.js              # Full client-side JS engine + River CFR+ + .txt parser + Rival Radar + contrast
+│   ├── ranges.js              # Synced 4-profile GGPoker preflop ranges
+│   ├── sw.js                  # Offline Service Worker cache (v23)
 │   └── manifest.webmanifest
 └── tests/
-    └── test_engine.py         # 20 unit & integration tests (equity, auditor, trainer, contrast, Bayes, CFR+)
+    └── test_engine.py         # 23 unit & integration tests (4 profiles, CFR+ Node Locking, Rival Radar, GTOpen bridge, etc.)
 ```
 
 ---
@@ -121,6 +127,7 @@ Verifies:
 - Exact 3-Layer Beta-Binomial posteriors, noise-gated z-scores, and card-removal blockers.
 - River `CFR+` solver: $O(N)$ vs $O(N^2)$ exact card-removal parity (`< 1e-11`), `EV(FOLD) = $0.00`, and Nash exploitability `< 0.5%` of pot.
 - 7-point coherence watchdog, exact outs + dirty flush-danger card detection, and offline trainer spot generation/grading.
+- 4-profile GGPoker 5%-rake range sync (`preflop_ranges.json` ↔ `docs/ranges.js`), Trust-the-Read confidence scaling, River `CFR+` Villain Node Locking & EV size comparison, Rival Radar, `Lectura de Rivales` trainer drills, and GTOpen local bridge endpoints.
 - Manual session recording, SQLite deduplication, `.txt` vs. recorded-spot contrast (adherence, input diffs, verdict-change alerts), and REST API endpoints.
 
 ---

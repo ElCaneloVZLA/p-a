@@ -1,9 +1,9 @@
-const CACHE_NAME = "poker-advisor-pwa-v21";
+const CACHE_NAME = "poker-advisor-pwa-v23";
 const ASSETS = [
   "./",
   "./index.html",
-  "./engine.js?v=21",
-  "./ranges.js?v=21",
+  "./engine.js?v=23",
+  "./ranges.js?v=23",
   "./manifest.webmanifest",
   "./icons/apple-touch-icon.png",
   "./icons/icon-192.png",
@@ -56,9 +56,12 @@ self.addEventListener("fetch", (event) => {
       if (cached) return cached;
       return fetch(event.request)
         .then((response) => {
-          if (response && response.status === 200 && response.type === "basic") {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          const isFontAsset = url.includes("fontshare.com");
+          if (response && (response.status === 200 || (isFontAsset && response.type === "opaque"))) {
+            if (response.type === "basic" || isFontAsset) {
+              const copy = response.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+            }
           }
           return response;
         })
