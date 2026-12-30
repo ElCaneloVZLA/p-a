@@ -3,7 +3,7 @@
 [![Live Demo PWA](https://img.shields.io/badge/Live_Demo-iPhone_%26_Web_PWA-10b981?style=for-the-badge)](https://elcanelovzla.github.io/poker-advisor/)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3b82f6?style=for-the-badge)](https://www.python.org/)
 [![Tests](https://img.shields.io/badge/Tests-23%2F23_Passing-22c55e?style=for-the-badge)](#running-tests)
-[![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge)](./LICENSE)
+[![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/License-PolyForm_Shield_1.0.0-f59e0b?style=for-the-badge)](./LICENSE)
 
 A **100% local, zero-LLM, sub-200 ms** Texas Hold'em No-Limit (NLHE) study engine, offline iPhone PWA, and post-session hand-history auditor. Built for rapid decision training, leak detection, and mathematical calibration — with **zero external APIs** and **zero screen scraping**.
 
@@ -132,15 +132,24 @@ Verifies:
 
 ---
 
-## 🤝 Open Source & Contributing
+## 🤝 Source-Available & Contributing
 
-100% of this codebase is open-source under the **MIT License** — fork it, study the math, adapt it, or open a PR.
+100% of this codebase is publicly visible and auditable under the **[PolyForm Shield License 1.0.0](./LICENSE)** — inspect the math, run it locally for personal study, or open a PR for non-competing improvements.
 
 - Read [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a Pull Request.
 - Ideas, bug reports, and mathematical improvements are welcome in **Issues**.
 
 ---
 
+## 🛡️ Protección Legal y Desarrollo Limpio / Legal Shield & Clean-Room Notice
+
+- **ES — Protección Anti-Competencia ([PolyForm Shield 1.0.0](./LICENSE) + [NOTICE](./NOTICE)):** El código y las fórmulas son públicos y gratuitos para estudiar, auditar y usar de forma personal o no competidora. **Queda estrictamente prohibido copiar, publicar o extraer sus rangos, archivos, solver `CFR+`, parámetros o datos para construir, ofrecer (incluso gratis) o entrenar un producto, servicio o modelo competidor.**
+- **ES — Autoría 100% Limpia (*Clean-Room*):** Desarrollado de forma 100% independiente. Por respeto estricto a las licencias internas (EULA) de programas comerciales cerrados de terceros —que prohíben copiar sus rangos o usarlos para entrenar productos competidores—, este repositorio **jamás copia, incluye ni redistribuye rangos, tablas ni archivos de software cerrado externo**.
+- **EN — Anti-Competitor Protection ([PolyForm Shield 1.0.0](./LICENSE) + [NOTICE](./NOTICE)):** Source code and formulas are publicly visible and free for personal study, auditing, and non-competing use. **Copying, publishing, or extracting its ranges, files, `CFR+` solver, calibration data, or code to build, distribute (even free of charge), or train a competing poker product, service, or AI/ML model is strictly prohibited.**
+- **EN — 100% Clean-Room Engineering:** Independently engineered with zero proprietary binaries, range tables, or restricted files copied from closed-EULA commercial solvers.
+
+---
+
 ## 📄 License
 
-MIT License — see [LICENSE](./LICENSE).
+**PolyForm Shield License 1.0.0** — see [LICENSE](./LICENSE) and [NOTICE](./NOTICE).

@@ -1,4 +1,4 @@
-"""Real-time verdict coherence watchdog and human-friendly exact-outs explainer (MIT)."""
+"""Real-time verdict coherence watchdog and human-friendly exact-outs explainer (PolyForm Shield 1.0.0)."""
 
 from __future__ import annotations
 

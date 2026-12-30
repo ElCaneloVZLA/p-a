@@ -1,4 +1,4 @@
-"""Offline poker training gym & leak-focused drill generator/grader (MIT)."""
+"""Offline poker training gym & leak-focused drill generator/grader (PolyForm Shield 1.0.0)."""
 
 from __future__ import annotations
 

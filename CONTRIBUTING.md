@@ -1,10 +1,12 @@
 # Contributing to Poker Advisor
 
-Thanks for your interest in contributing! This entire project is **100% open-source under the MIT License** — bug reports, mathematical improvements, UI refinements, and new offline study tools are all welcome.
+Thanks for your interest in contributing! This project is **100% source-available under the [PolyForm Shield License 1.0.0](./LICENSE)** (see also **[NOTICE](./NOTICE)**) — bug reports, mathematical improvements, UI refinements, and new offline study tools for non-competing use are welcome.
 
-## Strict Ethical Boundary (No RTA)
+## Strict Ethical Boundary (No RTA) & Clean-Room IP
 
-Pull requests that add **screen capture, OCR, window hooking, memory reading, or live real-time table scraping** will not be accepted. This repository is strictly for **offline study, decision training, and post-session hand-history analysis**.
+1. **No RTA:** Pull requests that add **screen capture, OCR, window hooking, memory reading, or live real-time table scraping** will not be accepted. This repository is strictly for **offline study, decision training, and post-session hand-history analysis**.
+2. **100% Clean-Room (Zero Closed-EULA Third-Party Files):** Never copy, import, scrape, or submit preflop/postflop ranges, binaries (`*.exe`, `*.dll`), solver dumps, or files extracted from closed-source commercial software whose EULA prohibits copying/publishing ranges or building/training competing products (e.g., commercial desktop solvers or proprietary range subscriptions).
+3. **Anti-Competitor Shield:** Under [PolyForm Shield License 1.0.0](./LICENSE), copying or extracting this repository's files, ranges, formulas, or code to build, distribute, or train a competing product or model is prohibited.
 
 ## Development Setup
 

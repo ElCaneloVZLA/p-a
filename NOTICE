@@ -1,0 +1,37 @@
+Required Notice: Copyright (c) 2026 ElCaneloVZLA (https://github.com/ElCaneloVZLA) — Licensed under the PolyForm Shield License 1.0.0 (https://polyformproject.org/licenses/shield/1.0.0). Copying, publishing, extracting, or using Poker Advisor's source code, preflop/postflop ranges, solver implementations, calibration parameters, or training datasets to build, offer (even free of charge), or train a competing poker product, solver, coach, or AI/ML model is strictly prohibited.
+Licensor Line of Business: Poker study, range calibration, post-session hand-history auditing, and decision-training software products by ElCaneloVZLA (https://github.com/ElCaneloVZLA/poker-advisor).
+
+================================================================================
+AVISO LEGAL Y PROPIEDAD INTELECTUAL — POKER ADVISOR (ES)
+================================================================================
+1. Protección anti-competencia de esta creación (PolyForm Shield License 1.0.0):
+   El código fuente y las fórmulas de Poker Advisor son públicos y gratuitos
+   para estudiar, auditar y ejecutar de forma personal o en proyectos que NO
+   compitan con Poker Advisor ni con ElCaneloVZLA. Queda estrictamente prohibido
+   copiar, publicar o extraer sus rangos, archivos, solver CFR+, parámetros o
+   datos para construir, ofrecer (incluso gratis) o entrenar un producto,
+   servicio o modelo de IA competidor.
+
+2. Desarrollo 100% limpio (Clean-Room / Cero archivos de terceros cerrados):
+   Poker Advisor ha sido construido de forma 100% independiente ("clean-room").
+   Por respeto estricto a las licencias EULA de herramientas comerciales de
+   terceros (por ejemplo, solvers cerrados cuyos acuerdos prohíben copiar sus
+   rangos o usarlos para entrenar productos competidores), este repositorio NO
+   copia, incluye ni redistribuye ningún binario, tabla ni archivo propietario
+   de software cerrado externo.
+
+================================================================================
+LEGAL & INTELLECTUAL PROPERTY NOTICE — POKER ADVISOR (EN)
+================================================================================
+1. Anti-Competitor Protection (PolyForm Shield License 1.0.0):
+   Poker Advisor's source code and mathematical formulas are publicly visible
+   and free to inspect, study, audit, and run for personal or non-competing use.
+   Copying, publishing, or extracting its ranges, files, CFR+ solver, parameters,
+   or datasets to build, distribute (even free of charge), or train a competing
+   poker product, service, or AI/ML model is strictly prohibited.
+
+2. 100% Clean-Room Engineering (Third-Party EULA Compliance):
+   Poker Advisor is 100% independently engineered ("clean-room"). In strict
+   compliance with third-party commercial EULAs, zero binaries, solver dumps,
+   proprietary range files, or restricted assets from closed-source commercial
+   software are copied or distributed in this repository.
