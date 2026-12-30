@@ -2058,6 +2058,25 @@
       }
     }
 
+    @media (max-width: 520px) {
+      header {
+        flex-wrap: nowrap !important;
+        gap: 4px;
+        padding-bottom: 4px;
+      }
+      .brand h1 {
+        display: none;
+      }
+      .header-actions {
+        flex-wrap: nowrap !important;
+        gap: 4px;
+      }
+      .bb-select {
+        padding: 4px 5px !important;
+        font-size: 0.68rem !important;
+      }
+    }
+
     button:focus:not(:focus-visible) {
       outline: none;
     }
@@ -2072,13 +2091,12 @@
   <div class="container">
     <header style="flex-wrap:wrap;">
       <div class="brand">
-        <div class="brand-badge">Nº 23</div>
+        <div class="brand-badge">Nº 24</div>
         <h1>Poker <small id="offlineBadge">Club</small></h1>
       </div>
       <div class="header-actions" style="flex-wrap:wrap;justify-content:flex-end;">
         <button type="button" id="btnToggleRecord" class="btn-rec-m" title="Graba tus jugadas estudiadas para contrastarlas con tus .txt"><span class="rec-dot-m"></span><span id="btnRecLabel">Grabar</span></button>
         <button type="button" id="btnToggleHistory" class="btn-hist-toggle" title="Analiza archivos .txt directo en tu celular y contrasta tus jugadas grabadas">📂 .txt</button>
-        <button type="button" id="btnToggleTrainer" class="btn-train-toggle" title="Entrena offline sin arriesgar dinero real">🎮 Entrenar</button>
         <select id="stackSelect" class="bb-select" title="Tu stack efectivo en BB (evita trampas con stack corto <25 BB)">
           <option value="100" selected>100BB</option>
           <option value="50">50BB</option>
@@ -2101,8 +2119,6 @@
           <option value="50">25/50</option>
           <option value="100">50/100</option>
         </select>
-        <button type="button" id="btnTogglePicker">Vista 52</button>
-        <button type="button" id="btnGlossary" class="btn-glossary">?</button>
       </div>
     </header>
 
@@ -2488,6 +2504,22 @@
               </div>
             </div>
           </details>
+
+          <!-- Collapsible Technical Formulas (GTO / Bayes) — placed at bottom so main controls fit on screen 1 -->
+          <details class="explain-drawer" id="explainDrawer">
+            <summary>
+              <span id="explainSummaryLabel">Ver fórmulas técnicas (GTO / Bayes)</span>
+              <span class="mem-badge" id="memBadge">
+                <span id="memText"></span>
+                <button type="button" class="mem-clear" id="btnClearMem" title="Borrar memoria de esta mano">✕</button>
+              </span>
+              <span id="explainToggleIcon">▾</span>
+            </summary>
+            <div class="tl-mini-line" id="tlMiniLine"></div>
+            <div class="explain-body" id="explanationBox">
+              <div><span class="exp-tag">Detalle</span>Selecciona tus 2 cartas privadas para ver el cálculo técnico.</div>
+            </div>
+          </details>
         </div>
       </section>
 
@@ -2534,22 +2566,6 @@
           </div>
           <div class="coach-pill" id="coachPill"></div>
         </div>
-
-        <!-- Collapsible Technical Formulas (GTO / Bayes) — collapsed by default -->
-        <details class="explain-drawer" id="explainDrawer">
-          <summary>
-            <span id="explainSummaryLabel">Ver fórmulas técnicas (GTO / Bayes)</span>
-            <span class="mem-badge" id="memBadge">
-              <span id="memText"></span>
-              <button type="button" class="mem-clear" id="btnClearMem" title="Borrar memoria de esta mano">✕</button>
-            </span>
-            <span id="explainToggleIcon">▾</span>
-          </summary>
-          <div class="tl-mini-line" id="tlMiniLine"></div>
-          <div class="explain-body" id="explanationBox">
-            <div><span class="exp-tag">Detalle</span>Selecciona tus 2 cartas privadas para ver el cálculo técnico.</div>
-          </div>
-        </details>
       </section>
     </div>
   </div>
@@ -2571,56 +2587,8 @@
     </div>
   </div>
 
-  <!-- Glossary Modal -->
-  <div class="modal-backdrop" id="glossaryModal" role="dialog" aria-modal="true">
-    <div class="modal-card">
-      <div class="modal-head">
-        <h2>Glosario Rápido</h2>
-        <button type="button" id="btnCloseGlossary">Cerrar</button>
-      </div>
-      <div class="glossary-grid">
-        <div class="gloss-group">
-          <h3>Acciones</h3>
-          <div class="gloss-list">
-            <div><b>RETIRARSE (Fold):</b> Abandonas la mano sin poner más fichas.</div>
-            <div><b>PASAR (Check):</b> Sigues gratis cuando nadie apostó.</div>
-            <div><b>PAGAR (Call):</b> Igualas la apuesta rival.</div>
-            <div><b>SUBIR / APOSTAR (Raise):</b> Aumentas para sacar valor o presionar.</div>
-            <div><b>3-Bet:</b> Volver a subir preflop frente a alguien que ya subió.</div>
-          </div>
-        </div>
-        <div class="gloss-group">
-          <h3>Posiciones</h3>
-          <div class="gloss-list">
-            <div><b>UTG (1º):</b> Primero en hablar, juega solo manos muy fuertes.</div>
-            <div><b>MP (Med):</b> Posición intermedia, rango sólido.</div>
-            <div><b>CO (Pen):</b> Antes del botón, buena posición.</div>
-            <div><b>BTN (Botón):</b> Mejor asiento, hablas último tras el flop.</div>
-            <div><b>SB / BB:</b> Ciega Pequeña (0.5 BB) y Ciega Grande (1 BB).</div>
-          </div>
-        </div>
-        <div class="gloss-group">
-          <h3>Apuestas Rivales (Postflop)</h3>
-          <div class="gloss-list">
-            <div><b>Libre (0%):</b> Nadie apostó todavía.</div>
-            <div><b>⅓ / ½ / ¾ / 1x / 2x+:</b> Tamaño de la apuesta rival respecto al bote (pide 20%, 25%, 30%, 33% o 40% para pagar).</div>
-            <div><b>Outs:</b> Cartas útiles que completan tu proyecto (ej. 9 para color).</div>
-          </div>
-        </div>
-        <div class="gloss-group">
-          <h3>Matemáticas</h3>
-          <div class="gloss-list">
-            <div><b>Ganas (Equity):</b> Tu % real de ganar al final (2,000 simulaciones).</div>
-            <div><b>Pide (Pot Odds):</b> % mínimo que exige el bote para que pagar sea rentable.</div>
-            <div><b>Pagador (Station):</b> Rival que iguala demasiado; cero faroles, apuesta grande por valor.</div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <script src="./ranges.js?v=23"></script>
-  <script src="./engine.js?v=23"></script>
+  <script src="./ranges.js?v=24"></script>
+  <script src="./engine.js?v=24"></script>
   <script>
     const advisor = window.PokerEngine.createAdvisor(window.PREFLOP_RANGES);
 
@@ -3115,14 +3083,16 @@
       const isThumb = state.pickerMode === "thumb";
       thumbPickerEl.style.display = isThumb ? "grid" : "none";
       deckGridEl.style.display = isThumb ? "none" : "grid";
-      btnTogglePicker.textContent = isThumb ? "Vista 52" : "Pulgar";
+      if (btnTogglePicker) btnTogglePicker.textContent = isThumb ? "Vista 52" : "Pulgar";
     }
 
-    btnTogglePicker.addEventListener("click", () => {
-      state.pickerMode = state.pickerMode === "thumb" ? "grid" : "thumb";
-      updatePickerVisibility();
-      renderCardPickers();
-    });
+    if (btnTogglePicker) {
+      btnTogglePicker.addEventListener("click", () => {
+        state.pickerMode = state.pickerMode === "thumb" ? "grid" : "thumb";
+        updatePickerVisibility();
+        renderCardPickers();
+      });
+    }
 
     function getBoardCount() {
       return state.slots.slice(2).filter(Boolean).length;
@@ -3601,11 +3571,6 @@
       applyPreset("pf_open", false);
       refreshAll();
     });
-
-    const glossaryModal = document.getElementById("glossaryModal");
-    document.getElementById("btnGlossary").addEventListener("click", () => glossaryModal.classList.add("open"));
-    document.getElementById("btnCloseGlossary").addEventListener("click", () => glossaryModal.classList.remove("open"));
-    glossaryModal.addEventListener("click", (e) => { if (e.target === glossaryModal) glossaryModal.classList.remove("open"); });
 
     function setPendingMessage(title, sub) {
       document.getElementById("verdictHero").className = "verdict-hero";
@@ -4324,7 +4289,8 @@
     function mSetActivePanel(which) {
       mtState.open = which === "trainer";
       mRecState.historyOpen = which === "history";
-      document.getElementById("btnToggleTrainer").classList.toggle("on", mtState.open);
+      const trBtn = document.getElementById("btnToggleTrainer");
+      if (trBtn) trBtn.classList.toggle("on", mtState.open);
       btnToggleHistory.classList.toggle("on", mRecState.historyOpen);
       document.getElementById("mobileTrainer").classList.toggle("active", mtState.open);
       mobileHistoryEl.classList.toggle("active", mRecState.historyOpen);
@@ -4662,9 +4628,12 @@
       mSetActivePanel(mRecState.historyOpen ? "calc" : "history");
     });
 
-    document.getElementById("btnToggleTrainer").addEventListener("click", () => {
-      mSetActivePanel(mtState.open ? "calc" : "trainer");
-    });
+    const btnToggleTrainerEl = document.getElementById("btnToggleTrainer");
+    if (btnToggleTrainerEl) {
+      btnToggleTrainerEl.addEventListener("click", () => {
+        mSetActivePanel(mtState.open ? "calc" : "trainer");
+      });
+    }
 
     document.getElementById("btnMRecSave").addEventListener("click", () => {
       if (!mRecState.lastSnapshot) {
