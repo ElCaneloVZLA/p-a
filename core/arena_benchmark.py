@@ -162,9 +162,9 @@ def _bot_postflop_decision(
             return "CHECK", 0.0
 
         # standard TAG
-        if rc <= 7 or is_top:
+        if rc <= 7 or (is_top and rng.random() < 0.55):
             return "RAISE", round(min(rem_stack, max(1.0, pot * 0.66)), 2)
-        if street_idx < 5 and outs >= 8 and active_players <= 3 and rng.random() < 0.55:
+        if street_idx < 5 and outs >= 8 and active_players <= 3 and rng.random() < 0.50:
             return "RAISE", round(min(rem_stack, max(1.0, pot * 0.55)), 2)
         if street_idx == 5 and active_players == 2 and not has_own_pair and rng.random() < 0.16:
             return "RAISE", round(min(rem_stack, max(1.0, pot * 0.68)), 2)
@@ -214,11 +214,11 @@ def _bot_postflop_decision(
         return "RAISE", round(min(rem_stack, to_call * 2.6), 2)
     if rc <= 7:
         return "CALL", min(rem_stack, to_call)
-    if is_top and bet_ratio <= (0.95 if street_idx < 5 else 0.78):
+    if is_top and bet_ratio <= (0.95 if street_idx < 5 else 0.80):
         return "CALL", min(rem_stack, to_call)
-    if rc == 8 and has_own_pair and bet_ratio <= (0.60 if street_idx < 5 else 0.45):
+    if rc == 8 and has_own_pair and bet_ratio <= (0.74 if street_idx == 3 else (0.64 if street_idx == 4 else 0.50)):
         return "CALL", min(rem_stack, to_call)
-    if street_idx < 5 and outs >= 8 and bet_ratio <= 0.75:
+    if street_idx < 5 and outs >= 8 and bet_ratio <= 0.78:
         return "CALL", min(rem_stack, to_call)
     return "FOLD", 0.0
 
@@ -246,16 +246,21 @@ def _play_single_hand(
     folded = [False] * n_players
     latencies: list[float] = []
 
-    # Post blinds based on Hero's position
-    if hero_seat_pos == "SB":
+    # Post blinds based on Hero's position (ensuring 1v1 IP/OOP order matches hero_seat_pos)
+    if num_bots == 1:
+        if hero_seat_pos in {"BTN", "CO"}:
+            sb_idx, bb_idx = 0, 1  # Hero on Button (acts first preflop, last/IP postflop)
+        elif hero_seat_pos == "BB":
+            sb_idx, bb_idx = 1, 0  # Hero in BB (acts last preflop, first/OOP postflop)
+        else:
+            # SB / UTG / MP out-of-position vs IP caller
+            sb_idx, bb_idx = 0, 1
+    elif hero_seat_pos == "SB":
         sb_idx, bb_idx = 0, 1
     elif hero_seat_pos == "BB":
-        sb_idx, bb_idx = (num_bots if num_bots >= 2 else 1), 0
+        sb_idx, bb_idx = num_bots, 0
     else:
-        sb_idx, bb_idx = 1, (2 if num_bots >= 2 else 1)
-        if sb_idx == bb_idx:
-            # Heads-up BTN is SB
-            sb_idx, bb_idx = 0, 1
+        sb_idx, bb_idx = 1, 2
 
     sb_amt = min(stacks[sb_idx], 0.5)
     stacks[sb_idx] -= sb_amt
@@ -271,7 +276,7 @@ def _play_single_hand(
     # Order of play
     if n_players == 2:
         pf_order = [sb_idx, bb_idx]
-        post_order = [bb_idx, sb_idx]
+        post_order = [bb_idx, sb_idx] if hero_seat_pos in {"BTN", "CO", "BB"} else [0, 1]
     else:
         # BTN acts last postflop; blinds act last preflop
         others = [i for i in range(n_players) if i not in (sb_idx, bb_idx)]
@@ -337,16 +342,16 @@ def _play_single_hand(
                             seed=hand_seed + len(latencies),
                         )
                     else:
-                        # Legacy baseline: static 100 BB stack, no Turn/River subgame solver, 1-opp postflop assumption
+                        # Strict apples-to-apples legacy baseline: static starting stack, no Turn/River subgame solver
                         res = _DEFAULT_ADVISOR.advise(
                             hero_cards=hero_cards,
                             board_cards=board,
                             position=hero_seat_pos,
                             pot=round(pot, 2),
                             bet_to_call=need,
-                            table_profile="standard" if street_name == "RIVER" else bot_profile,
+                            table_profile=bot_profile,
                             table_size="6-max",
-                            num_opponents=1 if street_name != "FLOP" else min(2, alive_opps),
+                            num_opponents=alive_opps,
                             big_blind=1.0,
                             raise_level=min(2, max(0, raises_this_street - 1)) if street_name != "PREFLOP" else 0,
                             hand_history=hand_history,
@@ -354,6 +359,7 @@ def _play_single_hand(
                             remaining_stack_bb=None,
                             auto_stack_deduct=False,
                             use_subgame_solver=False,
+                            use_pluribus_shield=False,
                             iterations=mc_iterations,
                             seed=hand_seed + len(latencies),
                         )
@@ -411,10 +417,11 @@ def _play_single_hand(
                         cur_high = street_put[p_idx]
                         raises_this_street += 1
                         acted = {p_idx}
-                        if street_name == "PREFLOP":
-                            hand_history.append("pf_3bet" if raises_this_street >= 2 else "pf_raise")
-                        elif raises_this_street >= 2:
-                            hand_history.append(f"{street_name.lower()}_raise")
+                        if p_idx != 0:
+                            if street_name == "PREFLOP":
+                                hand_history.append("pf_3bet" if raises_this_street >= 2 else "pf_raise")
+                            elif raises_this_street >= 2:
+                                hand_history.append(f"{street_name.lower()}_raise")
 
                 if sum(1 for k in range(n_players) if not folded[k]) <= 1:
                     break

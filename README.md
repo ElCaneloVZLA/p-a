@@ -2,7 +2,7 @@
 
 [![Live Demo PWA](https://img.shields.io/badge/Live_Demo-iPhone_%26_Web_PWA-10b981?style=for-the-badge)](https://elcanelovzla.github.io/poker-advisor/)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3b82f6?style=for-the-badge)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/Tests-28%2F28_Passing-22c55e?style=for-the-badge)](#running-tests)
+[![Tests](https://img.shields.io/badge/Tests-33%2F33_Passing-22c55e?style=for-the-badge)](#running-tests)
 [![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/License-PolyForm_Shield_1.0.0-f59e0b?style=for-the-badge)](./LICENSE)
 
 A **100% local, zero-LLM, sub-200 ms** Texas Hold'em No-Limit (NLHE) study engine, offline iPhone PWA, and post-session hand-history auditor. Built for rapid decision training, leak detection, and mathematical calibration — with **zero external APIs** and **zero screen scraping**.
@@ -23,11 +23,12 @@ A **100% local, zero-LLM, sub-200 ms** Texas Hold'em No-Limit (NLHE) study engin
   $$\Delta = \operatorname{clamp}\!\big(\kappa(\hat{p} - p^*),\; -\text{cap},\; +\text{cap}\big) \cdot \frac{n}{n + 15}$$
   Displays **both** the GTO equilibrium line and the Bayesian exploit line side-by-side.
 
-### 2. Offline River Nash Equilibrium Solver (`CFR+`) + Node Locking (PC & iPhone JS)
-- Pure-Python (`core/river_solver.py`) and pure-JavaScript (`docs/engine.js`) **Counterfactual Regret Minimization Plus (`CFR+`)** solver for post-session River auditing.
-- Supports **Villain Node Locking** (`none`, `nit`, `recreational`, `maniac`) with confidence weighting and **multi-sizing EV comparison** (`33% / 66% / 100% / 150% pot`).
+### 2. Real-Time Depth-Limited Turn & Exact River `CFR+` Subgame Solver (`< 80 ms` PC & Light iPhone JS)
+- Pluribus-inspired **real-time subgame refinement** (`core/subgame_solver.py` + `core/river_solver.py` + lightweight JS port in `docs/engine.js`) wired directly into live 1v1 Turn and River verdicts.
+- Compares candidate bet sizes (`33% / 66% / 100% / Overbet & All-in`) by `$` EV against **Villain Node Locking** (`none`, `nit`, `recreational`, `maniac`), enforcing smart rival risk (maximizing value/overbets vs Pagadores, enabling blocker-backed bluffs strictly vs Normal/Nit, and **zero bluffs vs Pagadores**).
+- Includes a **Multiway Shield** (`2` vs `3+` active opponents), **Board-Danger & Scare-Card Engine**, **Tactical Next-Street Plan (`🔭 Plan adelantado`)** on Flop/Turn, **automatic street-by-street remaining-stack deduction** (plus voice stack dictation `"tiene 2.50"` / `"stack 30 ciegas"` and PC `Espacio` quick-type card bar), and an offline **Duplicate-Deck Bot Arena Benchmark** (`core/arena_benchmark.py`).
 - Uses an exact **$O(N)$ inclusion-exclusion 52-card-removal showdown evaluator** (verified against naive $O(N^2)$ pair evaluation to `< 1e-11` error).
-- Converges to **`~0.05%–0.06%` pot exploitability** in **`~50–150 ms`** with zero NumPy/C++ dependencies.
+- Converges to **`~0.05%–0.40%` pot exploitability** in **`~35–110 ms`** with zero NumPy/C++ dependencies.
 - **Optional Local GTOpen CPU Bridge (`core/gtopen_bridge.py`):** connects on demand to a locally running GTOpen server (`127.0.0.1:3737`) for exact Flop/Turn/River studies and exports compact JSON summaries to review offline on iPhone.
 
 ### 3. Post-Session Hand History Auditor, Rival Radar & Bankroll X-Ray (PC + SQLite)
@@ -58,7 +59,7 @@ A **100% local, zero-LLM, sub-200 ms** Texas Hold'em No-Limit (NLHE) study engin
 - **Obsidian Champagne Liquid Glass UI (`v26`):** dark smoked glass panels, warm champagne membership accents, thin `Satoshi` typography (`SF Pro` offline fallback), tabular numerals, and preserved 4-color deck + semantic action colors across both PC and iPhone.
 - **100% client-side cumulative offline `.txt` analyzer (`📂 .txt`):** upload GGPoker / PokerCraft `.txt` files directly on iPhone without a server; new files merge and deduplicate automatically by `hand_id` with previous sessions, showing net USD, `BB/100`, **Errors vs. Clean Variance**, fees, street accuracy, top leaks, Rival Radar, side-by-side contrast, and **1-tap Bayesian pool calibration** directly on the phone.
 - **Session / Date Period Filter (PC):** switch the Financial X-Ray & KPIs between **All-Time Cumulative**, **Latest Session**, or any specific session date, with **Errors vs. Clean Variance** decomposition.
-- Works 100% offline in Airplane Mode via Service Worker (`v33`).
+- Works 100% offline in Airplane Mode via Service Worker (`v35`).
 - Try it live: **[elcanelovzla.github.io/poker-advisor](https://elcanelovzla.github.io/poker-advisor/)**
 
 ---
@@ -78,6 +79,8 @@ poker-advisor/
 │   ├── trainer.py             # Offline training gym (6 modes incl. Lectura de Rivales) & SQLite real-leak drills
 │   ├── bayesian_exploit.py    # 3-Layer GTO (alpha/MDF/blockers) + Beta-Binomial + individual rival classifier
 │   ├── river_solver.py        # Pure-Python O(N) exact card-removal River CFR+ Nash solver + Node Locking
+│   ├── subgame_solver.py      # Real-time Turn lookahead, River multi-size CFR+, Board-Danger & Multiway Shield
+│   ├── arena_benchmark.py     # Duplicate-deck NLHE Bot Arena simulator (BB/100 across 4 rival archetypes)
 │   ├── gtopen_bridge.py       # Optional local HTTP bridge to GTOpen CPU solver (127.0.0.1:3737)
 │   ├── history_analyzer.py    # GGPoker / PokerCraft .txt parser, Rival Radar & leak/strength coach
 │   ├── history_store.py       # Local SQLite persistence, recorded sessions, rival stats, bankroll sync & Loss X-Ray
@@ -88,11 +91,12 @@ poker-advisor/
 │   ├── index.html             # Mobile UI (Obsidian Champagne Liquid Glass v26 + X/OG card metadata)
 │   ├── engine.js              # Full client-side JS engine + River CFR+ + .txt parser + Rival Radar + contrast
 │   ├── ranges.js              # Synced 4-profile GGPoker preflop ranges
-│   ├── sw.js                  # Offline Service Worker cache (v33)
+│   ├── sw.js                  # Offline Service Worker cache (v34)
 │   ├── icons/og-preview.png   # 1200x630 Open Graph / X large-card preview image
 │   └── manifest.webmanifest
 └── tests/
-    └── test_engine.py         # 28 unit & integration tests (money/opportunity eval, walkie-talkie voice, CFR+, Bayes, etc.)
+    ├── test_engine.py         # Core unit, voice, CFR+, Bayes, money evaluation & integration tests
+    └── test_pluribus_edge.py  # Subgame solver, multiway shield, remaining stack, voice parity & bot arena tests
 ```
 
 ---

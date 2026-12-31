@@ -1676,10 +1676,16 @@
       const cands = [
         ["33% bote", Math.round(Math.min(eff, P * 0.33) * 100) / 100],
         ["66% bote", Math.round(Math.min(eff, P * 0.66) * 100) / 100],
-        ["100% bote", Math.round(Math.min(eff, P * 1.00) * 100) / 100],
       ];
-      if (eff > P * 1.12 && eff <= P * 2.2) cands.push(["All-in", Math.round(eff * 100) / 100]);
-      else if (eff > P * 2.2) cands.push(["130% bote", Math.round(Math.min(eff, P * 1.30) * 100) / 100]);
+      if (profile === "recreational") {
+        cands.push(["100% bote", Math.round(Math.min(eff, P * 1.00) * 100) / 100]);
+        if (eff > P * 1.12 && eff <= P * 2.2) cands.push(["All-in", Math.round(eff * 100) / 100]);
+        else if (eff > P * 2.2) cands.push(["130% bote", Math.round(Math.min(eff, P * 1.30) * 100) / 100]);
+      } else if (!(profile === "nit" && conf >= 0.70 && equity < 0.80)) {
+        const capF = profile === "maniac" ? 0.80 : 0.75;
+        cands.push([profile === "maniac" ? "80% bote" : "75% bote", Math.round(Math.min(eff, P * capF) * 100) / 100]);
+        if (eff <= P * 1.25) cands.push(["All-in", Math.round(eff * 100) / 100]);
+      }
       const seen = new Set();
       const rows = [];
       for (const [lbl, bUsd] of cands) {
@@ -1722,7 +1728,10 @@
   }
 
   function solveRiverLightSubgameJs({ heroCards, boardCards, pot, betToCall, effectiveStack, heroIsIp, villainRange, profile, conf }) {
-    const vRng = villainRange && String(villainRange).trim() ? villainRange : "top 30%";
+    let vRng = "top 30%";
+    if (profile === "recreational" && betToCall <= 0 && conf >= 0.70) vRng = "top 56%";
+    else if (villainRange && String(villainRange).trim()) vRng = villainRange;
+    else if (profile === "nit" && betToCall <= 0 && conf >= 0.70) vRng = "top 20%";
     const hRng = heroIsIp ? "top 28%" : "top 30%";
     const lock = (profile === "nit" || profile === "recreational" || profile === "maniac") ? profile : "none";
     const heroNorm = heroCards.map(normalizeCard);
@@ -1735,10 +1744,18 @@
       const cands = [
         ["33% bote", Math.round(Math.min(eff, P * 0.33) * 100) / 100],
         ["66% bote", Math.round(Math.min(eff, P * 0.66) * 100) / 100],
-        ["100% bote", Math.round(Math.min(eff, P * 1.00) * 100) / 100],
       ];
-      if (eff > P * 1.12) {
-        cands.push(eff <= P * 1.85 ? ["All-in", Math.round(eff * 100) / 100] : ["135% bote", Math.round(Math.min(eff, P * 1.35) * 100) / 100]);
+      if (profile === "recreational") {
+        cands.push(["100% bote", Math.round(Math.min(eff, P * 1.00) * 100) / 100]);
+        if (eff > P * 1.12) {
+          cands.push(eff <= P * 1.85 ? ["All-in", Math.round(eff * 100) / 100] : ["135% bote", Math.round(Math.min(eff, P * 1.35) * 100) / 100]);
+        }
+      } else if (profile === "maniac") {
+        cands.push(["80% bote", Math.round(Math.min(eff, P * 0.80) * 100) / 100]);
+        if (eff <= P * 1.25) cands.push(["All-in", Math.round(eff * 100) / 100]);
+      } else {
+        cands.push(["75% bote", Math.round(Math.min(eff, P * 0.75) * 100) / 100]);
+        if (eff <= P * 1.20 && profile !== "nit") cands.push(["All-in", Math.round(eff * 100) / 100]);
       }
       const seen = new Set();
       const rows = [];
@@ -2150,22 +2167,31 @@
           if (street === "FLOP" || street === "TURN") {
             if (numOpponents >= 3) {
               if (analysis.rank_class >= 8 && !analysis.has_strong_draw && !analysis.is_top_or_overpair) {
-                realization = street === "FLOP" ? 0.74 : 0.78;
+                realization = street === "FLOP" ? 0.76 : 0.80;
               } else if (analysis.rank_class >= 8 && !analysis.has_strong_draw) {
-                realization = street === "FLOP" ? 0.84 : 0.86;
+                realization = street === "FLOP" ? 0.86 : 0.90;
               } else {
-                realization = 0.90;
+                realization = 0.95;
               }
             } else if (numOpponents >= 2) {
-              realization = analysis.rank_class >= 8 && !analysis.has_strong_draw ? (street === "FLOP" ? 0.81 : 0.85) : 0.94;
+              if (analysis.rank_class >= 8 && !analysis.has_strong_draw && !analysis.is_top_or_overpair) {
+                realization = street === "FLOP" ? 0.83 : 0.88;
+              } else if (analysis.rank_class >= 8 && !analysis.has_strong_draw) {
+                realization = street === "FLOP" ? 0.86 : 0.90;
+              } else {
+                realization = 0.96;
+              }
             } else if (["SB", "BB", "UTG", "MP"].includes(pos) && analysis.rank_class >= 8 && !analysis.has_strong_draw && !analysis.is_top_or_overpair) {
               realization = 0.92;
             }
-          } else if (street === "RIVER" && numOpponents >= 2 && analysis.rank_class >= 8) {
-            realization = numOpponents >= 3 ? 0.85 : 0.92;
+          } else if (street === "RIVER" && numOpponents >= 2 && analysis.rank_class >= 8 && !analysis.is_top_or_overpair) {
+            realization = numOpponents >= 3 ? 0.86 : 0.92;
           }
-          if (texture && (texture.scare_completed_flush || texture.scare_completed_straight) && analysis.rank_class >= 8 && !analysis.has_strong_draw) {
-            realization *= profile !== "maniac" ? 0.93 : 0.98;
+          if (texture && (texture.scare_completed_flush || texture.scare_completed_straight) && analysis.rank_class >= 8 && !analysis.has_strong_draw && !analysis.is_top_or_overpair) {
+            realization *= 0.94;
+          }
+          if (texture && analysis.rank_class >= 8 && !analysis.has_strong_draw && (texture.is_four_flush || (texture.is_monotone && texture.four_to_straight))) {
+            realization *= (profile === "nit" || profile === "recreational") ? 0.85 : 0.92;
           }
         }
         let profileCallShift = 0.0;
@@ -2370,35 +2396,39 @@
 
       if (street !== "PREFLOP" && betToCall <= 0 && postInfo) {
         if (numOpponents >= 3 && action === "RAISE") {
-          const minMw = profile === "recreational" ? 0.58 : 0.63;
-          if ((isAirForTL && postInfo.draw_outs < 12) || (!isAirForTL && equity < minMw && postInfo.draw_outs < 12)) {
+          if ((isAirForTL && postInfo.draw_outs < 12) || (!isAirForTL && !postInfo.is_top_or_overpair && equity < 0.44 && postInfo.draw_outs < 12)) {
             action = "CHECK"; suggestedSize = null; suggestedLabel = null;
-            line2 = `Con ${numOpponents} rivales activos los faroles y apuestas finas pierden dinero: pasa gratis (CHECK).`;
+            line2 = `Con ${numOpponents} rivales activos los faroles y parejas flojas pierden dinero: pasa gratis (CHECK).`;
           }
         } else if (numOpponents === 2 && action === "RAISE") {
-          if ((isAirForTL && postInfo.draw_outs < 9) || (!isAirForTL && equity < 0.54 && postInfo.draw_outs < 9)) {
+          if ((isAirForTL && postInfo.draw_outs < 9) || (!isAirForTL && !postInfo.is_top_or_overpair && equity < 0.48 && postInfo.draw_outs < 9)) {
             action = "CHECK"; suggestedSize = null; suggestedLabel = null;
-            line2 = "En bote de 3 jugadores evita presionar sin mano sólida ni proyecto fuerte: pasa gratis (CHECK).";
+            line2 = "En bote de 3 jugadores evita presionar sin pareja fuerte ni proyecto sólido: pasa gratis (CHECK).";
           }
         }
         if (
           action === "RAISE" &&
           (street === "TURN" || street === "RIVER") &&
           texture && (texture.scare_completed_flush || texture.scare_completed_straight) &&
-          postInfo.rank_class === 8 && !postInfo.has_strong_draw &&
-          equity < (profile !== "recreational" ? 0.60 : 0.56)
+          postInfo.rank_class === 8 && !postInfo.is_top_or_overpair && !postInfo.has_strong_draw &&
+          equity < 0.56
         ) {
           action = "CHECK"; suggestedSize = null; suggestedLabel = null;
-          line2 = `${texture.scare_arrival || "Se completó proyecto en mesa"}: con una sola pareja pasa gratis (CHECK).`;
+          line2 = `${texture.scare_arrival || "Se completó proyecto en mesa"}: con pareja media pasa gratis (CHECK).`;
         }
         if (
           action === "RAISE" && suggestedSize != null && !isAirForTL &&
+          postInfo.is_top_or_overpair &&
           postInfo.rank_class >= 6 && postInfo.rank_class <= 8 &&
-          texture && texture.wetness >= 0.48 && (street === "FLOP" || numOpponents >= 2)
+          texture && texture.wetness >= 0.48 &&
+          !texture.is_monotone && !texture.four_to_straight &&
+          profile !== "maniac" && profile !== "nit" &&
+          (street === "FLOP" || numOpponents >= 2)
         ) {
           const curF = suggestedSize / basePotPost;
-          const boost = (texture.wetness >= 0.62 ? 0.12 : 0.08) + (numOpponents >= 2 ? 0.05 : 0);
-          const targetF = Math.min(profile === "recreational" ? 1.05 : 0.90, curF + boost);
+          const boost = (texture.wetness >= 0.58 ? 0.12 : 0.08) + (numOpponents >= 2 ? 0.04 : 0);
+          const capF = profile === "recreational" ? (numOpponents >= 2 ? 0.95 : 0.80) : 0.75;
+          const targetF = Math.min(capF, curF + boost);
           if (targetF > curF + 0.03) {
             suggestedSize = Math.round(basePotPost * targetF * 100) / 100;
             const pLbl = Math.round(targetF * 100);
@@ -2477,12 +2507,22 @@
         const bBon = Number(blkObj.bluff_bonus || 0);
         const cBon = Number(blkObj.call_bonus || 0);
         if (betToCall <= 0 && subgameInfo.best_size) {
-          const br = subgameInfo.best_size;
+          let br = subgameInfo.best_size;
+          if (
+            profile === "recreational" && action === "RAISE" && !isAirForTL && equity >= 0.65 &&
+            texture && !texture.is_four_flush && !texture.four_to_straight
+          ) {
+            const fatRows = (subgameInfo.size_comparison || []).filter((r) => r.bet_frac_pot >= 0.65 && r.ev_gain_usd > 0.01 * basePotPost && r.bet_freq >= 0.25);
+            if (fatRows.length) br = fatRows[0];
+          }
           if (action === "RAISE" && !isAirForTL) {
             if (br.ev_gain_usd < -0.05 * basePotPost && equity < 0.58 && profile !== "recreational") {
               action = "CHECK"; suggestedSize = null; suggestedLabel = null;
               line2 = "Solver River CFR+: apuesta media poco rentable cuando te pagan; pasa gratis (CHECK).";
-            } else if (br.ev_gain_usd > 0.01 * basePotPost && br.bet_freq >= 0.30) {
+            } else if (
+              br.ev_gain_usd > 0.01 * basePotPost && br.bet_freq >= 0.30 &&
+              !(profile === "recreational" && equity >= 0.65 && br.bet_frac_pot < 0.65 && texture && !texture.is_four_flush && !texture.four_to_straight)
+            ) {
               suggestedSize = br.bet_size_usd;
               suggestedLabel = br.label === "All-in" ? `All-in (${fmtNum(suggestedSize)} — máximo EV)` : `${fmtNum(suggestedSize)} (${Math.round(br.bet_frac_pot * 100)}% del bote — máximo EV)`;
               line2 = `Solver River CFR+: tamaño óptimo ${fmtNum(suggestedSize)} (${br.label}, +$${br.ev_gain_usd.toFixed(2)} vs pasar).`;
@@ -2506,6 +2546,13 @@
           ) {
             action = "CALL"; suggestedSize = null; suggestedLabel = null;
             line2 = `Solver River CFR+: tus cartas bloquean su valor y pagar gana +$${cEv.toFixed(2)}.`;
+          } else if (
+            action === "CALL" && (profile === "nit" || profile === "recreational") && conf >= 0.70 &&
+            postInfo.rank_class >= 8 && texture && (texture.is_monotone || texture.four_to_straight) &&
+            cFreq <= 0.18 && cEv < -0.05 * Math.max(bigBlind, pot - betToCall)
+          ) {
+            action = "FOLD"; suggestedSize = null; suggestedLabel = null;
+            line2 = `Solver River CFR+: en mesa peligrosa este rival rara vez farolea fuerte (EV $${cEv.toFixed(2)}); haz FOLD.`;
           }
         }
       }

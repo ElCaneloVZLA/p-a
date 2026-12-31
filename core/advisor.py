@@ -795,6 +795,7 @@ class PokerAdvisor:
         remaining_stack_bb: float | None = None,
         auto_stack_deduct: bool = False,
         use_subgame_solver: bool = True,
+        use_pluribus_shield: bool = True,
         open_raise_to: float | None = None,
         limpers: int | None = None,
         read_confidence: float = 1.0,
@@ -974,6 +975,7 @@ class PokerAdvisor:
             remaining_stack_bb=remaining_stack_bb,
             auto_stack_deduct=auto_stack_deduct,
             use_subgame_solver=use_subgame_solver,
+            use_pluribus_shield=use_pluribus_shield,
             villain_range_str=effective_villain_range if isinstance(effective_villain_range, str) else None,
             iterations=iterations,
             read_confidence=conf,
@@ -1455,6 +1457,7 @@ class PokerAdvisor:
         remaining_stack_bb: float | None = None,
         auto_stack_deduct: bool = False,
         use_subgame_solver: bool = True,
+        use_pluribus_shield: bool = True,
         villain_range_str: str | None = None,
         iterations: int = 2000,
         read_confidence: float,
@@ -1506,26 +1509,42 @@ class PokerAdvisor:
         # Against 2 or 3+ active opponents, bettors bluff dramatically less and fragile pairs bleed EV.
         realization = 1.0
         if bet_to_call > 0:
-            if street in {"FLOP", "TURN"}:
+            if not use_pluribus_shield:
+                if street in {"FLOP", "TURN"}:
+                    if num_opponents >= 2:
+                        realization = (0.86 if street == "FLOP" else 0.90) if (analysis.rank_class >= 8 and not analysis.has_strong_draw) else 0.96
+                    elif pos in {"SB", "BB", "UTG", "MP"} and analysis.rank_class >= 8 and not analysis.has_strong_draw and not analysis.is_top_or_overpair:
+                        realization = 0.92
+            elif street in {"FLOP", "TURN"}:
                 if is_crowd:
                     if analysis.rank_class >= 8 and not analysis.has_strong_draw and not analysis.is_top_or_overpair:
-                        realization = 0.74 if street == "FLOP" else 0.78
+                        realization = 0.76 if street == "FLOP" else 0.80
                     elif analysis.rank_class >= 8 and not analysis.has_strong_draw:
-                        realization = 0.84 if street == "FLOP" else 0.86
+                        realization = 0.86 if street == "FLOP" else 0.90
                     else:
-                        realization = 0.90
+                        realization = 0.95
                 elif is_multiway:
-                    if analysis.rank_class >= 8 and not analysis.has_strong_draw:
-                        realization = 0.81 if street == "FLOP" else 0.85
+                    if analysis.rank_class >= 8 and not analysis.has_strong_draw and not analysis.is_top_or_overpair:
+                        realization = 0.83 if street == "FLOP" else 0.88
+                    elif analysis.rank_class >= 8 and not analysis.has_strong_draw:
+                        realization = 0.86 if street == "FLOP" else 0.90
                     else:
-                        realization = 0.94
+                        realization = 0.96
                 elif pos in {"SB", "BB", "UTG", "MP"} and analysis.rank_class >= 8 and not analysis.has_strong_draw and not analysis.is_top_or_overpair:
                     realization = 0.92
-            elif street == "RIVER" and is_multiway and analysis.rank_class >= 8:
-                realization = 0.85 if is_crowd else 0.92
-            # Scare-card arrival penalty when facing a bet with an unimproved 1-pair hand
-            if (texture["scare_completed_flush"] or texture["scare_completed_straight"]) and analysis.rank_class >= 8 and not analysis.has_strong_draw:
-                realization *= 0.93 if profile != "maniac" else 0.98
+            elif street == "RIVER" and is_multiway and analysis.rank_class >= 8 and not analysis.is_top_or_overpair:
+                realization = 0.86 if is_crowd else 0.92
+            # Scare-card arrival penalty when facing a bet with an unimproved weak/medium 1-pair hand
+            if use_pluribus_shield and (texture["scare_completed_flush"] or texture["scare_completed_straight"]) and analysis.rank_class >= 8 and not analysis.has_strong_draw and not analysis.is_top_or_overpair:
+                realization *= 0.94
+            # Extreme board danger (4-flush or simultaneous 3-flush + 4-straight): bare 1-pair (even overpair) degrades to bluff-catcher
+            if (
+                use_pluribus_shield
+                and analysis.rank_class >= 8
+                and not analysis.has_strong_draw
+                and (texture["is_four_flush"] or (texture["is_monotone"] and texture["four_to_straight"]))
+            ):
+                realization *= 0.85 if profile in {"nit", "recreational"} else 0.92
 
         realized_equity = equity * realization
         # Profile-aware postflop exploit margin damped by Trust-the-Read confidence
@@ -1876,59 +1895,62 @@ class PokerAdvisor:
             suggested_label = "All-in (igualar resto de tu caja)"
 
         # --- PLURIBUS MULTIWAY SHIELD & BOARD-DANGER ENGINE (Flop / Turn / River) ---
-        if bet_to_call <= 0:
-            # 1. Multiway bluff & thin-stab suppression (2+ and 3+ opponents)
+        if use_pluribus_shield and bet_to_call <= 0:
+            # 1. Multiway bluff & thin-stab suppression (2+ and 3+ opponents; fair share is 33% 3-way, 25% 4-way)
             if is_crowd and action == "RAISE":
-                # Against 3+ rivals (4+ players in pot): cut air/weak semi-bluffs (<12 outs) and thin pairs
-                min_mw_eq = 0.58 if profile == "recreational" else 0.63
-                if (is_unpaired_air and analysis.draw_outs < 12) or (not is_unpaired_air and equity < min_mw_eq and analysis.draw_outs < 12):
+                if (is_unpaired_air and analysis.draw_outs < 12) or (not is_unpaired_air and not analysis.is_top_or_overpair and equity < 0.44 and analysis.draw_outs < 12):
                     action = "CHECK"
                     suggested_size = None
                     suggested_label = None
                     line2 = (
-                        f"Con {num_opponents} rivales activos en el bote los faroles y apuestas finas pierden dinero: "
+                        f"Con {num_opponents} rivales activos en el bote los faroles y parejas flojas pierden dinero: "
                         f"pasa gratis (CHECK) y controla el bote."
                     )
             elif is_multiway and action == "RAISE":
-                # Against 2 rivals (3-way pot): cut weak air stabs (<9 outs) and marginal thin bets
-                if (is_unpaired_air and analysis.draw_outs < 9) or (not is_unpaired_air and equity < 0.54 and analysis.draw_outs < 9):
+                if (is_unpaired_air and analysis.draw_outs < 9) or (not is_unpaired_air and not analysis.is_top_or_overpair and equity < 0.48 and analysis.draw_outs < 9):
                     action = "CHECK"
                     suggested_size = None
                     suggested_label = None
                     line2 = (
-                        f"En bote de 3 jugadores evita presionar sin mano sólida ni proyecto fuerte: "
+                        f"En bote de 3 jugadores evita presionar sin pareja fuerte ni proyecto sólido: "
                         f"pasa gratis (CHECK) y mira la siguiente carta."
                     )
 
-            # 2. Scare-card arrival brake on Turn/River for unprotected One-Pair hands
+            # 2. Scare-card arrival brake on Turn/River for unprotected non-overpair weak/medium One-Pair hands
             if (
                 action == "RAISE"
                 and street in {"TURN", "RIVER"}
                 and (texture["scare_completed_flush"] or texture["scare_completed_straight"])
                 and analysis.rank_class == 8
+                and not analysis.is_top_or_overpair
                 and not analysis.has_strong_draw
-                and equity < (0.60 if profile != "recreational" else 0.56)
+                and equity < 0.56
             ):
                 action = "CHECK"
                 suggested_size = None
                 suggested_label = None
                 scare_note = texture["scare_arrival"] or "Se completó proyecto en la mesa"
-                line2 = f"{scare_note}: con una sola pareja frena y pasa gratis (CHECK) para controlar el bote."
+                line2 = f"{scare_note}: con pareja media frena y pasa gratis (CHECK) para controlar el bote."
 
-            # 3. Wet-board protection sizing on Flop (and multiway Turn) for vulnerable strong made hands
+            # 3. Dynamic two-tone wet-board protection sizing (never oversize on monotone/4-straight or vs Maniacs)
             if (
                 action == "RAISE"
                 and suggested_size is not None
                 and not is_unpaired_air
+                and analysis.is_top_or_overpair
                 and analysis.rank_class in {6, 7, 8}
                 and wetness >= 0.48
+                and not texture["is_monotone"]
+                and not texture["four_to_straight"]
+                and profile not in {"maniac", "nit"}
                 and (street == "FLOP" or is_multiway)
             ):
                 cur_frac = suggested_size / base_pot
-                boost = 0.12 if wetness >= 0.62 else 0.08
+                boost = 0.12 if wetness >= 0.58 else 0.08
                 if is_multiway:
-                    boost += 0.05
-                target_frac = min(1.05 if profile == "recreational" else 0.90, cur_frac + boost)
+                    boost += 0.04
+                cap_frac = (0.95 if is_multiway else 0.80) if profile == "recreational" else 0.75
+                target_frac = min(cap_frac, cur_frac + boost)
                 if target_frac > cur_frac + 0.03:
                     new_sz = round(base_pot * target_frac, 2)
                     suggested_size = new_sz
@@ -2041,13 +2063,30 @@ class PokerAdvisor:
             has_antiblocker = bool(blk_obj.get("anti_blocker"))
             if bet_to_call <= 0 and subgame_info.get("best_size"):
                 best_r = subgame_info["best_size"]
+                if (
+                    profile == "recreational"
+                    and action == "RAISE"
+                    and not is_unpaired_air
+                    and equity >= 0.65
+                    and not texture["is_four_flush"]
+                    and not texture["four_to_straight"]
+                ):
+                    fat_rows = [
+                        r
+                        for r in (subgame_info.get("size_comparison") or [])
+                        if r["bet_frac_pot"] >= 0.65 and r["ev_gain_usd"] > 0.01 * base_pot and r["bet_freq"] >= 0.25
+                    ]
+                    if fat_rows:
+                        best_r = fat_rows[0]
                 if action == "RAISE" and not is_unpaired_air:
                     if best_r["ev_gain_usd"] < -0.05 * base_pot and equity < 0.58 and profile != "recreational":
                         action = "CHECK"
                         suggested_size = None
                         suggested_label = None
                         line2 = "Solver River CFR+: cuando te pagan esta apuesta media sueles ir superado; pasa gratis (CHECK)."
-                    elif best_r["ev_gain_usd"] > 0.01 * base_pot and best_r["bet_freq"] >= 0.30:
+                    elif best_r["ev_gain_usd"] > 0.01 * base_pot and best_r["bet_freq"] >= 0.30 and not (
+                        profile == "recreational" and equity >= 0.65 and best_r["bet_frac_pot"] < 0.65 and not texture["is_four_flush"] and not texture["four_to_straight"]
+                    ):
                         suggested_size = best_r["bet_size_usd"]
                         if best_r["label"] == "All-in":
                             suggested_label = f"All-in ({_fmt_num(suggested_size)} — máximo EV)"
@@ -2068,17 +2107,22 @@ class PokerAdvisor:
                     and best_r["bet_freq"] >= 0.40
                 ):
                     # Smart Blocker Bluff: strictly enabled ONLY vs Normal / Nit, ZERO vs Recreational!
+                    bluff_pick = best_r
+                    if profile == "nit":
+                        eff_cands = [r for r in (subgame_info.get("size_comparison") or []) if r["bet_frac_pot"] <= 0.70 and r["ev_gain_usd"] >= 0.03 * base_pot]
+                        if eff_cands:
+                            bluff_pick = eff_cands[0]
                     action = "RAISE"
-                    suggested_size = best_r["bet_size_usd"]
-                    if best_r["label"] == "All-in":
+                    suggested_size = bluff_pick["bet_size_usd"]
+                    if bluff_pick["label"] == "All-in":
                         suggested_label = f"All-in ({_fmt_num(suggested_size)} — farol bloqueador)"
                     else:
-                        pct_r = int(round(best_r["bet_frac_pot"] * 100))
+                        pct_r = int(round(bluff_pick["bet_frac_pot"] * 100))
                         suggested_label = f"{_fmt_num(suggested_size)} ({pct_r}% bote — farol bloqueador)"
                     blk_txt = blk_obj.get("summary_es") or "Tus cartas bloquean la jugada máxima del rival"
                     line2 = (
                         f"{blk_txt}: farol rentable en River apostando {_fmt_num(suggested_size)} "
-                        f"(+${best_r['ev_gain_usd']:.2f} de ganancia en CFR+)."
+                        f"(+${bluff_pick['ev_gain_usd']:.2f} de ganancia en CFR+)."
                     )
             elif bet_to_call > 0 and not facing_4bet:
                 c_freq = float(subgame_info.get("call_freq") or 0.0)
@@ -2104,17 +2148,27 @@ class PokerAdvisor:
                     )
                 elif (
                     action == "CALL"
+                    and profile != "maniac"
                     and analysis.rank_class >= 8
-                    and effective_equity < pot_odds + 0.04
-                    and has_antiblocker
-                    and c_freq <= 0.24
-                    and c_ev < -0.04 * base_pot
+                    and (
+                        (effective_equity < pot_odds + 0.04 and has_antiblocker and c_freq <= 0.24 and c_ev < -0.04 * base_pot)
+                        or (
+                            profile in {"nit", "recreational"}
+                            and conf >= 0.70
+                            and (texture["is_monotone"] or texture["four_to_straight"])
+                            and c_freq <= 0.18
+                            and c_ev < -0.05 * max(big_blind, pot - bet_to_call)
+                        )
+                    )
                 ):
                     action = "FOLD"
                     suggested_size = None
                     suggested_label = None
                     line2 = (
-                        f"Solver River CFR+: tus cartas bloquean los proyectos fallidos del rival (EV ${c_ev:.2f}); "
+                        f"Solver River CFR+: en mesa peligrosa este rival rara vez farolea grande (EV ${c_ev:.2f}); "
+                        f"ahorra fichas y retírate (FOLD)."
+                        if not has_antiblocker
+                        else f"Solver River CFR+: tus cartas bloquean los proyectos fallidos del rival (EV ${c_ev:.2f}); "
                         f"ahorra fichas y retírate (FOLD)."
                     )
                 elif (
@@ -2282,6 +2336,7 @@ def advise(
     remaining_stack_bb: float | None = None,
     auto_stack_deduct: bool = False,
     use_subgame_solver: bool = True,
+    use_pluribus_shield: bool = True,
     open_raise_to: float | None = None,
     limpers: int | None = None,
     read_confidence: float = 1.0,
@@ -2310,6 +2365,7 @@ def advise(
         remaining_stack_bb=remaining_stack_bb,
         auto_stack_deduct=auto_stack_deduct,
         use_subgame_solver=use_subgame_solver,
+        use_pluribus_shield=use_pluribus_shield,
         open_raise_to=open_raise_to,
         limpers=limpers,
         read_confidence=read_confidence,

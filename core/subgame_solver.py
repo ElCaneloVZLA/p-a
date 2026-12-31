@@ -442,12 +442,19 @@ def solve_turn_depth_limited(
         raw_candidates: list[tuple[str, float]] = [
             ("33% bote", round(min(eff_stack, P * 0.33), 2)),
             ("66% bote", round(min(eff_stack, P * 0.66), 2)),
-            ("100% bote", round(min(eff_stack, P * 1.00), 2)),
         ]
-        if eff_stack > P * 1.12 and eff_stack <= P * 2.2:
-            raw_candidates.append(("All-in", round(eff_stack, 2)))
-        elif eff_stack > P * 2.2:
-            raw_candidates.append(("130% bote", round(min(eff_stack, P * 1.30), 2)))
+        if profile == "recreational":
+            raw_candidates.append(("100% bote", round(min(eff_stack, P * 1.00), 2)))
+            if eff_stack > P * 1.12 and eff_stack <= P * 2.2:
+                raw_candidates.append(("All-in", round(eff_stack, 2)))
+            elif eff_stack > P * 2.2:
+                raw_candidates.append(("130% bote", round(min(eff_stack, P * 1.30), 2)))
+        elif not (profile == "nit" and conf >= 0.70 and equity < 0.80):
+            cap_f = 0.80 if profile == "maniac" else 0.75
+            lbl_f = "80% bote" if profile == "maniac" else "75% bote"
+            raw_candidates.append((lbl_f, round(min(eff_stack, P * cap_f), 2)))
+            if eff_stack <= P * 1.25:
+                raw_candidates.append(("All-in", round(eff_stack, 2)))
 
         seen: set[float] = set()
         size_rows: list[dict[str, Any]] = []
@@ -476,6 +483,8 @@ def solve_turn_depth_limited(
             narrowing = 0.08 + 0.07 * min(1.5, s_ratio)
             if profile == "recreational":
                 narrowing *= (1.0 - 0.42 * conf)  # Calling stations call wide even vs big bets!
+            elif profile == "maniac":
+                narrowing *= (1.0 - 0.25 * conf)
             elif profile == "nit":
                 narrowing *= (1.0 + 0.45 * conf)  # Nits only continue with very strong hands vs big bets
 
@@ -552,7 +561,14 @@ def solve_river_realtime_subgame(
     facing_raise: bool = False,
 ) -> dict[str, Any]:
     """Run fast (<110 ms) exact 52-card-removal CFR+ on the River with multi-size EV comparison."""
-    v_rng = villain_range if isinstance(villain_range, str) and villain_range.strip() else "top 30%"
+    if profile == "recreational" and bet_to_call <= 0 and conf >= 0.70:
+        v_rng = "top 56%"
+    elif isinstance(villain_range, str) and villain_range.strip():
+        v_rng = villain_range
+    elif profile == "nit" and bet_to_call <= 0 and conf >= 0.70:
+        v_rng = "top 20%"
+    else:
+        v_rng = "top 30%"
     h_rng = "top 28%" if hero_is_ip else "top 30%"
     lock = profile if profile in {"nit", "recreational", "maniac"} else "none"
 
@@ -564,13 +580,22 @@ def solve_river_realtime_subgame(
         cands: list[tuple[str, float]] = [
             ("33% bote", round(min(eff, P * 0.33), 2)),
             ("66% bote", round(min(eff, P * 0.66), 2)),
-            ("100% bote", round(min(eff, P * 1.00), 2)),
         ]
-        if eff > P * 1.12:
-            if eff <= P * 1.85:
+        if profile == "recreational":
+            cands.append(("100% bote", round(min(eff, P * 1.00), 2)))
+            if eff > P * 1.12:
+                if eff <= P * 1.85:
+                    cands.append(("All-in", round(eff, 2)))
+                else:
+                    cands.append(("135% bote", round(min(eff, P * 1.35), 2)))
+        elif profile == "maniac":
+            cands.append(("80% bote", round(min(eff, P * 0.80), 2)))
+            if eff <= P * 1.25:
                 cands.append(("All-in", round(eff, 2)))
-            else:
-                cands.append(("135% bote", round(min(eff, P * 1.35), 2)))
+        else:
+            cands.append(("75% bote", round(min(eff, P * 0.75), 2)))
+            if eff <= P * 1.20 and profile != "nit":
+                cands.append(("All-in", round(eff, 2)))
 
         seen: set[float] = set()
         rows: list[dict[str, Any]] = []
