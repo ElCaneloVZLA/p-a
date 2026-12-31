@@ -1447,6 +1447,349 @@
     return { ok: issues.length === 0, checks_passed: 7 - issues.length, total_checks: 7, issues };
   }
 
+  const RANK_SHORT_ES_SUB = {
+    A: "As", K: "Rey", Q: "Reina", J: "J", T: "10",
+    "9": "9", "8": "8", "7": "7", "6": "6", "5": "5", "4": "4", "3": "3", "2": "2",
+  };
+
+  function maxWindowFillJs(rankMask) {
+    let best = 0, rich = 0;
+    for (let i = 0; i < STRAIGHT_MASKS.length; i++) {
+      const c = POPCOUNT[rankMask & STRAIGHT_MASKS[i][0]];
+      if (c > best) best = c;
+      if (c >= 3) rich++;
+    }
+    return [best, rich];
+  }
+
+  function analyzeBoardTexture(boardCards) {
+    const norm = (boardCards || []).map(normalizeCard);
+    const n = norm.length;
+    if (n < 3) {
+      return {
+        wetness: 0, label_es: "Preflop", is_monotone: false, is_four_flush: false,
+        is_two_tone: false, flush_suit: null, two_tone_suits: [], is_paired: false,
+        four_to_straight: false, connected_draws: false, scare_arrival: null,
+        scare_completed_flush: false, scare_completed_straight: false,
+        scare_paired: false, scare_overcard: false,
+      };
+    }
+    const suitCounts = { s: 0, h: 0, d: 0, c: 0 };
+    const rankCounts = {};
+    let rankMask = 0;
+    for (const c of norm) {
+      const ri = RANK_TO_IDX[c[0]];
+      suitCounts[c[1]]++;
+      rankCounts[ri] = (rankCounts[ri] || 0) + 1;
+      rankMask |= 1 << ri;
+    }
+    let flushSuit = "s", maxSuit = 0;
+    for (const s of ["s", "h", "d", "c"]) {
+      if (suitCounts[s] > maxSuit) { maxSuit = suitCounts[s]; flushSuit = s; }
+    }
+    const twoToneSuits = ["s", "h", "d", "c"].filter((s) => suitCounts[s] === 2);
+    const isFourFlush = maxSuit >= 4;
+    const isMonotone = maxSuit >= 3;
+    const isTwoTone = maxSuit === 2;
+    const isPaired = Object.values(rankCounts).some((cnt) => cnt >= 2);
+    const [maxWin, richWin] = maxWindowFillJs(rankMask);
+    const fourToStraight = maxWin >= 4;
+    const connectedDraws = maxWin >= 3;
+
+    let wet = 0;
+    if (isFourFlush) wet += 0.68;
+    else if (isMonotone) wet += 0.52;
+    else if (twoToneSuits.length >= 2) wet += 0.34;
+    else if (isTwoTone) wet += 0.25;
+
+    if (fourToStraight) wet += 0.48;
+    else if (connectedDraws) wet += 0.26 + (richWin >= 2 ? 0.07 : 0);
+    else if (maxWin === 2 && n === 3) {
+      const sr = Object.keys(rankCounts).map(Number).sort((a, b) => a - b);
+      let minGap = 99;
+      for (let i = 0; i < sr.length - 1; i++) minGap = Math.min(minGap, sr[i + 1] - sr[i]);
+      if (minGap <= 2) wet += 0.10;
+    }
+    const broadways = Object.keys(rankCounts).map(Number).filter((r) => r >= 8).length;
+    if (broadways >= 2) wet += 0.08;
+    if (isPaired && !isMonotone && !fourToStraight) wet -= 0.06;
+
+    const wetness = Math.round(Math.max(0, Math.min(1, wet)) * 1000) / 1000;
+    const labelEs = wetness >= 0.62 ? "Mesa muy peligrosa (color/escalera activa)"
+      : wetness >= 0.34 ? "Mesa con proyectos abiertos" : "Mesa seca";
+
+    let scareArrival = null, scareFlush = false, scareStraight = false, scarePaired = false, scareOver = false;
+    if (n === 4 || n === 5) {
+      const prev = norm.slice(0, -1), last = norm[n - 1];
+      const lastR = RANK_TO_IDX[last[0]], lastS = last[1];
+      const prevSuitCnt = prev.filter((c) => c[1] === lastS).length;
+      let prevMask = 0;
+      const prevRanks = [];
+      for (const c of prev) {
+        const ri = RANK_TO_IDX[c[0]];
+        prevMask |= 1 << ri;
+        prevRanks.push(ri);
+      }
+      const [prevWin] = maxWindowFillJs(prevMask);
+      if (prevSuitCnt === 2 || prevSuitCnt === 3) {
+        scareFlush = true;
+        scareArrival = `Cayó 3ra/4ta carta de ${SUIT_SYM[lastS]} (posible color completado)`;
+      } else if (prevWin < 4 && maxWin >= 4) {
+        scareStraight = true;
+        scareArrival = `El ${RANK_SHORT_ES_SUB[last[0]]} dejó 4 cartas de escalera en mesa`;
+      } else if (prevRanks.includes(lastR)) {
+        scarePaired = true;
+        scareArrival = `Se dobló el ${RANK_SHORT_ES_SUB[last[0]]} en la mesa`;
+      } else if (lastR >= 11 && lastR > Math.max(...prevRanks)) {
+        scareOver = true;
+        scareArrival = `Cayó carta alta (${RANK_SHORT_ES_SUB[last[0]]}) por encima del Flop`;
+      }
+    }
+    return {
+      wetness, label_es: labelEs, is_monotone: isMonotone, is_four_flush: isFourFlush,
+      is_two_tone: isTwoTone, flush_suit: maxSuit >= 2 ? flushSuit : null,
+      two_tone_suits: twoToneSuits, is_paired: isPaired,
+      four_to_straight: fourToStraight, connected_draws: connectedDraws,
+      scare_arrival: scareArrival, scare_completed_flush: scareFlush,
+      scare_completed_straight: scareStraight, scare_paired: scarePaired, scare_overcard: scareOver,
+    };
+  }
+
+  function computeRemainingStackBbJs({ startingStackBb, pot, betToCall, bigBlind, street, numOpponents, remainingStackBb, autoDeduct }) {
+    const startBb = Math.max(0.5, Number(startingStackBb || 100));
+    if (remainingStackBb != null && Number(remainingStackBb) > 0) {
+      return Math.round(Math.max(0.5, Math.min(startBb, Number(remainingStackBb))) * 100) / 100;
+    }
+    if (!autoDeduct || street === "PREFLOP") return Math.round(startBb * 100) / 100;
+    const bb = Math.max(0.01, Number(bigBlind || 1));
+    const potBeforeBb = Math.max(0, (Number(pot || 0) - Math.max(0, Number(betToCall || 0))) / bb);
+    const players = Math.max(2, Number(numOpponents || 1) + 1);
+    const dead = players === 2 ? 0.5 : 0;
+    const priorHeroBb = Math.max(0, (potBeforeBb - dead) / players);
+    return Math.round(Math.max(1.0, startBb - priorHeroBb) * 100) / 100;
+  }
+
+  function buildNextStreetPlanJs({ heroCards, boardCards, action, rankClass, isUnpairedAir, hasStrongDraw, drawOuts, equity, outsDetail }) {
+    const nBoard = (boardCards || []).length;
+    if ((nBoard !== 3 && nBoard !== 4) || action === "FOLD") return null;
+    const nextEs = nBoard === 3 ? "Turn" : "River";
+    const heroNorm = heroCards.map(normalizeCard);
+    const boardNorm = boardCards.map(normalizeCard);
+    const heroRanks = heroNorm.map((c) => RANK_TO_IDX[c[0]]);
+    const boardRanks = boardNorm.map((c) => RANK_TO_IDX[c[0]]);
+    const maxBoardR = Math.max(...boardRanks);
+
+    if ((isUnpairedAir && drawOuts >= 4) || (hasStrongDraw && rankClass >= 8 && equity < 0.54)) {
+      const hitParts = [];
+      if (outsDetail) {
+        if (outsDetail.flush_suit && SUIT_SYM[outsDetail.flush_suit]) hitParts.push(SUIT_SYM[outsDetail.flush_suit]);
+        if (Array.isArray(outsDetail.straight_ranks) && outsDetail.straight_ranks.length) {
+          hitParts.push(outsDetail.straight_ranks.slice(0, 3).join("/"));
+        }
+      }
+      if (!hitParts.length) {
+        hitParts.push([...new Set(heroNorm.map((c) => RANK_SHORT_ES_SUB[c[0]]))].join("/"));
+      }
+      return {
+        next_street: nextEs.toUpperCase(),
+        tone: "draw",
+        summary_es: `Plan en ${nextEs}: si pega ${hitParts.join(" o ")} → cobra fuerte; si falla y apuestan → frena`,
+      };
+    }
+
+    const dangerParts = [];
+    const suitCounts = { s: 0, h: 0, d: 0, c: 0 };
+    for (const c of boardNorm) suitCounts[c[1]]++;
+    for (const s of ["s", "h", "d", "c"]) {
+      if ((suitCounts[s] === 2 || suitCounts[s] === 3) && rankClass > 4) {
+        const heroHi = heroNorm.some((c) => c[1] === s && RANK_TO_IDX[c[0]] >= 10);
+        const heroCnt = heroNorm.filter((c) => c[1] === s).length;
+        if (!(suitCounts[s] === 2 && heroCnt >= 2) && !(suitCounts[s] === 3 && heroHi)) {
+          dangerParts.push(SUIT_SYM[s]);
+        }
+      }
+    }
+    if (rankClass === 8) {
+      const heroMaxR = Math.max(...heroRanks);
+      const overs = [];
+      if (maxBoardR < 12 && !heroRanks.includes(12) && heroMaxR < 12) overs.push("As");
+      if (maxBoardR < 11 && !heroRanks.includes(11) && heroMaxR < 11) overs.push("Rey");
+      if (overs.length) dangerParts.push(overs.join("/"));
+    }
+    if (rankClass >= 6 && dangerParts.length < 2) {
+      let bMask = 0;
+      for (const r of boardRanks) bMask |= 1 << r;
+      const [prevWin] = maxWindowFillJs(bMask);
+      if (prevWin < 4) {
+        const scRanks = [];
+        for (let ri = 12; ri >= 0; ri--) {
+          if ((bMask & (1 << ri)) !== 0) continue;
+          if (maxWindowFillJs(bMask | (1 << ri))[0] >= 4 && !heroRanks.includes(ri)) {
+            scRanks.push(RANK_SHORT_ES_SUB[RANKS[ri]]);
+          }
+        }
+        if (scRanks.length) dangerParts.push(scRanks.slice(0, 2).join("/"));
+      }
+    }
+    if ((rankClass === 4 || rankClass === 5) && new Set(boardRanks).size === boardRanks.length) {
+      return {
+        next_street: nextEs.toUpperCase(),
+        tone: "safe",
+        summary_es: `Plan en ${nextEs}: sigue cobrando fuerte; solo frena si se dobla la mesa y te resuben`,
+      };
+    }
+    if (dangerParts.length) {
+      const tail = equity >= 0.62 ? "vuelve a cobrar" : "controla el bote";
+      return {
+        next_street: nextEs.toUpperCase(),
+        tone: "caution",
+        summary_es: `Plan en ${nextEs}: si cae ${dangerParts.slice(0, 2).join(" o ")} → frena; en carta baja limpia → ${tail}`,
+      };
+    }
+    if (equity >= 0.72) {
+      return {
+        next_street: nextEs.toUpperCase(),
+        tone: "safe",
+        summary_es: `Plan en ${nextEs}: casi ninguna carta te asusta → prepara apuesta grande por valor`,
+      };
+    }
+    return {
+      next_street: nextEs.toUpperCase(),
+      tone: "caution",
+      summary_es: `Plan en ${nextEs}: si mejora tu mano cobra; si el rival mete presión fuerte → frena`,
+    };
+  }
+
+  function solveTurnDepthLimitedLightJs({ heroCards, boardCards, pot, betToCall, effectiveStack, equity, rankClass, isUnpairedAir, drawOuts, profile, conf, texture }) {
+    const heroNorm = heroCards.map(normalizeCard);
+    const boardNorm = boardCards.map(normalizeCard);
+    const P = Math.max(0.01, Number(pot));
+    const eff = Math.max(0.01, Number(effectiveStack));
+    const blockers = analyzeBlockers(heroNorm, boardNorm, rankClass);
+    const bluffBon = Number(blockers.bluff_bonus || 0);
+    const wetness = Number(texture.wetness || 0);
+    const scareRate = Math.min(0.48, wetness * 0.45 + (rankClass >= 8 ? 0.12 : 0.04));
+
+    if (betToCall <= 0) {
+      const protLoss = (!isUnpairedAir && equity >= 0.52) ? P * (0.16 * scareRate + 0.10 * wetness) * Math.min(1, equity) : 0;
+      const checkEv = equity * P - protLoss;
+      const cands = [
+        ["33% bote", Math.round(Math.min(eff, P * 0.33) * 100) / 100],
+        ["66% bote", Math.round(Math.min(eff, P * 0.66) * 100) / 100],
+        ["100% bote", Math.round(Math.min(eff, P * 1.00) * 100) / 100],
+      ];
+      if (eff > P * 1.12 && eff <= P * 2.2) cands.push(["All-in", Math.round(eff * 100) / 100]);
+      else if (eff > P * 2.2) cands.push(["130% bote", Math.round(Math.min(eff, P * 1.30) * 100) / 100]);
+      const seen = new Set();
+      const rows = [];
+      for (const [lbl, bUsd] of cands) {
+        if (bUsd <= 0 || seen.has(bUsd)) continue;
+        seen.add(bUsd);
+        const sRatio = bUsd / P;
+        const gtoFold = sRatio / (1 + sRatio);
+        let foldP = gtoFold;
+        if (profile === "recreational") foldP = gtoFold * (1 - 0.45 * conf);
+        else if (profile === "nit") foldP = Math.min(0.84, gtoFold * (1 + 0.32 * conf));
+        else if (profile === "maniac") foldP = gtoFold * (1 - 0.30 * conf);
+        foldP = Math.max(0.04, Math.min(0.88, foldP + bluffBon * 0.85));
+
+        let narrowing = 0.08 + 0.07 * Math.min(1.5, sRatio);
+        if (profile === "recreational") narrowing *= (1 - 0.42 * conf);
+        else if (profile === "nit") narrowing *= (1 + 0.45 * conf);
+        const eqCalled = Math.max(0.03, Math.min(0.98, equity - narrowing * (1 - equity * 0.65)));
+        const denial = !isUnpairedAir ? 0.04 * Math.min(1.2, sRatio) * (scareRate + wetness * 0.5) : 0;
+        const realizedEq = Math.min(0.98, eqCalled + denial);
+        let riverExt = 0;
+        if (equity >= 0.74 && !isUnpairedAir && eff > bUsd) {
+          const extR = profile === "recreational" ? 0.24 : profile === "nit" ? 0.10 : 0.16;
+          riverExt = Math.min(eff - bUsd, (P + 2 * bUsd) * 0.55) * extR * (equity - 0.55);
+        }
+        const calledEv = realizedEq * (P + 2 * bUsd) - bUsd + riverExt;
+        const betEv = foldP * P + (1 - foldP) * calledEv;
+        rows.push({
+          label: Math.abs(bUsd - eff) <= 0.02 ? "All-in" : lbl,
+          bet_size_usd: bUsd,
+          bet_frac_pot: Math.round(sRatio * 100) / 100,
+          bet_ev_usd: Math.round(betEv * 100) / 100,
+          check_ev_usd: Math.round(checkEv * 100) / 100,
+          ev_gain_usd: Math.round((betEv - checkEv) * 100) / 100,
+        });
+      }
+      rows.sort((a, b) => b.bet_ev_usd - a.bet_ev_usd);
+      return { engine: "turn_light_v1", best_size: rows[0] || null, size_comparison: rows, blockers };
+    }
+    return { engine: "turn_light_v1", size_comparison: null, blockers };
+  }
+
+  function solveRiverLightSubgameJs({ heroCards, boardCards, pot, betToCall, effectiveStack, heroIsIp, villainRange, profile, conf }) {
+    const vRng = villainRange && String(villainRange).trim() ? villainRange : "top 30%";
+    const hRng = heroIsIp ? "top 28%" : "top 30%";
+    const lock = (profile === "nit" || profile === "recreational" || profile === "maniac") ? profile : "none";
+    const heroNorm = heroCards.map(normalizeCard);
+    const boardNorm = boardCards.map(normalizeCard);
+
+    if (betToCall <= 0) {
+      const P = Math.max(0.01, Number(pot));
+      const eff = Math.max(0.01, Number(effectiveStack));
+      const spot = heroIsIp ? "ip_after_check" : "root_oop";
+      const cands = [
+        ["33% bote", Math.round(Math.min(eff, P * 0.33) * 100) / 100],
+        ["66% bote", Math.round(Math.min(eff, P * 0.66) * 100) / 100],
+        ["100% bote", Math.round(Math.min(eff, P * 1.00) * 100) / 100],
+      ];
+      if (eff > P * 1.12) {
+        cands.push(eff <= P * 1.85 ? ["All-in", Math.round(eff * 100) / 100] : ["135% bote", Math.round(Math.min(eff, P * 1.35) * 100) / 100]);
+      }
+      const seen = new Set();
+      const rows = [];
+      let primary = null;
+      for (const [lbl, cb] of cands) {
+        if (cb <= 0 || seen.has(cb)) continue;
+        seen.add(cb);
+        const sub = solveRiverCfr({
+          hero_cards: heroNorm, board_cards: boardNorm, pot: P, bet_size: cb, effective_stack: eff,
+          hero_is_ip: heroIsIp, spot, oop_range: heroIsIp ? vRng : hRng, ip_range: heroIsIp ? hRng : vRng,
+          iterations: 50, max_combos: 42, villain_lock: lock, lock_trust: lock !== "none" ? conf : 0, compare_sizes: false,
+        });
+        if (!primary) primary = sub;
+        const chkA = sub.actions.find((a) => a.action === "CHECK");
+        const betA = sub.actions.find((a) => a.action.startsWith("BET"));
+        const chkEv = chkA ? chkA.ev_usd : 0;
+        const betEv = betA ? betA.ev_usd : chkEv;
+        rows.push({
+          label: Math.abs(cb - eff) <= 0.02 ? "All-in" : lbl,
+          bet_size_usd: cb,
+          bet_frac_pot: Math.round((cb / P) * 100) / 100,
+          bet_freq: betA ? betA.freq : 0,
+          bet_ev_usd: betEv,
+          check_ev_usd: chkEv,
+          ev_gain_usd: Math.round((betEv - chkEv) * 100) / 100,
+        });
+      }
+      rows.sort((a, b) => (b.bet_ev_usd - a.bet_ev_usd) || (b.bet_freq - a.bet_freq));
+      return { engine: "river_cfr_light_v1", best_size: rows[0] || null, size_comparison: rows, blockers: primary ? primary.blockers : {} };
+    }
+
+    const B = Math.max(0.01, Number(betToCall));
+    const potBefore = Math.max(0.01, Number(pot) - B);
+    const res = solveRiverCfr({
+      hero_cards: heroNorm, board_cards: boardNorm, pot: potBefore, bet_size: B, effective_stack: Math.max(B, Number(effectiveStack) + B),
+      hero_is_ip: heroIsIp, spot: "facing_bet", oop_range: heroIsIp ? vRng : hRng, ip_range: heroIsIp ? hRng : vRng,
+      iterations: 60, max_combos: 46, villain_lock: lock, lock_trust: lock !== "none" ? conf : 0, compare_sizes: false,
+    });
+    const callA = res.actions.find((a) => a.action.startsWith("CALL"));
+    const raiseA = res.actions.find((a) => a.action.includes("RAISE"));
+    return {
+      engine: "river_cfr_light_v1",
+      call_freq: callA ? callA.freq : 0,
+      call_ev_usd: callA ? callA.ev_usd : 0,
+      raise_freq: raiseA ? raiseA.freq : 0,
+      raise_ev_usd: raiseA ? raiseA.ev_usd : null,
+      size_comparison: null,
+      blockers: res.blockers,
+    };
+  }
+
   function createAdvisor(rangesData) {
     const sets = {};
     const pcts = {};
@@ -1490,11 +1833,11 @@
       const impliedOdds = opts.implied_odds ?? null;
       const bayesianPool = opts.bayesian_pool || null;
       const stackBb = Math.max(0.5, Number(opts.stack_bb ?? 100));
-      const stackChips = stackBb * bigBlind;
       const openRaiseTo = opts.open_raise_to ?? null;
       const limpers = opts.limpers ?? null;
       const iterations = opts.iterations || 2000;
       const seed = opts.seed ?? null;
+      const useSubgameSolver = opts.use_subgame_solver !== false;
 
       const potOdds = calculatePotOdds(pot, betToCall);
       const canonical = canonicalizeStartingHand(heroCards);
@@ -1503,6 +1846,18 @@
 
       const streetMap = { 0: "PREFLOP", 3: "FLOP", 4: "TURN", 5: "RIVER" };
       const street = streetMap[boardCards.length];
+      const effStackBb = computeRemainingStackBbJs({
+        startingStackBb: stackBb,
+        pot,
+        betToCall,
+        bigBlind,
+        street,
+        numOpponents,
+        remainingStackBb: opts.remaining_stack_bb ?? null,
+        autoDeduct: Boolean(opts.auto_stack_deduct),
+      });
+      const stackChips = effStackBb * bigBlind;
+      const texture = street !== "PREFLOP" ? analyzeBoardTexture(boardCards) : null;
 
       const histInfo = street !== "PREFLOP" ? resolveHistoryRange(handHistory, profile) : { range: null, summary: null, priorReraise: false };
 
@@ -1786,15 +2141,31 @@
         if (betToCall <= 0 || street === "RIVER" || impliedOdds === false || facing4Bet) impliedBonus = 0;
         else if (impliedOdds === true) impliedBonus = profile === "recreational" ? 0.05 : 0.025;
         else if (analysis.has_strong_draw && betToCall <= 0.75 * Math.max(pot, 0.01)) {
-          impliedBonus = profile === "recreational" ? 0.045 : 0.02;
+          const mwDisc = numOpponents >= 3 ? 0.65 : numOpponents >= 2 ? 0.85 : 1.0;
+          impliedBonus = (profile === "recreational" ? 0.045 : 0.02) * mwDisc;
         }
 
         let realization = 1.0;
-        if (betToCall > 0 && (street === "FLOP" || street === "TURN")) {
-          if (numOpponents >= 2) {
-            realization = analysis.rank_class >= 8 && !analysis.has_strong_draw ? (street === "FLOP" ? 0.86 : 0.90) : 0.96;
-          } else if (["SB", "BB", "UTG", "MP"].includes(pos) && analysis.rank_class >= 8 && !analysis.has_strong_draw && !analysis.is_top_or_overpair) {
-            realization = 0.92;
+        if (betToCall > 0) {
+          if (street === "FLOP" || street === "TURN") {
+            if (numOpponents >= 3) {
+              if (analysis.rank_class >= 8 && !analysis.has_strong_draw && !analysis.is_top_or_overpair) {
+                realization = street === "FLOP" ? 0.74 : 0.78;
+              } else if (analysis.rank_class >= 8 && !analysis.has_strong_draw) {
+                realization = street === "FLOP" ? 0.84 : 0.86;
+              } else {
+                realization = 0.90;
+              }
+            } else if (numOpponents >= 2) {
+              realization = analysis.rank_class >= 8 && !analysis.has_strong_draw ? (street === "FLOP" ? 0.81 : 0.85) : 0.94;
+            } else if (["SB", "BB", "UTG", "MP"].includes(pos) && analysis.rank_class >= 8 && !analysis.has_strong_draw && !analysis.is_top_or_overpair) {
+              realization = 0.92;
+            }
+          } else if (street === "RIVER" && numOpponents >= 2 && analysis.rank_class >= 8) {
+            realization = numOpponents >= 3 ? 0.85 : 0.92;
+          }
+          if (texture && (texture.scare_completed_flush || texture.scare_completed_straight) && analysis.rank_class >= 8 && !analysis.has_strong_draw) {
+            realization *= profile !== "maniac" ? 0.93 : 0.98;
           }
         }
         let profileCallShift = 0.0;
@@ -1995,6 +2366,47 @@
       const bRankSet = new Set(boardCards.map((c) => normalizeCard(c)[0]));
       const hOwnPair = hRanks[0] === hRanks[1] || bRankSet.has(hRanks[0]) || bRankSet.has(hRanks[1]);
       const isAirForTL = postInfo ? (postInfo.rank_class === 9 || (postInfo.rank_class === 8 && !hOwnPair)) : false;
+      const basePotPost = Math.max(pot, bigBlind);
+
+      if (street !== "PREFLOP" && betToCall <= 0 && postInfo) {
+        if (numOpponents >= 3 && action === "RAISE") {
+          const minMw = profile === "recreational" ? 0.58 : 0.63;
+          if ((isAirForTL && postInfo.draw_outs < 12) || (!isAirForTL && equity < minMw && postInfo.draw_outs < 12)) {
+            action = "CHECK"; suggestedSize = null; suggestedLabel = null;
+            line2 = `Con ${numOpponents} rivales activos los faroles y apuestas finas pierden dinero: pasa gratis (CHECK).`;
+          }
+        } else if (numOpponents === 2 && action === "RAISE") {
+          if ((isAirForTL && postInfo.draw_outs < 9) || (!isAirForTL && equity < 0.54 && postInfo.draw_outs < 9)) {
+            action = "CHECK"; suggestedSize = null; suggestedLabel = null;
+            line2 = "En bote de 3 jugadores evita presionar sin mano sólida ni proyecto fuerte: pasa gratis (CHECK).";
+          }
+        }
+        if (
+          action === "RAISE" &&
+          (street === "TURN" || street === "RIVER") &&
+          texture && (texture.scare_completed_flush || texture.scare_completed_straight) &&
+          postInfo.rank_class === 8 && !postInfo.has_strong_draw &&
+          equity < (profile !== "recreational" ? 0.60 : 0.56)
+        ) {
+          action = "CHECK"; suggestedSize = null; suggestedLabel = null;
+          line2 = `${texture.scare_arrival || "Se completó proyecto en mesa"}: con una sola pareja pasa gratis (CHECK).`;
+        }
+        if (
+          action === "RAISE" && suggestedSize != null && !isAirForTL &&
+          postInfo.rank_class >= 6 && postInfo.rank_class <= 8 &&
+          texture && texture.wetness >= 0.48 && (street === "FLOP" || numOpponents >= 2)
+        ) {
+          const curF = suggestedSize / basePotPost;
+          const boost = (texture.wetness >= 0.62 ? 0.12 : 0.08) + (numOpponents >= 2 ? 0.05 : 0);
+          const targetF = Math.min(profile === "recreational" ? 1.05 : 0.90, curF + boost);
+          if (targetF > curF + 0.03) {
+            suggestedSize = Math.round(basePotPost * targetF * 100) / 100;
+            const pLbl = Math.round(targetF * 100);
+            suggestedLabel = `${fmtNum(suggestedSize)} (${pLbl}% del bote — protección)`;
+            line2 = `${texture.label_es}: apuesta fuerte (${pLbl}% del bote) para cobrar caro a los proyectos.`;
+          }
+        }
+      }
 
       const threeLayer = computeThreeLayerDecision({
         street,
@@ -2020,7 +2432,8 @@
 
       if (bayesianPool && threeLayer.layer3_exploit.armed) {
         const l3 = threeLayer.layer3_exploit;
-        if (l3.action !== action || (l3.size != null && l3.size !== suggestedSize)) {
+        const allowL3 = !(numOpponents >= 2 && betToCall <= 0 && l3.action === "RAISE" && isAirForTL && postInfo && postInfo.draw_outs < 9);
+        if (allowL3 && (l3.action !== action || (l3.size != null && l3.size !== suggestedSize))) {
           action = l3.action;
           suggestedSize = l3.size;
           suggestedLabel = l3.size_label;
@@ -2028,10 +2441,79 @@
         }
       }
 
+      let subgameInfo = null;
+      const heroIsIp = pos === "BTN" || pos === "CO";
+      if (useSubgameSolver && numOpponents === 1 && street === "TURN" && postInfo && texture) {
+        subgameInfo = solveTurnDepthLimitedLightJs({
+          heroCards, boardCards, pot: basePotPost, betToCall, effectiveStack: stackChips,
+          equity, rankClass: postInfo.rank_class, isUnpairedAir: isAirForTL,
+          drawOuts: postInfo.draw_outs, profile, conf, texture,
+        });
+        if (betToCall <= 0 && subgameInfo.best_size) {
+          const bt = subgameInfo.best_size;
+          const bBon = Number((subgameInfo.blockers || {}).bluff_bonus || 0);
+          if (action === "RAISE" && !isAirForTL && bt.ev_gain_usd > 0.02 * basePotPost) {
+            suggestedSize = bt.bet_size_usd;
+            suggestedLabel = bt.label === "All-in" ? `All-in (${fmtNum(suggestedSize)} — máximo EV)` : `${fmtNum(suggestedSize)} (${Math.round(bt.bet_frac_pot * 100)}% del bote — máximo EV)`;
+            line2 = `Sub-solver Turn: apostar ${fmtNum(suggestedSize)} (${bt.label}) maximiza ganancia (+$${bt.ev_gain_usd.toFixed(2)}).`;
+          } else if (
+            action === "CHECK" && (profile === "standard" || profile === "nit") && isAirForTL &&
+            ((postInfo.draw_outs >= 4 && bBon >= 0.02) || (profile === "nit" && conf >= 0.70 && bBon >= 0.035)) &&
+            bt.ev_gain_usd >= 0.07 * basePotPost
+          ) {
+            action = "RAISE";
+            suggestedSize = bt.bet_size_usd;
+            suggestedLabel = `${fmtNum(suggestedSize)} (${Math.round(bt.bet_frac_pot * 100)}% bote — presión bloqueador)`;
+            line2 = `Bloqueas manos fuertes del rival: presión rentable en Turn (+$${bt.ev_gain_usd.toFixed(2)}).`;
+          }
+        }
+      } else if (useSubgameSolver && numOpponents === 1 && street === "RIVER" && postInfo) {
+        subgameInfo = solveRiverLightSubgameJs({
+          heroCards, boardCards, pot: betToCall > 0 ? pot : basePotPost, betToCall,
+          effectiveStack: stackChips, heroIsIp, villainRange: typeof effectiveVillainRange === "string" ? effectiveVillainRange : null,
+          profile, conf,
+        });
+        const blkObj = subgameInfo.blockers || {};
+        const bBon = Number(blkObj.bluff_bonus || 0);
+        const cBon = Number(blkObj.call_bonus || 0);
+        if (betToCall <= 0 && subgameInfo.best_size) {
+          const br = subgameInfo.best_size;
+          if (action === "RAISE" && !isAirForTL) {
+            if (br.ev_gain_usd < -0.05 * basePotPost && equity < 0.58 && profile !== "recreational") {
+              action = "CHECK"; suggestedSize = null; suggestedLabel = null;
+              line2 = "Solver River CFR+: apuesta media poco rentable cuando te pagan; pasa gratis (CHECK).";
+            } else if (br.ev_gain_usd > 0.01 * basePotPost && br.bet_freq >= 0.30) {
+              suggestedSize = br.bet_size_usd;
+              suggestedLabel = br.label === "All-in" ? `All-in (${fmtNum(suggestedSize)} — máximo EV)` : `${fmtNum(suggestedSize)} (${Math.round(br.bet_frac_pot * 100)}% del bote — máximo EV)`;
+              line2 = `Solver River CFR+: tamaño óptimo ${fmtNum(suggestedSize)} (${br.label}, +$${br.ev_gain_usd.toFixed(2)} vs pasar).`;
+            }
+          } else if (
+            action === "CHECK" && isAirForTL && (profile === "standard" || profile === "nit") && equity < 0.38 &&
+            (bBon >= 0.035 || (profile === "nit" && conf >= 0.70 && bBon >= 0.02)) &&
+            br.ev_gain_usd >= 0.05 * basePotPost && br.bet_freq >= 0.40
+          ) {
+            action = "RAISE";
+            suggestedSize = br.bet_size_usd;
+            suggestedLabel = br.label === "All-in" ? `All-in (${fmtNum(suggestedSize)} — farol bloqueador)` : `${fmtNum(suggestedSize)} (${Math.round(br.bet_frac_pot * 100)}% bote — farol bloqueador)`;
+            line2 = `${blkObj.summary_es || "Bloqueas jugada máxima"}: farol rentable en River (+$${br.ev_gain_usd.toFixed(2)}).`;
+          }
+        } else if (betToCall > 0 && !facing4Bet) {
+          const cFreq = Number(subgameInfo.call_freq || 0);
+          const cEv = Number(subgameInfo.call_ev_usd || 0);
+          if (
+            action === "FOLD" && !isAirForTL && (profile === "standard" || profile === "maniac") &&
+            equity >= potOdds - 0.045 && cBon >= 0.025 && cFreq >= 0.55 && cEv > 0.03 * basePotPost
+          ) {
+            action = "CALL"; suggestedSize = null; suggestedLabel = null;
+            line2 = `Solver River CFR+: tus cartas bloquean su valor y pagar gana +$${cEv.toFixed(2)}.`;
+          }
+        }
+      }
+
       const spr = Math.round((stackChips / Math.max(pot, bigBlind)) * 100) / 100;
       if (
         street !== "PREFLOP" &&
-        stackBb <= 25 &&
+        effStackBb <= 25 &&
         spr <= 2.2 &&
         betToCall > 0 &&
         action === "CALL" &&
@@ -2041,16 +2523,16 @@
         action = "RAISE";
         suggestedSize = Math.round(stackChips * 100) / 100;
         suggestedLabel = `All-in (SPR ${spr.toFixed(1)} — compromete caja)`;
-        line2 = `Con SPR bajo (${spr.toFixed(1)}, ${Math.round(stackBb)} BB) y ${Math.round(equity * 100)}% de equity, ve All-in para maximizar fold equity.`;
+        line2 = `Con SPR bajo (${spr.toFixed(1)}, ${Math.round(effStackBb)} BB restantes) y ${Math.round(equity * 100)}% de equity, ve All-in.`;
       }
       if (betToCall > 0 && betToCall >= stackChips - 1e-6 && action === "RAISE") {
         action = "CALL";
         suggestedSize = null;
         suggestedLabel = "All-in (igualar resto de tu caja)";
       }
-      if (suggestedSize != null && suggestedSize > stackChips) {
+      if (action === "RAISE" && suggestedSize != null && suggestedSize >= stackChips * 0.86) {
         suggestedSize = Math.round(stackChips * 100) / 100;
-        suggestedLabel = `All-in (${fmtNum(suggestedSize)} — ${Math.round(stackBb)} BB)`;
+        suggestedLabel = `All-in (${fmtNum(suggestedSize)} — ${Math.round(effStackBb)} BB)`;
       }
       if (street !== "PREFLOP" && betToCall <= 0 && action === "FOLD") {
         action = "CHECK";
@@ -2059,6 +2541,11 @@
       }
 
       const outsDetail = street !== "PREFLOP" ? explainExactOuts(heroCards, boardCards) : null;
+      const nextPlan = street !== "PREFLOP" && postInfo ? buildNextStreetPlanJs({
+        heroCards, boardCards, action, rankClass: postInfo.rank_class,
+        isUnpairedAir: isAirForTL, hasStrongDraw: postInfo.has_strong_draw,
+        drawOuts: postInfo.draw_outs, equity, outsDetail,
+      }) : null;
       if (profile !== "standard" && conf < 0.99) {
         line2 = `${line2} (Confianza ${Math.round(conf * 100)}%: ajuste moderado).`;
       }
@@ -2071,7 +2558,7 @@
         bet_to_call: betToCall,
         equity,
         pot_odds: potOdds,
-        stack_bb: stackBb,
+        stack_bb: effStackBb,
         big_blind: bigBlind,
       });
 
@@ -2143,6 +2630,10 @@
         read_confidence: Math.round(conf * 100) / 100,
         button_order: buttonOrder,
         plan_b: planB,
+        remaining_stack_bb: Math.round(effStackBb * 10) / 10,
+        board_texture: texture,
+        next_street_plan: nextPlan,
+        subgame_solver: subgameInfo,
         elapsed_ms: Math.round((performance.now() - t0) * 10) / 10,
       };
     }
@@ -2677,6 +3168,7 @@
             facing_raise: facingRaise,
             hand_history: priorHistory.slice(),
             stack_bb: effStackBb,
+            use_subgame_solver: false,
             iterations,
             seed: (bIdx * 997 + handDecisions.length * 37 + 42) | 0,
           });
@@ -2798,6 +3290,10 @@
 
       const netUsd = Math.round((heroCollected - heroInvested) * 100) / 100;
       const netBb = bb > 0 ? Math.round((netUsd / bb) * 100) / 100 : 0;
+      for (const hd of handDecisions) {
+        hd.hero_net_usd = netUsd;
+        hd.hero_net_bb = netBb;
+      }
       totalNetUsd += netUsd;
       totalNetBb += netBb;
       if (heroWonPot) { totalRake += handRake; totalJp += handJp; }
@@ -3040,6 +3536,540 @@
     };
   }
 
+  const _STREET_ORDER_EVAL = { PREFLOP: 0, FLOP: 1, TURN: 2, RIVER: 3 };
+  const _ACT_SHORT_EVAL = {
+    FOLD: "te retiraste",
+    CHECK: "pasaste gratis",
+    CALL: "pagaste",
+    RAISE: "subiste / apostaste",
+  };
+
+  function deriveHandUid(spot) {
+    const exp = String((spot && spot.hand_uid) || "").trim();
+    if (exp) return exp;
+    const sid = String((spot && (spot.id || spot.spot_id)) || "").trim();
+    const m = sid.match(/^(.+)_(?:PREFLOP|FLOP|TURN|RIVER)$/i);
+    return m ? m[1] : sid;
+  }
+
+  function _fmtEvalUsd(val, signed) {
+    const clean = Math.round(Number(val || 0) * 100) / 100;
+    if (signed) return (clean < -0.004 ? "-$" : "+$") + Math.abs(clean).toFixed(2);
+    return "$" + Math.abs(clean).toFixed(2);
+  }
+
+  function _evalSingleDecisionMoneyJs(d) {
+    const street = String(d.street || "PREFLOP").toUpperCase();
+    const heroAct = String(d.hero_action || "").toUpperCase();
+    const recAct = String(d.recommended_action || "").toUpperCase();
+    const pot = Math.max(0, Number(d.pot || 0));
+    const bet = Math.max(0, Number(d.bet_to_call || 0));
+    const bb = Math.max(0.01, Number(d.big_blind || 1));
+    const heroAmt = d.hero_amount != null ? Number(d.hero_amount) : null;
+    const recSize = d.recommended_size != null ? Number(d.recommended_size) : null;
+    const eq = Math.max(0, Math.min(1, Number(d.equity || 0)));
+    const po = Math.max(0, Math.min(1, Number(d.pot_odds || 0)));
+    const evCall = Number(d.ev_call || 0);
+    const status = String(d.status || "ok").toLowerCase();
+    const pfScen = String(d.preflop_scenario || "auto").toLowerCase();
+
+    let savedUsd = 0, mistakeUsd = 0, missedUsd = 0;
+    let mistakeReason = "", missedReason = "", saveReason = "";
+    if (!heroAct || !recAct) {
+      return { saved_usd: 0, mistake_usd: 0, missed_usd: 0, mistake_reason: "", missed_reason: "", save_reason: "" };
+    }
+
+    const isRoutineUnopenedPf = street === "PREFLOP" && (pfScen === "rfi" || (bet <= bb * 1.05 && pot <= bb * 2.6));
+    if (heroAct === "FOLD" && recAct === "FOLD" && bet > 1e-6 && !isRoutineUnopenedPf) {
+      savedUsd = Math.round(Math.min(bet, Math.max(pot, 4 * bb)) * 100) / 100;
+      saveReason = `en ${street} evitaste pagar ${_fmtEvalUsd(bet)} con baja probabilidad (${Math.round(eq * 100)}%)`;
+    }
+
+    if (heroAct === "CALL" && recAct === "FOLD") {
+      const cost = bet > 0 ? bet : Math.max(Math.abs(Math.min(0, evCall)), bb);
+      mistakeUsd = Math.round(Math.max(0.01, cost) * 100) / 100;
+      mistakeReason = street === "PREFLOP"
+        ? `en Preflop pagaste ${_fmtEvalUsd(cost)} con una mano dominada que convenía retirar`
+        : `en ${street} pagaste ${_fmtEvalUsd(cost)} teniendo solo ${Math.round(eq * 100)}% de chance (necesitabas ${Math.round(po * 100)}%)`;
+    } else if (heroAct === "RAISE" && recAct === "FOLD") {
+      const putIn = heroAmt != null && heroAmt > 0 ? heroAmt : Math.max(bet * 2.2, bb * 2.5);
+      mistakeUsd = Math.round(Math.max(0.01, Math.min(putIn, Math.max(pot * 1.5, bb * 6))) * 100) / 100;
+      mistakeReason = `en ${street} subiste ${_fmtEvalUsd(putIn)} sin respaldo (${Math.round(eq * 100)}% de chance) cuando tocaba retirarse`;
+    } else if (heroAct === "RAISE" && (recAct === "CHECK" || recAct === "CALL")) {
+      const extraRisk = Math.max(bb, (heroAmt || (bet * 2 + bb)) - bet);
+      mistakeUsd = Math.round(Math.max(0.01, Math.min(extraRisk * 0.65, Math.max(pot, bb * 4))) * 100) / 100;
+      mistakeReason = `en ${street} arriesgaste fichas de más subiendo cuando convenía ${recAct === "CHECK" ? "pasar gratis" : "solo igualar"}`;
+    }
+
+    if (heroAct === "CHECK" && recAct === "RAISE") {
+      const target = recSize != null && recSize > 0 ? recSize : Math.max(bb, pot * 0.55);
+      missedUsd = Math.round(Math.max(0.01, target * Math.max(0.28, Math.min(0.75, eq * 0.72))) * 100) / 100;
+      missedReason = `en ${street} pasaste gratis con ${Math.round(eq * 100)}% de ventaja en vez de apostar ~${_fmtEvalUsd(target)}`;
+    } else if (heroAct === "CALL" && recAct === "RAISE") {
+      const target = recSize != null && recSize > bet ? recSize : Math.max(bet * 2.5, bet + 2 * bb);
+      const extra = Math.max(bb * 0.5, target - bet);
+      missedUsd = Math.round(Math.max(0.01, extra * Math.max(0.25, Math.min(0.70, Math.max(0.15, eq - 0.35)))) * 100) / 100;
+      missedReason = `en ${street} solo igualaste con mano fuerte (${Math.round(eq * 100)}%) en vez de subir a ~${_fmtEvalUsd(target)}`;
+    } else if (heroAct === "FOLD" && (recAct === "CALL" || recAct === "RAISE")) {
+      const posEv = evCall > 0 ? evCall : Math.max(pot, bb * 2) * Math.max(0.12, eq - po);
+      missedUsd = Math.round(Math.max(0.01, Math.min(posEv, Math.max(pot, bb * 4))) * 100) / 100;
+      missedReason = `en ${street} te retiraste teniendo mano rentable para ${recAct === "RAISE" ? "subir" : "pagar"} (${Math.round(eq * 100)}% de chance)`;
+    } else if (heroAct === "RAISE" && recAct === "RAISE" && status === "sizing" && heroAmt != null && recSize != null && heroAmt < recSize * 0.6) {
+      const est = Math.max(0, recSize - heroAmt) * Math.max(0.25, eq * 0.55);
+      if (est >= 0.01) {
+        missedUsd = Math.round(est * 100) / 100;
+        missedReason = `en ${street} apostaste muy pequeño (${_fmtEvalUsd(heroAmt)} en vez de ~${_fmtEvalUsd(recSize)}) cobrando de menos`;
+      }
+    }
+
+    return {
+      saved_usd: savedUsd,
+      mistake_usd: mistakeUsd,
+      missed_usd: missedUsd,
+      mistake_reason: mistakeReason,
+      missed_reason: missedReason,
+      save_reason: saveReason,
+    };
+  }
+
+  function _classifyHandMoneyJs(cfg) {
+    if (cfg.is_pending) {
+      return {
+        ...cfg,
+        txt_hand_id: null,
+        category: "pending",
+        badge_es: "⏳ Pendiente de GGPoker",
+        tone: "pending",
+        amount_label_es: "Pendiente $",
+        impact_usd: 0,
+        net_usd: null,
+        saved_usd: 0,
+        missed_usd: 0,
+        mistake_usd: 0,
+        unlucky_usd: 0,
+        won_well_usd: 0,
+        lucky_usd: 0,
+        coach_line_es: "Guardada automáticamente. Sube o empareja el .zip/.txt de GGPoker para completar cuántos $ ganaste o perdiste.",
+      };
+    }
+
+    let totalSaved = 0, totalMissed = 0, totalEstMistake = 0;
+    let bestMistakeReason = "", bestMistakeVal = 0;
+    let bestMissedReason = "", bestMissedVal = 0;
+    let bestSaveReason = "", bestSaveVal = 0;
+    for (const d of (cfg.decisions || [])) {
+      const ev = _evalSingleDecisionMoneyJs(d);
+      totalSaved += ev.saved_usd;
+      totalMissed += ev.missed_usd;
+      totalEstMistake += ev.mistake_usd;
+      if (ev.mistake_usd > bestMistakeVal) { bestMistakeVal = ev.mistake_usd; bestMistakeReason = ev.mistake_reason; }
+      if (ev.missed_usd > bestMissedVal) { bestMissedVal = ev.missed_usd; bestMissedReason = ev.missed_reason; }
+      if (ev.saved_usd > bestSaveVal) { bestSaveVal = ev.saved_usd; bestSaveReason = ev.save_reason; }
+    }
+    totalSaved = Math.round(totalSaved * 100) / 100;
+    totalMissed = Math.round(totalMissed * 100) / 100;
+    totalEstMistake = Math.round(totalEstMistake * 100) / 100;
+    const hasMistake = totalEstMistake > 0.004;
+    const hasMissed = totalMissed > 0.004;
+    const hasSave = totalSaved > 0.004;
+
+    let wonWellUsd = 0, lostMistakeUsd = 0, unluckyUsd = 0, luckyUsd = 0;
+    let category = "routine_clean", badgeEs = "✓ Mano limpia", tone = "muted", amountLabelEs = "$0.00", impactUsd = 0.01, coachLineEs = "Decisión limpia sin regalar fichas.";
+
+    if (cfg.net_usd != null) {
+      const realNet = Math.round(Number(cfg.net_usd) * 100) / 100;
+      if (hasMistake) {
+        if (realNet < -0.004) {
+          lostMistakeUsd = Math.round(Math.abs(realNet) * 100) / 100;
+          category = "mistake_loss"; badgeEs = "🔴 Error evitable"; tone = "bad";
+          amountLabelEs = `-$${lostMistakeUsd.toFixed(2)}`; impactUsd = lostMistakeUsd;
+          coachLineEs = `Perdiste -$${lostMistakeUsd.toFixed(2)} evitables: ${bestMistakeReason}.`;
+        } else if (realNet > 0.004) {
+          luckyUsd = realNet;
+          category = "lucky_mistake"; badgeEs = "🍀 Ganada con suerte"; tone = "warn";
+          amountLabelEs = `+$${realNet.toFixed(2)} (riesgosa)`; impactUsd = totalEstMistake;
+          coachLineEs = `Cobraste +$${realNet.toFixed(2)}, pero ojo: ${bestMistakeReason} (a la larga pierde dinero).`;
+        } else {
+          category = "mistake_loss"; badgeEs = "🔴 Riesgo innecesario"; tone = "bad";
+          amountLabelEs = `~-$${totalEstMistake.toFixed(2)} riesgo`; impactUsd = totalEstMistake;
+          coachLineEs = `Saliste tablas ($0.00), pero ${bestMistakeReason}.`;
+        }
+      } else if (realNet > 0.004) {
+        wonWellUsd = realNet;
+        if (hasMissed && totalMissed >= Math.max(0.02, realNet * 0.25)) {
+          category = "missed_opportunity"; badgeEs = "🟡 Ganada + oportunidad dejada"; tone = "warn";
+          amountLabelEs = `+$${realNet.toFixed(2)} (~$${totalMissed.toFixed(2)} sin cobrar)`; impactUsd = totalMissed + realNet * 0.5;
+          coachLineEs = `Cobraste +$${realNet.toFixed(2)}, aunque pudiste sacar ~$${totalMissed.toFixed(2)} extra: ${bestMissedReason}.`;
+        } else {
+          category = "won_well"; badgeEs = "🟢 Bien aprovechada"; tone = "good";
+          amountLabelEs = `+$${realNet.toFixed(2)}`; impactUsd = realNet;
+          coachLineEs = `¡Bien jugada y cobrada! Ganaste +$${realNet.toFixed(2)} tomando las decisiones correctas.`;
+        }
+      } else if (hasMissed) {
+        if (realNet < -0.004) unluckyUsd = Math.round(Math.abs(realNet) * 100) / 100;
+        category = "missed_opportunity"; badgeEs = "🟡 Oportunidad sin cobrar"; tone = "warn";
+        amountLabelEs = `~$${totalMissed.toFixed(2)} dejados`; impactUsd = totalMissed;
+        const netNote = Math.abs(realNet) > 0.004 ? ` (balance en mano ${_fmtEvalUsd(realNet, true)})` : "";
+        coachLineEs = `Dejaste ir ~$${totalMissed.toFixed(2)} de valor${netNote}: ${bestMissedReason}.`;
+      } else if (hasSave) {
+        if (realNet < -0.004) unluckyUsd = Math.round(Math.abs(realNet) * 100) / 100;
+        category = "good_save"; badgeEs = "🛡️ Buen retiro a tiempo"; tone = "save";
+        amountLabelEs = `+$${totalSaved.toFixed(2)} ahorrados`; impactUsd = totalSaved;
+        coachLineEs = `Buen freno: te ahorraste $${totalSaved.toFixed(2)} porque ${bestSaveReason}.`;
+      } else if (realNet < -0.004) {
+        unluckyUsd = Math.round(Math.abs(realNet) * 100) / 100;
+        category = "unlucky_good"; badgeEs = "🔵 Jugada bien (varianza / ciega)"; tone = "luck";
+        amountLabelEs = `-$${unluckyUsd.toFixed(2)}`; impactUsd = unluckyUsd * 0.4;
+        coachLineEs = unluckyUsd <= cfg.big_blind * 1.05
+          ? `Solo pagaste la ciega obligatoria (-$${unluckyUsd.toFixed(2)}) y te retiraste bien sin regalar más fichas.`
+          : `Perdiste -$${unluckyUsd.toFixed(2)} jugando bien: tus decisiones fueron correctas (mala suerte normal).`;
+      }
+    } else {
+      if (hasMistake) {
+        lostMistakeUsd = totalEstMistake;
+        category = "mistake_loss"; badgeEs = "🔴 Error en ensayo"; tone = "bad";
+        amountLabelEs = `~-$${lostMistakeUsd.toFixed(2)}`; impactUsd = lostMistakeUsd;
+        coachLineEs = `En tu ensayo ${bestMistakeReason} (costo estimado ~$${lostMistakeUsd.toFixed(2)}).`;
+      } else if (hasMissed) {
+        category = "missed_opportunity"; badgeEs = "🟡 Oportunidad dejada"; tone = "warn";
+        amountLabelEs = `~$${totalMissed.toFixed(2)} dejados`; impactUsd = totalMissed;
+        coachLineEs = `En tu ensayo ${bestMissedReason}.`;
+      } else if (hasSave) {
+        category = "good_save"; badgeEs = "🛡️ Buen retiro"; tone = "save";
+        amountLabelEs = `+$${totalSaved.toFixed(2)} ahorrados`; impactUsd = totalSaved;
+        coachLineEs = `En tu ensayo te ahorraste $${totalSaved.toFixed(2)}: ${bestSaveReason}.`;
+      } else {
+        const lastD = (cfg.decisions || [])[(cfg.decisions || []).length - 1] || {};
+        const estWin = Math.round(Math.max(0, Number(lastD.ev_call || 0)) * 100) / 100;
+        wonWellUsd = estWin;
+        category = "won_well"; badgeEs = "🟢 Bien decidida"; tone = "good";
+        amountLabelEs = estWin > 0 ? `+$${estWin.toFixed(2)} est.` : "Bien jugada";
+        impactUsd = Math.max(0.05, estWin);
+        coachLineEs = "Tomaste la decisión correcta según las probabilidades de la mesa.";
+      }
+    }
+
+    return {
+      hand_key: cfg.hand_key,
+      spot_ids: cfg.spot_ids,
+      txt_hand_id: cfg.txt_hand_id,
+      timestamp: cfg.timestamp,
+      source: cfg.source,
+      position: cfg.position,
+      big_blind: cfg.big_blind,
+      hero_cards: cfg.hero_cards,
+      board_cards: cfg.board_cards,
+      final_street: cfg.final_street,
+      streets_played: cfg.streets_played,
+      story_steps: cfg.story_steps,
+      category,
+      badge_es: badgeEs,
+      tone,
+      amount_label_es: amountLabelEs,
+      impact_usd: Math.round(impactUsd * 100) / 100,
+      net_usd: cfg.net_usd != null ? Math.round(Number(cfg.net_usd) * 100) / 100 : null,
+      saved_usd: totalSaved,
+      missed_usd: hasMissed && !hasMistake ? totalMissed : 0,
+      mistake_usd: lostMistakeUsd,
+      unlucky_usd: unluckyUsd,
+      won_well_usd: wonWellUsd,
+      lucky_usd: luckyUsd,
+      coach_line_es: coachLineEs,
+      note: cfg.note || "",
+      load_spot: cfg.load_spot,
+    };
+  }
+
+  function _aggregateEvaluatedHandsJs(scope, handCards) {
+    let wonWellUsd = 0, wonWellCount = 0;
+    let lostMistakesUsd = 0, lostMistakesCount = 0;
+    let unluckyCleanUsd = 0, unluckyCleanCount = 0;
+    let luckyMistakeUsd = 0, luckyMistakeCount = 0;
+    let savedFoldsUsd = 0, savedFoldsCount = 0;
+    let missedValueUsd = 0, missedValueCount = 0;
+    let netRealUsd = 0, evaluatedHands = 0, pendingHands = 0;
+
+    for (const h of handCards) {
+      if (h.category === "pending") { pendingHands++; continue; }
+      evaluatedHands++;
+      if (h.net_usd != null) netRealUsd += Number(h.net_usd);
+      if (h.won_well_usd > 0.004) { wonWellUsd += h.won_well_usd; wonWellCount++; }
+      else if (h.category === "won_well") wonWellCount++;
+      if (h.mistake_usd > 0.004 || h.category === "mistake_loss") { lostMistakesUsd += h.mistake_usd; lostMistakesCount++; }
+      if (h.unlucky_usd > 0.004) { unluckyCleanUsd += h.unlucky_usd; unluckyCleanCount++; }
+      if (h.lucky_usd > 0.004) { luckyMistakeUsd += h.lucky_usd; luckyMistakeCount++; }
+      if (h.saved_usd > 0.004) { savedFoldsUsd += h.saved_usd; savedFoldsCount++; }
+      if (h.missed_usd > 0.004) { missedValueUsd += h.missed_usd; missedValueCount++; }
+    }
+
+    const catPrio = { mistake_loss: 6, missed_opportunity: 5, lucky_mistake: 4, won_well: 3, good_save: 3, unlucky_good: 2, pending: 1, routine_clean: 0 };
+    const sorted = handCards.slice().sort((a, b) =>
+      ((catPrio[b.category] || 0) - (catPrio[a.category] || 0)) ||
+      ((b.impact_usd || 0) - (a.impact_usd || 0)) ||
+      String(b.timestamp || "").localeCompare(String(a.timestamp || ""))
+    );
+
+    const r2 = (v) => Math.round(v * 100) / 100;
+    wonWellUsd = r2(wonWellUsd); lostMistakesUsd = r2(lostMistakesUsd);
+    unluckyCleanUsd = r2(unluckyCleanUsd); luckyMistakeUsd = r2(luckyMistakeUsd);
+    savedFoldsUsd = r2(savedFoldsUsd); missedValueUsd = r2(missedValueUsd); netRealUsd = r2(netRealUsd);
+
+    let headlineEs = "";
+    if (!handCards.length) {
+      headlineEs = "Todavía no hay manos en esta vista. Usa la calculadora (con voz o botones) y cada mano se guardará sola aquí.";
+    } else if (evaluatedHands === 0 && pendingHands > 0) {
+      headlineEs = `Tienes ${pendingHands} mano(s) guardadas automáticamente. Sube tu .zip/.txt de GGPoker para calificarlas en dólares reales.`;
+    } else {
+      const parts = [];
+      if (wonWellUsd > 0) parts.push(`cobraste +$${wonWellUsd.toFixed(2)} jugando bien`);
+      if (savedFoldsUsd > 0) parts.push(`te ahorraste +$${savedFoldsUsd.toFixed(2)} retirándote a tiempo`);
+      if (lostMistakesUsd > 0) parts.push(`se escaparon -$${lostMistakesUsd.toFixed(2)} en errores evitables`);
+      else parts.push("0 errores costosos con tu dinero");
+      if (missedValueUsd > 0) parts.push(`quedaron ~$${missedValueUsd.toFixed(2)} en oportunidades por cobrar más`);
+      headlineEs = `En ${evaluatedHands} mano(s) evaluadas: ${parts.join(", ")}${pendingHands > 0 ? ` (${pendingHands} pendiente(s) de GGPoker).` : "."}`;
+    }
+
+    return {
+      scope,
+      total_hands: handCards.length,
+      evaluated_hands: evaluatedHands,
+      pending_hands: pendingHands,
+      cards: {
+        won_well_usd: wonWellUsd,
+        won_well_count: wonWellCount,
+        lost_mistakes_usd: lostMistakesUsd,
+        lost_mistakes_count: lostMistakesCount,
+        unlucky_clean_usd: unluckyCleanUsd,
+        unlucky_clean_count: unluckyCleanCount,
+        lucky_mistake_usd: luckyMistakeUsd,
+        lucky_mistake_count: luckyMistakeCount,
+        saved_folds_usd: savedFoldsUsd,
+        saved_folds_count: savedFoldsCount,
+        missed_value_usd: missedValueUsd,
+        missed_value_count: missedValueCount,
+        net_real_usd: netRealUsd,
+      },
+      headline_es: headlineEs,
+      hands: sorted,
+    };
+  }
+
+  function evaluateAppHandsMoney(contrastItems, txtDecisions) {
+    const txtByHand = new Map();
+    const txtNetByHand = new Map();
+    for (const td of (txtDecisions || [])) {
+      const hid = String(td.hand_id || "").trim();
+      if (!hid) continue;
+      if (!txtByHand.has(hid)) txtByHand.set(hid, []);
+      txtByHand.get(hid).push(td);
+      if (td.hero_net_usd != null) txtNetByHand.set(hid, Number(td.hero_net_usd));
+    }
+    for (const arr of txtByHand.values()) {
+      arr.sort((a, b) => (_STREET_ORDER_EVAL[String(a.street || "PREFLOP").toUpperCase()] || 0) - (_STREET_ORDER_EVAL[String(b.street || "PREFLOP").toUpperCase()] || 0));
+    }
+
+    const groups = new Map();
+    const order = [];
+    (contrastItems || []).forEach((item, idx) => {
+      const rec = item.recorded || {};
+      const txt = item.txt;
+      const txtHid = txt && txt.hand_id ? String(txt.hand_id).trim() : "";
+      const uid = deriveHandUid({ hand_uid: rec.hand_uid, id: item.spot_id });
+      const gkey = txtHid ? `txt_${txtHid}` : (uid ? `uid_${uid}` : `item_${idx}`);
+      if (!groups.has(gkey)) { groups.set(gkey, []); order.push(gkey); }
+      groups.get(gkey).push(item);
+    });
+
+    const handCards = [];
+    for (const gkey of order) {
+      const gItems = groups.get(gkey).slice().sort((a, b) =>
+        (_STREET_ORDER_EVAL[String((a.recorded || {}).street || "PREFLOP").toUpperCase()] || 0) -
+        (_STREET_ORDER_EVAL[String((b.recorded || {}).street || "PREFLOP").toUpperCase()] || 0)
+      );
+      const firstRec = gItems[0].recorded || {};
+      const lastRec = gItems[gItems.length - 1].recorded || {};
+      const spotIds = gItems.map((it) => String(it.spot_id || "")).filter(Boolean);
+      const noteSet = [];
+      for (const it of gItems) {
+        const n = String(it.note || "").trim();
+        if (n && !noteSet.includes(n)) noteSet.push(n);
+      }
+      const storySteps = [];
+      for (const it of gItems) {
+        for (const ch of ((it.recorded && it.recorded.story_steps) || [])) {
+          const sc = String(ch || "").trim();
+          if (sc && !storySteps.includes(sc)) storySteps.push(sc);
+        }
+      }
+      if (!storySteps.length) {
+        storySteps.push(`Asiento ${firstRec.position || "BTN"}`);
+        for (const it of gItems) {
+          const sr = it.recorded || {};
+          const st = sr.street || "PREFLOP";
+          const bet = Number(sr.bet_to_call || 0), pot = Number(sr.pot || 0);
+          storySteps.push(bet > 0 ? `${st}: Apuesta $${bet.toFixed(2)} (Bote $${pot.toFixed(2)})` : `${st}: Gratis $0 (Bote $${pot.toFixed(2)})`);
+        }
+      }
+
+      let matchedHid = null;
+      for (const it of gItems) {
+        if (it.txt && it.txt.hand_id) { matchedHid = String(it.txt.hand_id); break; }
+      }
+      const heroCards = lastRec.hero_cards || firstRec.hero_cards || [];
+      let deepestBoard = [];
+      for (const it of gItems) {
+        const bc = (it.recorded && it.recorded.board_cards) || [];
+        if (bc.length >= deepestBoard.length) deepestBoard = bc;
+      }
+      const streetsPlayed = [...new Set(gItems.map((it) => String((it.recorded || {}).street || "PREFLOP").toUpperCase()))];
+      const finalStreet = streetsPlayed[streetsPlayed.length - 1] || "PREFLOP";
+      const position = String(firstRec.position || "BTN").toUpperCase();
+      const bb = Number(firstRec.big_blind || 1);
+      const timestamp = String(gItems[gItems.length - 1].recorded_at || "");
+      const source = String(gItems[gItems.length - 1].source || "mobile");
+      const loadSpot = {
+        hero_cards: heroCards,
+        board_cards: deepestBoard,
+        position,
+        table_size: "6-max",
+        num_opponents: Number(lastRec.num_opponents || 1),
+        big_blind: bb,
+        street: finalStreet,
+        preflop_scenario: "auto",
+        facing_raise: false,
+        pot: Number(lastRec.pot || 0),
+        bet_to_call: Number(lastRec.bet_to_call || 0),
+        hand_history: [],
+      };
+
+      if (matchedHid && txtByHand.has(matchedHid)) {
+        const realDecs = txtByHand.get(matchedHid);
+        const realLast = realDecs[realDecs.length - 1];
+        const realBoard = realLast.board_cards || deepestBoard;
+        const realPos = String(realDecs[0].position || position).toUpperCase();
+        const realBb = Number(realDecs[0].big_blind || bb);
+        Object.assign(loadSpot, {
+          board_cards: realBoard, position: realPos, big_blind: realBb,
+          street: String(realLast.street || finalStreet).toUpperCase(),
+          num_opponents: Number(realLast.num_opponents || 1),
+          pot: Number(realLast.pot || 0), bet_to_call: Number(realLast.bet_to_call || 0),
+        });
+        handCards.push(_classifyHandMoneyJs({
+          hand_key: gkey, spot_ids: spotIds, txt_hand_id: matchedHid,
+          timestamp: timestamp || String(realLast.timestamp || ""),
+          source, position: realPos, big_blind: realBb,
+          hero_cards: heroCards, board_cards: realBoard,
+          final_street: String(realLast.street || finalStreet).toUpperCase(),
+          streets_played: [...new Set(realDecs.map((d) => String(d.street || "PREFLOP").toUpperCase()))],
+          story_steps: storySteps,
+          decisions: realDecs,
+          net_usd: txtNetByHand.has(matchedHid) ? txtNetByHand.get(matchedHid) : null,
+          is_pending: false,
+          note: noteSet.join(" · "),
+          load_spot: loadSpot,
+        }));
+        continue;
+      }
+
+      const synthDecs = [];
+      let finalHasAction = false;
+      gItems.forEach((it, sIdx) => {
+        const r = it.recorded || {};
+        const isLast = sIdx === gItems.length - 1;
+        let uAct = String(r.user_action || "").trim().toUpperCase();
+        if (!uAct && !isLast) {
+          uAct = Number(r.bet_to_call || 0) > 1e-6 ? "CALL" : (String(r.recommended_action || "").toUpperCase() === "RAISE" ? "RAISE" : "CHECK");
+        }
+        if (isLast && ["FOLD", "CHECK", "CALL", "RAISE"].includes(uAct)) finalHasAction = true;
+        if (["FOLD", "CHECK", "CALL", "RAISE"].includes(uAct)) {
+          synthDecs.push({
+            street: r.street || "PREFLOP",
+            position: r.position || position,
+            big_blind: Number(r.big_blind || bb),
+            pot: Number(r.pot || 0),
+            bet_to_call: Number(r.bet_to_call || 0),
+            hero_action: uAct,
+            hero_amount: uAct === "RAISE" ? r.recommended_size : (uAct === "CALL" ? r.bet_to_call : null),
+            recommended_action: r.recommended_action || "CHECK",
+            recommended_size: r.recommended_size,
+            equity: Number(r.equity || 0),
+            pot_odds: Number(r.pot_odds || 0),
+            ev_call: Number(r.ev_call || 0),
+            status: uAct === String(r.recommended_action || "").toUpperCase() ? "ok" : "leak",
+            preflop_scenario: (String(r.street || "").toUpperCase() === "PREFLOP" && Number(r.bet_to_call || 0) <= 1e-6) ? "rfi" : "auto",
+          });
+        }
+      });
+
+      handCards.push(_classifyHandMoneyJs({
+        hand_key: gkey, spot_ids: spotIds, txt_hand_id: null,
+        timestamp, source, position, big_blind: bb,
+        hero_cards: heroCards, board_cards: deepestBoard,
+        final_street: finalStreet, streets_played: streetsPlayed,
+        story_steps: storySteps,
+        decisions: synthDecs,
+        net_usd: null,
+        is_pending: !finalHasAction,
+        note: noteSet.join(" · "),
+        load_spot: loadSpot,
+      }));
+    }
+
+    return _aggregateEvaluatedHandsJs("app_hands", handCards);
+  }
+
+  function evaluateTxtSessionMoney(txtDecisions) {
+    const byHand = new Map();
+    const order = [];
+    for (const td of (txtDecisions || [])) {
+      const hid = String(td.hand_id || "").trim();
+      if (!hid) continue;
+      if (!byHand.has(hid)) { byHand.set(hid, []); order.push(hid); }
+      byHand.get(hid).push(td);
+    }
+    const handCards = [];
+    for (const hid of order) {
+      const dlist = byHand.get(hid).slice().sort((a, b) =>
+        (_STREET_ORDER_EVAL[String(a.street || "PREFLOP").toUpperCase()] || 0) -
+        (_STREET_ORDER_EVAL[String(b.street || "PREFLOP").toUpperCase()] || 0)
+      );
+      const firstD = dlist[0], lastD = dlist[dlist.length - 1];
+      const pos = String(firstD.position || "BTN").toUpperCase();
+      const bb = Number(firstD.big_blind || 1);
+      const finalSt = String(lastD.street || "PREFLOP").toUpperCase();
+      const steps = [`Asiento ${pos}`];
+      for (const d of dlist) {
+        const st = String(d.street || "PREFLOP").toUpperCase();
+        const act = String(d.hero_action || "").toUpperCase();
+        const amt = d.hero_amount != null ? ` $${Number(d.hero_amount).toFixed(2)}` : "";
+        steps.push(`${st}: ${_ACT_SHORT_EVAL[act] || act}${amt}`);
+      }
+      handCards.push(_classifyHandMoneyJs({
+        hand_key: `gg_${hid}`, spot_ids: [], txt_hand_id: hid,
+        timestamp: String(firstD.timestamp || ""),
+        source: "ggpoker", position: pos, big_blind: bb,
+        hero_cards: firstD.hero_cards || [], board_cards: lastD.board_cards || [],
+        final_street: finalSt,
+        streets_played: [...new Set(dlist.map((d) => String(d.street || "PREFLOP").toUpperCase()))],
+        story_steps: steps.slice(0, 6),
+        decisions: dlist,
+        net_usd: lastD.hero_net_usd != null ? Number(lastD.hero_net_usd) : 0,
+        is_pending: false,
+        note: "",
+        load_spot: {
+          hero_cards: firstD.hero_cards || [], board_cards: lastD.board_cards || [],
+          position: pos, table_size: lastD.table_size || "6-max",
+          num_opponents: Number(lastD.num_opponents || 1), big_blind: bb,
+          street: finalSt, preflop_scenario: lastD.preflop_scenario || "auto",
+          facing_raise: Boolean(lastD.facing_raise),
+          pot: Number(lastD.pot || 0), bet_to_call: Number(lastD.bet_to_call || 0),
+          hand_history: lastD.hand_history || [],
+        },
+      }));
+    }
+    return _aggregateEvaluatedHandsJs("full_session", handCards);
+  }
+
   function contrastRecordedSpots(recordedSpots, txtDecisions) {
     const ACT_ES = {
       FOLD: "Retirarse (Fold)",
@@ -3140,6 +4170,16 @@
         }
       }
 
+      const recPayload = {
+        hand_uid: deriveHandUid(spot),
+        story_steps: Array.isArray(spot.story_steps) ? spot.story_steps : [],
+        street: recStreet, position: recPos, hero_cards: recHero, board_cards: recBoard,
+        pot: Math.round(recPot * 100) / 100, bet_to_call: Math.round(recBet * 100) / 100,
+        big_blind: recBb, num_opponents: recOpps, recommended_action: recAction, recommended_size: spot.recommended_size ?? null,
+        equity: Number(spot.equity || 0), pot_odds: Number(spot.pot_odds || 0), ev_call: Number(spot.ev_call || 0),
+        user_action: spot.user_action || null, hand_category: spot.hand_category || "",
+      };
+
       if (!matchedDec) {
         items.push({
           spot_id: spot.id || "",
@@ -3149,12 +4189,7 @@
           match_type: "unmatched",
           adherence: "unmatched",
           priority: 1,
-          recorded: {
-            street: recStreet, position: recPos, hero_cards: recHero, board_cards: recBoard,
-            pot: Math.round(recPot * 100) / 100, bet_to_call: Math.round(recBet * 100) / 100,
-            big_blind: recBb, num_opponents: recOpps, recommended_action: recAction, recommended_size: spot.recommended_size ?? null,
-            equity: Number(spot.equity || 0), hand_category: spot.hand_category || "",
-          },
+          recorded: recPayload,
           txt: null,
           input_diffs: [],
           verdict_changed: false,
@@ -3235,12 +4270,7 @@
         match_type: matchType,
         adherence,
         priority,
-        recorded: {
-          street: recStreet, position: recPos, hero_cards: recHero, board_cards: recBoard,
-          pot: Math.round(recPot * 100) / 100, bet_to_call: Math.round(recBet * 100) / 100,
-          big_blind: recBb, num_opponents: recOpps, recommended_action: recAction, recommended_size: spot.recommended_size ?? null,
-          equity: Number(spot.equity || 0), hand_category: spot.hand_category || "",
-        },
+        recorded: recPayload,
         txt: {
           hand_id: matchedDec.hand_id || "",
           timestamp: matchedDec.timestamp || "",
@@ -3256,6 +4286,10 @@
           hero_amount: matchedDec.hero_amount ?? null,
           recommended_action: txtRecAct,
           recommended_size: matchedDec.recommended_size ?? null,
+          equity: Number(matchedDec.equity || 0),
+          pot_odds: Number(matchedDec.pot_odds || 0),
+          ev_call: Number(matchedDec.ev_call || 0),
+          hero_net_usd: matchedDec.hero_net_usd ?? null,
           status: matchedDec.status || "ok",
           note: matchedDec.note || "",
         },
@@ -3309,6 +4343,10 @@
         insights_es: insightsEs,
       },
       items,
+      money_eval: {
+        app_hands: evaluateAppHandsMoney(items, normDecs),
+        full_session: evaluateTxtSessionMoney(normDecs),
+      },
     };
   }
 
@@ -3493,7 +4531,7 @@
     const heroNorm = (opts.hero_cards || []).map(normalizeCard);
     const boardNorm = (opts.board_cards || []).map(normalizeCard);
     if (heroNorm.length !== 2 || boardNorm.length !== 5) throw new Error("River CFR+ requiere 2 cartas propias y 5 en mesa.");
-    const P = Math.max(0.5, Number(opts.pot || 10));
+    const P = Math.max(0.01, Number(opts.pot || 10));
     const effStack = Number(opts.effective_stack) > 0 ? Number(opts.effective_stack) : Math.max(P * 1.8, 10);
     const B = Math.min(Number(opts.bet_size) > 0 ? Number(opts.bet_size) : Math.round(P * 0.66 * 100) / 100, effStack);
     const R = Math.min(Math.round(B * 2.5 * 100) / 100, effStack);
@@ -3882,6 +4920,16 @@
     if (betToCall <= 0) {
       const basePot = Math.max(pot, bigBlind, 1e-6);
       const ratio = (suggestedSize || 0.5 * basePot) / basePot;
+      if (ratio >= 1.15) {
+        const pctOver = Math.round((ratio * 100) / 5) * 5;
+        return {
+          headline_es: "PULSA BOTE+",
+          button_label_es: `${pctOver}% BOTE`,
+          pot_pct_bucket: 125,
+          bb_mult: null,
+          spoken_short_es: "Apuesta fuerte",
+        };
+      }
       const bucket = ratio < 0.36 ? 25 : ratio < 0.62 ? 50 : ratio < 0.88 ? 75 : 100;
       return {
         headline_es: `PULSA ${bucket}%`,
@@ -4046,7 +5094,7 @@
 
   const _VOICE_RANK_MAP = {
     as: "A", ases: "A", haz: "A", has: "A", ace: "A", a: "A",
-    rey: "K", reyes: "K", ka: "K", k: "K", king: "K",
+    rey: "K", reyes: "K", ka: "K", kas: "K", k: "K", king: "K",
     dama: "Q", damas: "Q", reina: "Q", reinas: "Q", cu: "Q", q: "Q", queen: "Q",
     jota: "J", jotas: "J", jack: "J", j: "J",
     diez: "T", dieces: "T", dies: "T", "10": "T", t: "T",
@@ -4065,7 +5113,7 @@
     diamante: "d", diamantes: "d", coco: "d", cocos: "d", rombo: "d", rombos: "d", azul: "d",
     trebol: "c", treboles: "c", flor: "c", flores: "c", verde: "c",
   };
-  const _VOICE_FILLERS = new Set(["de", "del", "con", "y", "el", "la", "los", "las"]);
+  const _VOICE_FILLERS = new Set(["de", "del", "con", "y", "el", "la", "los", "las", "un", "una"]);
   const _VOICE_UNITS = {
     cero: 0, un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4,
     cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9,
@@ -4087,6 +5135,8 @@
   };
   const _VOICE_POT_TRIGGERS = new Set(["bote", "pozo"]);
   const _VOICE_CALL_TRIGGERS = new Set(["call", "col", "cal", "pagar", "pago", "igualar", "cobran", "piden"]);
+  const _VOICE_STACK_TRIGGERS = new Set(["stack", "estac", "caja", "tiene", "efectivo"]);
+  const _VOICE_STACK_BB_UNITS = new Set(["ciegas", "ciega", "bb"]);
   const _VOICE_AMT_SKIP = new Set(["de", "del", "en", "a", "es", "son"]);
   const _VOICE_CURRENCY_WORDS = new Set(["dolar", "dolares", "ficha", "fichas"]);
 
@@ -4278,6 +5328,173 @@
     return { val: Math.round(val * 1000) / 1000, next: cur };
   }
 
+  const _VOICE_BET_VERBS = new Set(["subio", "subieron", "aposto", "apostaron", "abrio", "abrieron"]);
+  const _VOICE_RERAISE_VERBS = new Set(["resubio", "resubieron"]);
+  const _VOICE_PCT_SKIP = new Set(["a", "al", "un", "el", "de", "del"]);
+
+  function _parseSpokenPercentAt(tokens, startIdx) {
+    let p = startIdx;
+    const hadEl = tokens[p] === "el" || tokens[p] === "al";
+    while (p < tokens.length && _VOICE_PCT_SKIP.has(tokens[p])) p++;
+    if (p >= tokens.length || _isVoiceCardStart(tokens, p)) return null;
+
+    if (tokens[p] === "medio" && tokens[p + 1] === "bote") return { pct: 50, next: p + 2 };
+    if (tokens[p] === "tercio") {
+      let nx = p + 1;
+      if ((tokens[nx] === "de" || tokens[nx] === "del") && tokens[nx + 1] === "bote") nx += 2;
+      else if (tokens[nx] === "bote") nx += 1;
+      return { pct: 33, next: nx };
+    }
+    if (tokens[p] === "dos" && tokens[p + 1] === "tercios") {
+      let nx = p + 2;
+      if ((tokens[nx] === "de" || tokens[nx] === "del") && tokens[nx + 1] === "bote") nx += 2;
+      return { pct: 66, next: nx };
+    }
+    if (tokens[p] === "tres" && tokens[p + 1] === "cuartos") {
+      let nx = p + 2;
+      if ((tokens[nx] === "de" || tokens[nx] === "del") && tokens[nx + 1] === "bote") nx += 2;
+      return { pct: 75, next: nx };
+    }
+    if (tokens[p] === "bote" && tokens[p + 1] === "entero") return { pct: 100, next: p + 2 };
+    if (tokens[p] === "bote" && hadEl) return { pct: 100, next: p + 1 };
+    if (tokens[p] === "doble") return { pct: 100, next: p + 1 };
+    if (tokens[p] === "triple") return { pct: 200, next: p + 1 };
+
+    const litPct = tokens[p].match(/^(\d+(?:\.\d+)?)%$/);
+    if (litPct) return { pct: parseFloat(litPct[1]), next: p + 1 };
+
+    const whole = _readSpokenWholeInt(tokens, p);
+    if (whole && whole.val > 0 && whole.val <= 500) {
+      if (tokens[whole.next] === "%") return { pct: whole.val, next: whole.next + 1 };
+      if (tokens[whole.next] === "por" && tokens[whole.next + 1] === "ciento") {
+        return { pct: whole.val, next: whole.next + 2 };
+      }
+    }
+    return null;
+  }
+
+  function _extractSequentialBetEvents(rawTokens, consumed) {
+    const events = [];
+    const mark = (from, to) => { for (let k = from; k < to; k++) consumed[k] = true; };
+    let ti = 0;
+    while (ti < rawTokens.length) {
+      if (consumed[ti]) { ti++; continue; }
+      let p = ti;
+      if ((rawTokens[p] === "y" || rawTokens[p] === "que") && p + 1 < rawTokens.length && !consumed[p + 1]) {
+        p++;
+      }
+      if (p >= rawTokens.length || consumed[p]) { ti++; continue; }
+
+      // A) "dos pagaron / igualaron"
+      if (rawTokens[p] === "dos" && (rawTokens[p + 1] === "pagaron" || rawTokens[p + 1] === "igualaron")) {
+        events.push({ kind: "call", callers: 2 });
+        mark(ti, p + 2);
+        ti = p + 2;
+        continue;
+      }
+
+      // B) "[el]? otro [rival]? ..."
+      let q = p;
+      if (rawTokens[q] === "el" && rawTokens[q + 1] === "otro") q++;
+      if (rawTokens[q] === "otro") {
+        let vIdx = q + 1;
+        if (rawTokens[vIdx] === "rival") vIdx++;
+        const vw = rawTokens[vIdx] || "";
+        if (vw === "pago" || vw === "igualo") {
+          events.push({ kind: "call", callers: 1 });
+          mark(ti, vIdx + 1);
+          ti = vIdx + 1;
+          continue;
+        }
+        if (vw === "fue" && rawTokens[vIdx + 1] === "all" && rawTokens[vIdx + 2] === "in") {
+          events.push({ kind: "other_allin" });
+          mark(ti, vIdx + 3);
+          ti = vIdx + 3;
+          continue;
+        }
+        if (_VOICE_BET_VERBS.has(vw) || _VOICE_RERAISE_VERBS.has(vw)) {
+          const pctRes = _parseSpokenPercentAt(rawTokens, vIdx + 1);
+          if (pctRes) {
+            events.push({ kind: "raise_pct", pct: pctRes.pct });
+            mark(ti, pctRes.next);
+            ti = pctRes.next;
+            continue;
+          }
+          const amtRes = _parseSpokenAmountAfterKw(rawTokens, vIdx + 1, false);
+          if (amtRes) {
+            events.push({ kind: "raise_amt", amount: amtRes.val });
+            mark(ti, amtRes.next);
+            ti = amtRes.next;
+            continue;
+          }
+          events.push({ kind: "raise_pct", pct: 75 });
+          mark(ti, vIdx + 1);
+          ti = vIdx + 1;
+          continue;
+        }
+      }
+
+      // C) "(uno | un rival) (pago | igualo)"
+      if (
+        (rawTokens[p] === "uno" && (rawTokens[p + 1] === "pago" || rawTokens[p + 1] === "igualo")) ||
+        (rawTokens[p] === "un" && rawTokens[p + 1] === "rival" && (rawTokens[p + 2] === "pago" || rawTokens[p + 2] === "igualo"))
+      ) {
+        const endIdx = rawTokens[p] === "uno" ? p + 2 : p + 3;
+        events.push({ kind: "call", callers: 1 });
+        mark(ti, endIdx);
+        ti = endIdx;
+        continue;
+      }
+
+      // D) "[me]? (resubio | resubieron) <pct | amt>" (only when followed by explicit pct or amount!)
+      let rIdx = p;
+      if (rawTokens[rIdx] === "me" && _VOICE_RERAISE_VERBS.has(rawTokens[rIdx + 1])) rIdx++;
+      if (_VOICE_RERAISE_VERBS.has(rawTokens[rIdx])) {
+        const pctRes = _parseSpokenPercentAt(rawTokens, rIdx + 1);
+        if (pctRes) {
+          events.push({ kind: "raise_pct", pct: pctRes.pct });
+          mark(ti, pctRes.next);
+          ti = pctRes.next;
+          continue;
+        }
+        const amtRes = _parseSpokenAmountAfterKw(rawTokens, rIdx + 1, false);
+        if (amtRes) {
+          events.push({ kind: "raise_amt", amount: amtRes.val });
+          mark(ti, amtRes.next);
+          ti = amtRes.next;
+          continue;
+        }
+      }
+
+      // E) Primary bet/raise: "[uno | un rival | el rival | me]? (subio|subieron|aposto|apostaron|abrio) <pct | amt>"
+      let bIdx = p;
+      if (rawTokens[bIdx] === "uno" || rawTokens[bIdx] === "me") {
+        if (_VOICE_BET_VERBS.has(rawTokens[bIdx + 1])) bIdx += 1;
+      } else if ((rawTokens[bIdx] === "un" || rawTokens[bIdx] === "el") && rawTokens[bIdx + 1] === "rival") {
+        if (_VOICE_BET_VERBS.has(rawTokens[bIdx + 2])) bIdx += 2;
+      }
+      if (_VOICE_BET_VERBS.has(rawTokens[bIdx])) {
+        const pctRes = _parseSpokenPercentAt(rawTokens, bIdx + 1);
+        if (pctRes) {
+          events.push({ kind: "bet_pct", pct: pctRes.pct });
+          mark(ti, pctRes.next);
+          ti = pctRes.next;
+          continue;
+        }
+        const amtRes = _parseSpokenAmountAfterKw(rawTokens, bIdx + 1, false);
+        if (amtRes) {
+          events.push({ kind: "bet_amt", amount: amtRes.val });
+          mark(ti, amtRes.next);
+          ti = amtRes.next;
+          continue;
+        }
+      }
+
+      ti++;
+    }
+    return events;
+  }
+
   function parseVoiceCommand(rawText) {
     const clean = String(rawText || "")
       .toLowerCase()
@@ -4296,11 +5513,17 @@
       passHand: false,
       clearBoard: false,
       undoCard: false,
+      undoStep: false,
+      fixLastRank: null,
+      heroAction: null,
+      betEvents: [],
       seats: null,
       position: null,
       opponents: null,
       potAmount: null,
       callAmount: null,
+      stackBB: null,
+      stackAmount: null,
       actionIntent: null, // "free" | "raise" | "reraise" | "allin" | "p25" | "p50" | "p75" | "p100"
       profile: null,
       autoPairRank: null,
@@ -4309,18 +5532,33 @@
     };
     if (!clean) return out;
 
-    const cleanNoHeadsUp = clean.replace(/\bmano a mano\b/g, "heads_up");
+    let workClean = clean;
+    const mFix = workClean.match(/\b(?:no\s+)?(?:era|es|cambia\s+a)\s+(?:un\s+|una\s+|la\s+|el\s+)?(as|a|ka|rey|dama|reina|cu|jota|diez)\b/);
+    if (mFix) {
+      out.fixLastRank = _VOICE_RANK_MAP[mFix[1]] || null;
+      workClean = workClean.replace(mFix[0], " ").replace(/\s+/g, " ").trim();
+    }
+
+    const cleanNoHeadsUp = workClean.replace(/\bmano a mano\b/g, "heads_up");
     if (/\b(mano|nueva|otra mano|mano nueva|reiniciar)\b/.test(cleanNoHeadsUp) && !/\bsiguiente mano\b/.test(cleanNoHeadsUp)) {
       out.resetHand = true;
     }
-    if (/\b(paso|pase|siguiente mano|foldee|me retire)\b/.test(clean)) out.passHand = true;
-    if (/\b(limpiar mesa|limpia mesa|borrar mesa)\b/.test(clean)) out.clearBoard = true;
-    if (!out.clearBoard && !/\bborrar memoria\b/.test(clean) && /\b(borrar ultima|borrar carta|quitar carta|borrar|atras|deshacer)\b/.test(clean)) {
+    if (/\b(yo pague|\bpague\b|yo iguale)\b/.test(workClean)) out.heroAction = "CALL";
+    else if (/\b(yo subi|\bsubi\b|yo aposte)\b/.test(workClean)) out.heroAction = "RAISE";
+    else if (/\b(yo pase)\b/.test(workClean)) out.heroAction = "CHECK";
+    else if (/\b(yo me retire|me retire|foldee)\b/.test(workClean)) out.heroAction = "FOLD";
+
+    if (/\b(paso|pase|siguiente mano|foldee|me retire)\b/.test(workClean) && !/\byo pase\b/.test(workClean)) out.passHand = true;
+    if (/\b(limpiar mesa|limpia mesa|borrar mesa)\b/.test(workClean)) out.clearBoard = true;
+    if (/\b(borra eso|borrar eso|quita eso|quitar eso|deshacer paso|corrige eso)\b/.test(workClean)) {
+      out.undoStep = true;
+    }
+    if (!out.clearBoard && !out.undoStep && !/\bborrar memoria\b/.test(workClean) && /\b(borrar ultima|borrar carta|quitar carta|borrar|atras|deshacer)\b/.test(workClean)) {
       out.undoCard = true;
     }
 
-    // Extract "bote <num>" and "call <num>" first and mark consumed tokens so amounts never trigger % presets or cards
-    const rawTokens = clean.split(/\s+/).filter(Boolean);
+    // Extract "bote <num>", "call <num>", and sequential opponent betEvents first so amounts never trigger % presets or cards
+    const rawTokens = workClean.split(/\s+/).filter(Boolean);
     const consumed = new Array(rawTokens.length).fill(false);
     for (let ti = 0; ti < rawTokens.length; ti++) {
       if (consumed[ti]) continue;
@@ -4349,22 +5587,49 @@
           continue;
         }
       }
+      const isStackTwoWord = (w === "le" || w === "me") && (rawTokens[ti + 1] === "queda" || rawTokens[ti + 1] === "quedan");
+      const isStackSingle = _VOICE_STACK_TRIGGERS.has(w);
+      let isQuedanCiegas = false;
+      if (w === "quedan") {
+        const probe = _parseSpokenAmountAfterKw(rawTokens, ti + 1, false);
+        if (probe && probe.val >= 5 && _VOICE_STACK_BB_UNITS.has(rawTokens[probe.next])) {
+          isQuedanCiegas = true;
+        }
+      }
+      if (isStackSingle || isStackTwoWord || isQuedanCiegas) {
+        const kwEnd = isStackTwoWord ? ti + 2 : ti + 1;
+        const parsedStack = _parseSpokenAmountAfterKw(rawTokens, kwEnd, false);
+        if (parsedStack && parsedStack.val > 0) {
+          let endIdx = parsedStack.next;
+          if (_VOICE_STACK_BB_UNITS.has(rawTokens[endIdx])) {
+            out.stackBB = parsedStack.val;
+            endIdx++;
+          } else {
+            out.stackAmount = parsedStack.val;
+          }
+          for (let c = ti; c < endIdx; c++) consumed[c] = true;
+          ti = endIdx - 1;
+          continue;
+        }
+      }
     }
+
+    out.betEvents = _extractSequentialBetEvents(rawTokens, consumed);
 
     const remTokens = rawTokens.filter((_, idx) => !consumed[idx]);
     const remClean = remTokens.join(" ");
 
     // Active opponents remaining in hand (1 / 2 / 3+)
     if (
-      /\b(un rival|1 rival|solo un rival|uno rival|mano a mano|uno contra uno|rival 1|rival uno|rivales 1|rivales uno|queda uno|queda 1|quedan uno|quedan 1|queda un rival|contra uno|contra 1|contra un rival|quedamos dos|quedamos 2)\b/.test(remClean)
+      /\b(un rival|1 rival|solo un rival|hay un rival|solo hay un rival|uno rival|mano a mano|uno contra uno|rival 1|rival uno|rivales 1|rivales uno|queda uno|queda 1|quedan uno|quedan 1|queda un rival|quede contra uno|quede con uno|somos dos|somos 2|contra uno|contra 1|contra un rival|quedamos dos|quedamos 2)\b/.test(remClean)
     ) {
       out.opponents = 1;
     } else if (
-      /\b(dos rivales|2 rivales|rival 2|rival dos|rivales 2|rivales dos|quedan dos|quedan 2|quedan dos rivales|quedan 2 rivales|contra dos|contra 2|contra dos rivales|quedamos tres|quedamos 3)\b/.test(remClean)
+      /\b(dos rivales|2 rivales|hay dos rivales|hay 2 rivales|tengo dos rivales|tengo 2 rivales|contra dos rivales|somos tres|somos 3|tres en la mano|rival 2|rival dos|rivales 2|rivales dos|quedan dos|quedan 2|quedan dos rivales|quedan 2 rivales|contra dos|contra 2|quedamos tres|quedamos 3)\b/.test(remClean)
     ) {
       out.opponents = 2;
     } else if (
-      /\b(tres rivales|3 rivales|cuatro rivales|4 rivales|cinco rivales|5 rivales|varios rivales|multibote|rival 3|rival tres|rivales 3|rivales tres|rivales 4|rivales cuatro|rivales 5|rivales cinco|quedan tres|quedan 3|quedan cuatro|quedan 4|quedan cinco|quedan 5|quedan tres rivales|quedan cuatro rivales|contra tres|contra 3|contra cuatro|contra 4|quedamos cuatro|quedamos 4|quedamos cinco)\b/.test(remClean)
+      /\b(tres rivales|3 rivales|hay tres rivales|hay 3 rivales|tengo tres rivales|somos cuatro|somos 4|cuatro rivales|4 rivales|hay cuatro rivales|cinco rivales|5 rivales|varios rivales|hay varios rivales|multibote|rival 3|rival tres|rivales 3|rivales tres|rivales 4|rivales cuatro|rivales 5|rivales cinco|quedan tres|quedan 3|quedan cuatro|quedan 4|quedan cinco|quedan 5|quedan tres rivales|quedan cuatro rivales|contra tres|contra 3|contra cuatro|contra 4|quedamos cuatro|quedamos 4|quedamos cinco)\b/.test(remClean)
     ) {
       out.opponents = 3;
     }
@@ -4380,11 +5645,11 @@
 
     // Position
     if (/\b(antes del boton|antes de d|corte|cutoff|\bco\b)\b/.test(remClean)) out.position = "CO";
-    else if (/\b(boton|dealer|\bbtn\b)\b/.test(remClean)) out.position = "BTN";
-    else if (/\b(ciega grande|\bbb\b)\b/.test(remClean)) out.position = "BB";
-    else if (/\b(ciega chica|ciega pequena|\bsb\b)\b/.test(remClean)) out.position = "SB";
+    else if (/\b(estoy en boton|soy boton|boton|dealer|\bbtn\b)\b/.test(remClean)) out.position = "BTN";
+    else if (/\b(soy ciega grande|estoy en ciega grande|ciega grande|\bbb\b)\b/.test(remClean)) out.position = "BB";
+    else if (/\b(soy ciega chica|ciega chica|ciega pequena|\bsb\b)\b/.test(remClean)) out.position = "SB";
     else if (/\b(posicion media|asiento medio|\bmedio\b|\bmp\b)\b/.test(remClean)) out.position = "MP";
-    else if (/\b(primero en hablar|\bprimero\b|\butg\b)\b/.test(remClean)) out.position = "UTG";
+    else if (/\b(primero en hablar|hablo de primero|\bprimero\b|\butg\b)\b/.test(remClean)) out.position = "UTG";
 
     // Rival profile override
     if (/\b(rival pagador|pagador|fish)\b/.test(remClean)) out.profile = "recreational";
@@ -4399,7 +5664,7 @@
     else if (/\b(setenta y cinco|75%|75 por ciento|apuesta fuerte)\b/.test(remClean)) out.actionIntent = "p75";
     else if (/\b(cien por ciento|100%|bote entero)\b/.test(remClean)) out.actionIntent = "p100";
     else if (/\b(cincuenta|50%|50 por ciento|medio bote|apuesta media)\b/.test(remClean)) out.actionIntent = "p50";
-    else if (/\b(nadie subio|nadie aposto|\bnadie\b|pasaron|gratis)\b/.test(remClean)) out.actionIntent = "free";
+    else if (/\b(nadie subio|nadie aposto|\bnadie\b|pasaron|me toca gratis|gratis)\b/.test(remClean)) out.actionIntent = "free";
     else if (/\b(rival subio|subieron|una subida|aposto)\b/.test(remClean)) out.actionIntent = "raise";
 
     // Card extraction (requires explicit Suit or explicit Pair/Suited/Offsuit cue so bare numbers never misfire)
@@ -4417,10 +5682,10 @@
     let i = 0;
     while (i < tokens.length) {
       const tk = tokens[i];
-      // Pattern A: "par (de)? <rank> [<suit1> (y|con)? <suit2>]"
+      // Pattern A: "par (de)? [las/los]? <rank> [<suit1> (y|con)? <suit2>]"
       if (tk === "par" || tk === "pareja") {
         let j = i + 1;
-        if (tokens[j] === "de" || tokens[j] === "del") j++;
+        while (j < tokens.length && _VOICE_FILLERS.has(tokens[j])) j++;
         const r = _VOICE_RANK_MAP[tokens[j]];
         if (r) {
           let k = j + 1;
@@ -4501,6 +5766,7 @@
     calculatePotOdds,
     calculateEquityDetailed,
     analyzePostflopHand,
+    analyzeBoardTexture,
     analyzeBlockers,
     explainExactOuts,
     auditVerdict,
@@ -4514,6 +5780,9 @@
     analyzeHandHistories,
     mergeMobileTxtReports,
     contrastRecordedSpots,
+    deriveHandUid,
+    evaluateAppHandsMoney,
+    evaluateTxtSessionMoney,
     buildButtonOrder,
     parseVoiceCommand,
   };

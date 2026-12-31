@@ -65,6 +65,9 @@ class AdviseRequest(BaseModel):
     implied_odds: bool | None = Field(default=None)
     use_bayesian_pool: bool = Field(default=True)
     stack_bb: float = Field(default=100.0, ge=1.0, le=500.0)
+    remaining_stack_bb: float | None = Field(default=None, gt=0.0, le=500.0)
+    auto_stack_deduct: bool = Field(default=True)
+    use_subgame_solver: bool = Field(default=True)
     read_confidence: float = Field(default=1.0, ge=0.25, le=1.0)
 
 
@@ -558,6 +561,8 @@ class RecordedSpotItem(BaseModel):
     hand_category: str = ""
     user_action: str | None = None
     note: str = ""
+    hand_uid: str = ""
+    story_steps: list[str] = Field(default_factory=list)
 
 
 class SaveRecordedRequest(BaseModel):
@@ -635,7 +640,9 @@ def post_contrast_report(payload: ContrastRequest) -> dict:
             )
             extra_decs = []
             for h in report.get("hands", []):
-                extra_decs.extend(h.get("decisions", []))
+                h_net = h.get("hero_net_usd")
+                for dec in h.get("decisions", []):
+                    extra_decs.append({**dec, "hero_net_usd": h_net})
         return {
             "contrast": _HISTORY_STORE.contrast_recorded_with_history(
                 spots=spots,
@@ -668,6 +675,9 @@ def get_advice(payload: AdviseRequest) -> dict:
             implied_odds=payload.implied_odds,
             bayesian_pool=pool_model,
             stack_bb=payload.stack_bb,
+            remaining_stack_bb=payload.remaining_stack_bb,
+            auto_stack_deduct=payload.auto_stack_deduct,
+            use_subgame_solver=payload.use_subgame_solver,
             read_confidence=payload.read_confidence,
         )
         data = result.to_dict()
@@ -679,6 +689,12 @@ def get_advice(payload: AdviseRequest) -> dict:
 
 class VoiceStartRequest(BaseModel):
     use_mic: bool = True
+    initial_gate_open: bool = True
+
+
+class VoiceGateRequest(BaseModel):
+    open: bool = False
+    tail_ms: int = Field(default=420, ge=0, le=1500)
 
 
 class VoiceSpeakRequest(BaseModel):
@@ -692,7 +708,13 @@ class VoiceEmulateRequest(BaseModel):
 @app.post("/api/voice/start")
 def start_local_voice(payload: VoiceStartRequest | None = None) -> dict:
     use_mic = True if payload is None else payload.use_mic
-    return VOICE_LISTENER.start(use_mic=use_mic)
+    gate_open = True if payload is None else payload.initial_gate_open
+    return VOICE_LISTENER.start(use_mic=use_mic, initial_gate_open=gate_open)
+
+
+@app.post("/api/voice/gate")
+def set_local_voice_gate(payload: VoiceGateRequest) -> dict:
+    return VOICE_LISTENER.set_gate(is_open=payload.open, tail_ms=payload.tail_ms)
 
 
 @app.post("/api/voice/stop")

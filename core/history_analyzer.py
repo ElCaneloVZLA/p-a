@@ -1186,6 +1186,7 @@ def _analyze_single_hand(
                 facing_raise=facing_raise,
                 hand_history=list(prior_history),
                 stack_bb=eff_stack_bb,
+                use_subgame_solver=False,
                 open_raise_to=current_max_bet if (street == "PREFLOP" and pf_raises_count >= 1) else None,
                 limpers=pf_limpers_count if (street == "PREFLOP" and pf_raises_count == 0) else None,
                 iterations=iterations,

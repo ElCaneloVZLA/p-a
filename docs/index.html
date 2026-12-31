@@ -2499,6 +2499,181 @@
       gap: 4px;
     }
     .rival-discreet-drawer.open { display: flex; }
+
+    /* Story Step Chips & Mobile Money Evaluation ($ & Opportunities) */
+    .m-story-bar {
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 7px;
+      margin-bottom: 6px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.032);
+      border: 1px solid rgba(214, 185, 134, 0.28);
+      min-width: 0;
+    }
+    .m-story-bar.show { display: flex; }
+    .m-story-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      font-size: 0.66rem;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--text);
+      max-width: 100%;
+    }
+    .m-story-chip.st-bet {
+      border-color: rgba(245, 158, 11, 0.5);
+      background: rgba(245, 158, 11, 0.15);
+      color: #fde68a;
+    }
+    .m-story-chip.st-raise {
+      border-color: rgba(248, 113, 113, 0.56);
+      background: rgba(239, 68, 68, 0.18);
+      color: #fecaca;
+    }
+    .m-story-x {
+      border: none;
+      background: transparent;
+      color: inherit;
+      padding: 0 2px;
+      font-size: 0.65rem;
+      opacity: 0.8;
+    }
+    .m-story-sep {
+      font-size: 0.62rem;
+      color: var(--subtle);
+    }
+    .m-story-undo {
+      padding: 2px 6px;
+      font-size: 0.64rem;
+      border-radius: 999px;
+      border: 1px dashed rgba(214, 185, 134, 0.42);
+      background: transparent;
+      color: var(--accent-soft);
+    }
+
+    .m-me-scope {
+      display: inline-flex;
+      gap: 3px;
+      background: rgba(10, 10, 14, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 2px;
+      max-width: 100%;
+    }
+    .m-me-scope button {
+      border: none;
+      border-radius: 999px;
+      padding: 4px 8px;
+      font-size: 0.68rem;
+      font-weight: 600;
+      background: transparent;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .m-me-scope button.active {
+      background: rgba(214, 185, 134, 0.22);
+      color: #faf6ee;
+      box-shadow: inset 0 0 0 1px rgba(214, 185, 134, 0.5);
+    }
+    .m-me-headline {
+      margin-top: 6px;
+      padding: 7px 9px;
+      border-radius: 9px;
+      background: rgba(214, 185, 134, 0.08);
+      border: 1px solid rgba(214, 185, 134, 0.26);
+      font-size: 0.73rem;
+      line-height: 1.38;
+      color: #faf6ee;
+    }
+    .m-me-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      margin-top: 7px;
+    }
+    .m-me-card {
+      border-radius: 10px;
+      padding: 8px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.03);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .m-me-card .ml {
+      font-size: 0.62rem;
+      font-weight: 700;
+      color: var(--muted);
+      line-height: 1.2;
+    }
+    .m-me-card .mv {
+      font-size: 1.08rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+    }
+    .m-me-card .ms {
+      font-size: 0.62rem;
+      color: var(--subtle);
+      line-height: 1.25;
+    }
+    .m-me-card.won { border-color: rgba(16, 185, 129, 0.36); background: rgba(16, 185, 129, 0.08); }
+    .m-me-card.won .mv { color: #34d399; }
+    .m-me-card.lost { border-color: rgba(239, 68, 68, 0.38); background: rgba(239, 68, 68, 0.08); }
+    .m-me-card.lost .mv { color: #f87171; }
+    .m-me-card.lost.zero { border-color: var(--border); background: rgba(255, 255, 255, 0.028); }
+    .m-me-card.lost.zero .mv { color: #cbd5e1; }
+    .m-me-card.saved { border-color: rgba(56, 189, 248, 0.36); background: rgba(56, 189, 248, 0.08); }
+    .m-me-card.saved .mv { color: #7dd3fc; }
+    .m-me-card.missed { border-color: rgba(245, 158, 11, 0.38); background: rgba(245, 158, 11, 0.08); }
+    .m-me-card.missed .mv { color: #fbbf24; }
+
+    .m-me-amt {
+      font-size: 0.72rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      color: #faf6ee;
+      white-space: nowrap;
+    }
+    .m-me-steps {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 3px;
+      align-items: center;
+      font-size: 0.64rem;
+      color: var(--accent-soft);
+    }
+    .m-me-steps span.chip {
+      padding: 1px 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+    }
+    .m-me-qgrade {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      align-items: center;
+      margin-top: 3px;
+      font-size: 0.64rem;
+      color: var(--muted);
+    }
+    .m-me-qgrade button {
+      padding: 2px 6px;
+      font-size: 0.64rem;
+      border-radius: 6px;
+    }
   </style>
 </head>
 <body>
@@ -2509,8 +2684,8 @@
         <h1>Poker <small id="offlineBadge">Club</small></h1>
       </div>
       <div class="header-actions" style="flex-wrap:wrap;justify-content:flex-end;">
-        <button type="button" id="btnToggleRecord" class="btn-rec-m" title="Graba tus jugadas estudiadas para contrastarlas con tus .txt"><span class="rec-dot-m"></span><span id="btnRecLabel">Grabar</span></button>
-        <button type="button" id="btnToggleHistory" class="btn-hist-toggle" title="Analiza archivos .txt directo en tu celular y contrasta tus jugadas grabadas">📂 .txt</button>
+        <button type="button" id="btnToggleRecord" class="btn-rec-m" title="Tus manos se guardan solas; toca para añadir nota o exportar"><span class="rec-dot-m"></span><span id="btnRecLabel">Auto</span></button>
+        <button type="button" id="btnToggleHistory" class="btn-hist-toggle" title="Tu evaluación en dólares ganados, errores evitables y oportunidades">💰 Eval</button>
         <select id="stackSelect" class="bb-select" title="Tu stack efectivo en BB (evita trampas con stack corto <25 BB)">
           <option value="100" selected>100BB</option>
           <option value="50">50BB</option>
@@ -2555,96 +2730,157 @@
     </div>
 
     <div class="mobile-history" id="mobileHistory">
-      <section class="card-panel">
+      <section class="card-panel" id="mMoneyEvalSection">
         <div class="mh-head">
           <div>
-            <strong style="font-size:0.88rem;font-weight:500;color:#ead8b8;">📂 Analizar `.txt` en tu celular (100% offline)</strong>
-            <div style="font-size:0.7rem;color:var(--muted);" id="mhTxtStatus">Sube tus archivos .txt de GGPoker / PokerCraft directo desde tu celular — sin servidor.</div>
+            <strong style="font-size:0.9rem;font-weight:600;color:#faf6ee;">💰 Mi Evaluación en Dólares y Oportunidades</strong>
+            <div style="font-size:0.7rem;color:var(--muted);" id="mMeSubStatus">Cada mano que colocas en la calculadora se guarda sola. Sube tu .zip/.txt de GGPoker para calificar en $ reales.</div>
           </div>
-          <div style="display:flex;gap:5px;flex-wrap:wrap;">
-            <select id="mhProfileSelect" class="bb-select" style="font-size:0.7rem;">
-              <option value="auto" selected>Perfil: Auto</option>
-              <option value="recreational">Pagador</option>
-              <option value="nit">Cerrado (Nit)</option>
-              <option value="maniac">Maníaco</option>
-              <option value="standard">Normal</option>
-            </select>
-            <input type="file" id="mhTxtInput" accept=".zip,application/zip,.txt,text/plain,.json,application/json" multiple style="display:none;" />
-            <button type="button" id="btnMhPickTxt" class="mh-btn-primary" style="padding:5px 9px;font-size:0.72rem;">Subir .zip / .txt</button>
-            <button type="button" id="btnMhClearTxt" class="btn-reset" style="padding:5px 8px;font-size:0.72rem;display:none;">Borrar .txt</button>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+            <button type="button" id="btnMePickTxtTop" class="mh-btn-primary" style="padding:5px 9px;font-size:0.72rem;">⚡ Subir GGPoker (.zip/.txt)</button>
+            <div class="m-me-scope" id="mMeScopeSwitch">
+              <button type="button" class="active" data-mmescope="app_hands" id="btnMScopeApp">🎯 Mis manos (0)</button>
+              <button type="button" data-mmescope="full_session" id="btnMScopeSession">📊 Sesión .txt (0)</button>
+            </div>
           </div>
         </div>
 
-        <div id="mhTxtResults" style="display:none;">
-          <div class="mh-kpis">
-            <div class="mh-kpi"><div class="kl">Manos</div><div class="kv" id="mhKpiHands">0</div><div class="ks" id="mhKpiDecs">0 decisiones</div></div>
-            <div class="mh-kpi"><div class="kl">Balance</div><div class="kv" id="mhKpiNet">$0.00</div><div class="ks" id="mhKpiBb100">0 BB/100</div></div>
-            <div class="mh-kpi"><div class="kl">Coincidencia</div><div class="kv pos" id="mhKpiAgree">0%</div><div class="ks" id="mhKpiLeaks">0 fugas</div></div>
-            <div class="mh-kpi"><div class="kl">Comisiones</div><div class="kv neg" id="mhKpiFees">$0.00</div><div class="ks" id="mhKpiProfile">Perfil: —</div></div>
+        <div class="m-me-headline" id="mMeHeadline">Coloca tus manos por voz o botones; al decir «Mano» o tocar «Nueva» se cierra ese ensayo y empieza otro.</div>
+
+        <div class="m-me-grid">
+          <div class="m-me-card won">
+            <div class="ml">💰 Ganado bien jugado</div>
+            <div class="mv" id="mMeWonVal">+$0.00</div>
+            <div class="ms" id="mMeWonSub">0 manos bien cobradas</div>
           </div>
-
-          <div style="margin-top:7px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-            <button type="button" id="btnMhApplyBayes" class="mh-btn-primary" style="padding:5px 9px;font-size:0.72rem;">Aplicar calibración al motor del celular</button>
-            <span id="mhBayesAppliedNote" style="font-size:0.7rem;color:#a7f3d0;"></span>
+          <div class="m-me-card lost zero" id="mMeLostCard">
+            <div class="ml">🩸 Perdido por errores míos</div>
+            <div class="mv" id="mMeLostVal">$0.00</div>
+            <div class="ms" id="mMeLostSub">Separado de la mala suerte</div>
           </div>
-          <div id="mhBreakdownNote" style="margin-top:6px;font-size:0.71rem;color:#cbd5e1;"></div>
+          <div class="m-me-card saved">
+            <div class="ml">🛡️ Ahorrado al retirarme</div>
+            <div class="mv" id="mMeSavedVal">+$0.00</div>
+            <div class="ms" id="mMeSavedSub">0 apuestas caras evitadas</div>
+          </div>
+          <div class="m-me-card missed">
+            <div class="ml">💸 Oportunidades sin cobrar</div>
+            <div class="mv" id="mMeMissedVal">~$0.00</div>
+            <div class="ms" id="mMeMissedSub">0 manos con valor dejado</div>
+          </div>
+        </div>
 
-          <div class="mh-streets" id="mhStreetsGrid"></div>
-          <div id="mhRivalRadarBox" style="display:none;margin-top:8px;padding:7px 9px;border-radius:9px;background:rgba(10,10,14,0.68);border:1px solid var(--border);font-size:0.71rem;"></div>
-          <div class="mh-list" id="mhPatternsList"></div>
+        <div class="mh-filters" id="mMeFiltersBar" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:7px;">
+          <button type="button" class="active" data-mmeflt="all" id="mMeFltAll">Todas (0)</button>
+          <button type="button" data-mmeflt="errors" id="mMeFltErrors">🔴 Errores (0)</button>
+          <button type="button" data-mmeflt="missed" id="mMeFltMissed">🟡 Oportunidades (0)</button>
+          <button type="button" data-mmeflt="won" id="mMeFltWon">🟢 Ganadas (0)</button>
+          <button type="button" data-mmeflt="saved" id="mMeFltSaved">🛡️ Retiros (0)</button>
+          <button type="button" data-mmeflt="pending" id="mMeFltPending">⏳ Pendientes (0)</button>
+        </div>
 
-          <details class="explain-drawer" style="margin-top:8px;">
-            <summary><span id="mhFindingsSummary">Ver jugadas con errores o mejoras</span><span style="font-size:0.68rem;color:var(--subtle);">Tocar para abrir</span></summary>
-            <div class="mh-list" id="mhFindingsList" style="padding:6px;"></div>
-          </details>
+        <div class="mh-list" id="mMeHandsList"></div>
+
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px;padding-top:7px;border-top:1px solid var(--border);">
+          <input type="file" id="mhRecImportInput" accept=".json,application/json" style="display:none;" />
+          <button type="button" id="btnMhRecCopy" style="padding:4px 8px;font-size:0.69rem;">Copiar para PC</button>
+          <button type="button" id="btnMhRecExport" style="padding:4px 8px;font-size:0.69rem;">Exportar (.json)</button>
+          <button type="button" id="btnMhRecImport" style="padding:4px 8px;font-size:0.69rem;">Importar</button>
+          <button type="button" id="btnMhRecClear" class="btn-reset" style="padding:4px 8px;font-size:0.69rem;">Limpiar manos</button>
         </div>
       </section>
 
-      <section class="card-panel">
-        <div class="mh-head">
-          <div>
-            <strong style="font-size:0.88rem;font-weight:500;color:#ead8b8;">⚖️ Tus Jugadas Grabadas vs. `.txt`</strong>
-            <div style="font-size:0.7rem;color:var(--muted);" id="mhContrastStatus">Activa «Grabar» arriba para registrar tus manos y cruzarlas aquí o exportarlas a tu PC.</div>
-          </div>
-          <div style="display:flex;gap:5px;flex-wrap:wrap;">
-            <input type="file" id="mhRecImportInput" accept=".json,application/json" style="display:none;" />
-            <button type="button" id="btnMhRecExport" class="mh-btn-primary" style="padding:4px 8px;font-size:0.7rem;">Exportar (.json)</button>
-            <button type="button" id="btnMhRecCopy" style="padding:4px 8px;font-size:0.7rem;">Copiar para PC</button>
-            <button type="button" id="btnMhRecImport" style="padding:4px 8px;font-size:0.7rem;">Importar</button>
-            <button type="button" id="btnMhRecClear" class="btn-reset" style="padding:4px 8px;font-size:0.7rem;">Limpiar</button>
-          </div>
-        </div>
+      <details class="explain-drawer" id="mhAdvancedTechDrawer">
+        <summary>
+          <span>▸ Ver estadísticas técnicas avanzadas (.txt, contraste técnico y GTOpen)</span>
+          <span style="font-size:0.68rem;color:var(--subtle);">Opcional</span>
+        </summary>
+        <div style="display:grid;gap:8px;padding:6px 2px 2px;">
+          <section class="card-panel">
+            <div class="mh-head">
+              <div>
+                <strong style="font-size:0.86rem;font-weight:500;color:#ead8b8;">📂 Detalle técnico de `.txt` (100% offline)</strong>
+                <div style="font-size:0.7rem;color:var(--muted);" id="mhTxtStatus">Sube tus archivos .txt de GGPoker / PokerCraft directo desde tu celular — sin servidor.</div>
+              </div>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                <select id="mhProfileSelect" class="bb-select" style="font-size:0.7rem;">
+                  <option value="auto" selected>Perfil: Auto</option>
+                  <option value="recreational">Pagador</option>
+                  <option value="nit">Cerrado (Nit)</option>
+                  <option value="maniac">Maníaco</option>
+                  <option value="standard">Normal</option>
+                </select>
+                <input type="file" id="mhTxtInput" accept=".zip,application/zip,.txt,text/plain,.json,application/json" multiple style="display:none;" />
+                <button type="button" id="btnMhPickTxt" class="mh-btn-primary" style="padding:5px 9px;font-size:0.72rem;">Subir .zip / .txt</button>
+                <button type="button" id="btnMhClearTxt" class="btn-reset" style="padding:5px 8px;font-size:0.72rem;display:none;">Borrar .txt</button>
+              </div>
+            </div>
 
-        <div class="mh-kpis" id="mhContrastKpis" style="display:none;">
-          <div class="mh-kpi"><div class="kl">Emparejadas</div><div class="kv" id="mhCtMatched">0/0</div><div class="ks" id="mhCtMatchedSub">exactas</div></div>
-          <div class="mh-kpi"><div class="kl">Seguiste plan</div><div class="kv pos" id="mhCtAdh">—</div><div class="ks" id="mhCtAdhSub">0 vs 0</div></div>
-          <div class="mh-kpi"><div class="kl">Datos distintos</div><div class="kv" id="mhCtDiffs">0</div><div class="ks" id="mhCtChanged">0 cambiaron</div></div>
-          <div class="mh-kpi"><div class="kl">Solo grabadas</div><div class="kv" id="mhCtUnmatched">0</div><div class="ks">sin .txt</div></div>
-        </div>
+            <div id="mhTxtResults" style="display:none;">
+              <div class="mh-kpis">
+                <div class="mh-kpi"><div class="kl">Manos</div><div class="kv" id="mhKpiHands">0</div><div class="ks" id="mhKpiDecs">0 decisiones</div></div>
+                <div class="mh-kpi"><div class="kl">Balance</div><div class="kv" id="mhKpiNet">$0.00</div><div class="ks" id="mhKpiBb100">0 BB/100</div></div>
+                <div class="mh-kpi"><div class="kl">Coincidencia</div><div class="kv pos" id="mhKpiAgree">0%</div><div class="ks" id="mhKpiLeaks">0 fugas</div></div>
+                <div class="mh-kpi"><div class="kl">Comisiones</div><div class="kv neg" id="mhKpiFees">$0.00</div><div class="ks" id="mhKpiProfile">Perfil: —</div></div>
+              </div>
 
-        <div id="mhContrastInsights" style="display:none;margin-top:7px;background:rgba(10,10,14,0.68);border:1px solid var(--border);border-radius:9px;padding:7px 9px;font-size:0.73rem;line-height:1.4;color:#e8e4dc;"></div>
-        <div class="mh-filters" id="mhContrastFilters" style="display:none;">
-          <button type="button" class="active" data-mflt="all">Todas</button>
-          <button type="button" data-mflt="issues">Con diferencias</button>
-          <button type="button" data-mflt="pending">Pendientes .txt</button>
-          <button type="button" data-mflt="clean">Limpias</button>
-        </div>
-        <div class="mh-list" id="mhContrastList"></div>
-      </section>
+              <div style="margin-top:7px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <button type="button" id="btnMhApplyBayes" class="mh-btn-primary" style="padding:5px 9px;font-size:0.72rem;">Aplicar calibración al motor del celular</button>
+                <span id="mhBayesAppliedNote" style="font-size:0.7rem;color:#a7f3d0;"></span>
+              </div>
+              <div id="mhBreakdownNote" style="margin-top:6px;font-size:0.71rem;color:#cbd5e1;"></div>
 
-      <section class="card-panel">
-        <div class="mh-head">
-          <div>
-            <strong style="font-size:0.86rem;font-weight:500;color:#ead8b8;">🔬 Estudios Exactos desde PC (GTOpen)</strong>
-            <div style="font-size:0.69rem;color:var(--muted);" id="mhGtopenStatus">Pega o importa estudios resueltos en tu laptop para repasarlos sin internet en tu celular.</div>
-          </div>
-          <div style="display:flex;gap:5px;flex-wrap:wrap;">
-            <button type="button" id="btnMhPasteGtopen" class="mh-btn-primary" style="padding:4px 8px;font-size:0.7rem;">Pegar de PC</button>
-            <button type="button" id="btnMhClearGtopen" class="btn-reset" style="padding:4px 8px;font-size:0.7rem;display:none;">Borrar</button>
-          </div>
+              <div class="mh-streets" id="mhStreetsGrid"></div>
+              <div id="mhRivalRadarBox" style="display:none;margin-top:8px;padding:7px 9px;border-radius:9px;background:rgba(10,10,14,0.68);border:1px solid var(--border);font-size:0.71rem;"></div>
+              <div class="mh-list" id="mhPatternsList"></div>
+
+              <details class="explain-drawer" style="margin-top:8px;">
+                <summary><span id="mhFindingsSummary">Ver jugadas con errores o mejoras</span><span style="font-size:0.68rem;color:var(--subtle);">Tocar para abrir</span></summary>
+                <div class="mh-list" id="mhFindingsList" style="padding:6px;"></div>
+              </details>
+            </div>
+          </section>
+
+          <section class="card-panel">
+            <div class="mh-head">
+              <div>
+                <strong style="font-size:0.86rem;font-weight:500;color:#ead8b8;">⚖️ Contraste técnico de datos capturados vs. `.txt`</strong>
+                <div style="font-size:0.7rem;color:var(--muted);" id="mhContrastStatus">Tus jugadas se guardan solas para cruzarse con cada .txt que subas.</div>
+              </div>
+            </div>
+
+            <div class="mh-kpis" id="mhContrastKpis" style="display:none;">
+              <div class="mh-kpi"><div class="kl">Emparejadas</div><div class="kv" id="mhCtMatched">0/0</div><div class="ks" id="mhCtMatchedSub">exactas</div></div>
+              <div class="mh-kpi"><div class="kl">Seguiste plan</div><div class="kv pos" id="mhCtAdh">—</div><div class="ks" id="mhCtAdhSub">0 vs 0</div></div>
+              <div class="mh-kpi"><div class="kl">Datos distintos</div><div class="kv" id="mhCtDiffs">0</div><div class="ks" id="mhCtChanged">0 cambiaron</div></div>
+              <div class="mh-kpi"><div class="kl">Solo grabadas</div><div class="kv" id="mhCtUnmatched">0</div><div class="ks">sin .txt</div></div>
+            </div>
+
+            <div id="mhContrastInsights" style="display:none;margin-top:7px;background:rgba(10,10,14,0.68);border:1px solid var(--border);border-radius:9px;padding:7px 9px;font-size:0.73rem;line-height:1.4;color:#e8e4dc;"></div>
+            <div class="mh-filters" id="mhContrastFilters" style="display:none;">
+              <button type="button" class="active" data-mflt="all">Todas</button>
+              <button type="button" data-mflt="issues">Con diferencias</button>
+              <button type="button" data-mflt="pending">Pendientes .txt</button>
+              <button type="button" data-mflt="clean">Limpias</button>
+            </div>
+            <div class="mh-list" id="mhContrastList"></div>
+          </section>
+
+          <section class="card-panel">
+            <div class="mh-head">
+              <div>
+                <strong style="font-size:0.86rem;font-weight:500;color:#ead8b8;">🔬 Estudios Exactos desde PC (GTOpen)</strong>
+                <div style="font-size:0.69rem;color:var(--muted);" id="mhGtopenStatus">Pega o importa estudios resueltos en tu laptop para repasarlos sin internet en tu celular.</div>
+              </div>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                <button type="button" id="btnMhPasteGtopen" class="mh-btn-primary" style="padding:4px 8px;font-size:0.7rem;">Pegar de PC</button>
+                <button type="button" id="btnMhClearGtopen" class="btn-reset" style="padding:4px 8px;font-size:0.7rem;display:none;">Borrar</button>
+              </div>
+            </div>
+            <div class="mh-list" id="mhGtopenList"></div>
+          </section>
         </div>
-        <div class="mh-list" id="mhGtopenList"></div>
-      </section>
+      </details>
     </div>
 
     <div class="mobile-trainer card-panel" id="mobileTrainer">
@@ -2692,8 +2928,10 @@
 
         <div class="voice-status-bar" id="voiceStatusBar">
           <span>🟢 <b id="voiceStateLbl">Escuchando</b></span>
-          <span class="voice-heard" id="voiceHeardTxt">Di cartas, «Mano», «Bote 2.50», «Call 1.20» o «2 rivales»…</span>
+          <span class="voice-heard" id="voiceHeardTxt">Di cartas, «2 rivales», «uno subió 0.14» o «Mano»…</span>
         </div>
+
+        <div class="m-story-bar" id="mStoryChipsBar"></div>
 
         <!-- All 7 slots on ONE compact row -->
         <div class="table-felt">
@@ -2951,6 +3189,7 @@
             <span id="planBText"></span>
             <span class="pb-tag" id="planBTag">Toca si pasó</span>
           </button>
+          <div class="outs-pill" id="nextPlanBox" style="border-color:rgba(214,185,134,0.36);background:rgba(214,185,134,0.09);color:#f3e6cc;"></div>
           <div class="outs-pill" id="outsBox"></div>
 
           <div class="v-bar-row">
@@ -2994,7 +3233,7 @@
   </div>
 
   <script src="./ranges.js?v=26"></script>
-  <script src="./engine.js?v=27"></script>
+  <script src="./engine.js?v=30"></script>
   <script>
     const advisor = window.PokerEngine.createAdvisor(window.PREFLOP_RANGES);
 
@@ -3171,6 +3410,7 @@
       bayesianPool: loadBayesianPool(),
       manualPotBB: null,
       potScale: 1.0,
+      forcedPreflopScenario: null,
       raiseLevel: 0,
       streetMemory: { PREFLOP: null, FLOP: null, TURN: null, RIVER: null },
       streetBetRatio: { FLOP: 0, TURN: 0, RIVER: 0 },
@@ -3183,6 +3423,12 @@
       quickPotTouched: false,
       lastStreetCount: 0,
       voiceOn: false,
+      voiceUsedInSession: false,
+      streetActionDeclared: false,
+      streetCurrentBet: 0,
+      streetBetCount: 0,
+      liveHeroAction: null,
+      mStorySteps: [],
       speakOn: localStorage.getItem("pa_speak_on") === "1",
       lastSpokenSig: "",
       ttsMutedUntil: 0
@@ -3494,7 +3740,9 @@
       state.preset = presetKey;
       state.customChips = false;
       state.quickPotTouched = false;
+      state.forcedPreflopScenario = null;
       state.raiseLevel = cfg.raiseLvl || 0;
+      if (shouldAdvise) state.streetActionDeclared = true;
       // On Check-Raise / Postflop Raise, 95% of multiway pots fold down to heads-up vs the raiser
       if (presetKey === "post_raise" && state.numOpponents > 1) {
         setOpponentsCount(1);
@@ -3570,6 +3818,10 @@
       if (enteredNewPostStreet) {
         if (typeof mAutoRecordPending === "function") mAutoRecordPending(false);
         state.planBConfirmedStreet = null;
+        state.streetActionDeclared = false;
+        state.streetCurrentBet = 0;
+        state.streetBetCount = 0;
+        state.liveHeroAction = null;
         if (state.customChips && prev >= 3) {
           const prevPot = Math.max(0, parseFloat(potInput.value) || 0);
           const prevBet = Math.max(0, parseFloat(betInput.value) || 0);
@@ -3982,6 +4234,7 @@
 
     function onCustomChipChange(syncQuick = true) {
       state.customChips = true;
+      state.streetActionDeclared = true;
       document.getElementById("advStatus").textContent = "Exacto";
       document.querySelectorAll("#preflopActionGroup .pill, #postflopActionGroup .pill").forEach((b) => b.classList.remove("active"));
       if (directChipsBar) directChipsBar.classList.add("is-custom");
@@ -4039,6 +4292,14 @@
       state.seatUnlockedPostflop = false;
       state.heroUnlockedPostflop = false;
       state.lastSpokenSig = "";
+      state.forcedPreflopScenario = null;
+      state.streetActionDeclared = false;
+      state.streetCurrentBet = 0;
+      state.streetBetCount = 0;
+      state.liveHeroAction = null;
+      state.handStackOverrideBB = null;
+      state.mStorySteps = [];
+      if (typeof mRenderStoryChipsBar === "function") mRenderStoryChipsBar();
       clearAllMemory();
       setOpponentsCount(1);
       // Always reset Rival back to Normal so a one-hand override never sticks for 7 hands!
@@ -4079,6 +4340,8 @@
       document.getElementById("plainOrderBox").innerHTML = `<b>👉 ${escapeHtml(sub)}</b>`;
       planBBox.className = "plan-b-pill";
       state.lastPlanB = null;
+      const npEl = document.getElementById("nextPlanBox");
+      if (npEl) { npEl.className = "outs-pill"; npEl.textContent = ""; }
       document.getElementById("outsBox").className = "outs-pill";
       document.getElementById("outsBox").textContent = "";
       document.getElementById("equityVal").textContent = "—";
@@ -4138,12 +4401,14 @@
           table_size: state.tableSize,
           num_opponents: boardCards.length >= 3 ? state.numOpponents : 1,
           villain_range: rangeSelect.value || null,
-          preflop_scenario: state.customChips ? "auto" : presetCfg.scenario,
+          preflop_scenario: state.forcedPreflopScenario || (state.customChips ? "auto" : presetCfg.scenario),
           facing_raise: state.raiseLevel >= 1,
           raise_level: state.raiseLevel,
           hand_history: getPriorHandHistory(boardCards.length),
           bayesian_pool: state.bayesEnabled ? state.bayesianPool : null,
-          stack_bb: state.stackBB,
+          stack_bb: state.handStackOverrideBB || state.stackBB,
+          auto_stack_deduct: true,
+          use_subgame_solver: true,
           read_confidence: state.readConfidence
         });
         renderVerdict(data);
@@ -4225,6 +4490,7 @@
 
     function speakShortVerdict(data) {
       if (!state.speakOn || typeof window.speechSynthesis === "undefined") return;
+      if ((state.voiceOn || state.voiceUsedInSession) && !state.streetActionDeclared) return;
       const bo = data.button_order || {};
       const pb = data.plan_b;
       const phrase = (bo.spoken_short_es || data.action) + (pb && pb.spoken_es ? `. ${pb.spoken_es}` : "");
@@ -4268,6 +4534,17 @@
         planBBox.className = "plan-b-pill";
       }
 
+      const mNextPlan = document.getElementById("nextPlanBox");
+      if (mNextPlan) {
+        if (data.next_street_plan && data.next_street_plan.summary_es) {
+          mNextPlan.textContent = `🔭 ${data.next_street_plan.summary_es}`;
+          mNextPlan.classList.add("show");
+        } else {
+          mNextPlan.textContent = "";
+          mNextPlan.classList.remove("show");
+        }
+      }
+
       const eqPct = Math.round(data.equity * 100);
       const poPct = Math.round(data.pot_odds * 100);
       const isPfOpenNotBB = data.street === "PREFLOP" && data.pot_odds === 0 && data.position !== "BB";
@@ -4275,7 +4552,8 @@
       const isEngineFold = data.action === "FOLD";
       const isDirectGood = !isFree && !isPfOpenNotBB && !isEngineFold && data.equity >= data.pot_odds;
       const isDrawGood = !isFree && !isPfOpenNotBB && !isEngineFold && !isDirectGood && (data.equity + (data.implied_odds_bonus || 0) >= data.pot_odds);
-      const isBad = !isFree && !isPfOpenNotBB && (isEngineFold || (!isDirectGood && !isDrawGood));
+      const isSolverGood = !isFree && !isPfOpenNotBB && !isEngineFold && !isDirectGood && !isDrawGood;
+      const isBad = !isFree && !isPfOpenNotBB && (isEngineFold || (!isDirectGood && !isDrawGood && !isSolverGood));
 
       const mEqBox = document.getElementById("mEqBox");
       const mPoBox = document.getElementById("mPoBox");
@@ -4377,6 +4655,8 @@
         summary.innerHTML = `<span class="good">✓ Conviene igualar: tu ${eqPct}% supera el ${poPct}% exigido (+${eqPct - poPct}%)</span>`;
       } else if (isDrawGood) {
         summary.innerHTML = `<span class="good">✓ Conviene pagar: si pega tu proyecto ganas mucho más</span>`;
+      } else if (isSolverGood) {
+        summary.innerHTML = `<span class="good">✓ Conviene pagar: tus cartas bloquean su valor (+EV)</span>`;
       } else {
         if (eqPct >= poPct) {
           const vsMulti = state.numOpponents >= 2 ? ` vs ${state.numOpponents} rivales` : "";
@@ -4443,6 +4723,13 @@
         expHtml += `<div><span class="exp-tag">GTO</span>${escapeHtml(l1.reason_es)}</div>`;
         expHtml += `<div><span class="exp-tag">Bayes</span>${escapeHtml(l3.reason_es)}</div>`;
       }
+      if (data.subgame_solver && Array.isArray(data.subgame_solver.size_comparison) && data.subgame_solver.size_comparison.length > 0) {
+        const szTxt = data.subgame_solver.size_comparison.map((r) => {
+          const g = Number(r.ev_gain_usd || 0);
+          return `${r.label}: ${g >= 0 ? "+" : ""}$${g.toFixed(2)}`;
+        }).join(" · ");
+        expHtml += `<div><span class="exp-tag">Tamaños</span>${escapeHtml(szTxt)}</div>`;
+      }
       document.getElementById("explanationBox").innerHTML = expHtml;
       const mCfrBtn = document.getElementById("btnMRiverCfr");
       if (mCfrBtn) mCfrBtn.style.display = data.street === "RIVER" ? "inline-flex" : "none";
@@ -4481,6 +4768,320 @@
     });
 
     state.autoSuitedHero = [false, false];
+    const mStoryChipsBarEl = document.getElementById("mStoryChipsBar");
+
+    function mCaptureStepSnapshot() {
+      return {
+        slots: state.slots.slice(),
+        activeSlot: state.activeSlot,
+        position: state.position,
+        dealerOffset: state.dealerOffset,
+        numOpponents: state.numOpponents,
+        preset: state.preset,
+        potVal: potInput.value,
+        betVal: betInput.value,
+        customChips: state.customChips,
+        quickPotTouched: state.quickPotTouched,
+        raiseLevel: state.raiseLevel,
+        forcedPreflopScenario: state.forcedPreflopScenario,
+        streetActionDeclared: state.streetActionDeclared,
+        streetCurrentBet: state.streetCurrentBet,
+        streetBetCount: state.streetBetCount,
+        liveHeroAction: state.liveHeroAction,
+        tableProfile: state.tableProfile,
+        autoSuitedHero: state.autoSuitedHero.slice(),
+      };
+    }
+
+    function mRestoreStepSnapshot(snap) {
+      if (!snap) return;
+      state.slots = snap.slots.slice();
+      state.activeSlot = snap.activeSlot;
+      state.position = snap.position;
+      state.dealerOffset = snap.dealerOffset;
+      state.autoSuitedHero = snap.autoSuitedHero.slice();
+      setOpponentsCount(snap.numOpponents);
+      mSetProfile(snap.tableProfile);
+      state.preset = snap.preset;
+      potInput.value = snap.potVal;
+      betInput.value = snap.betVal;
+      state.customChips = snap.customChips;
+      state.quickPotTouched = snap.quickPotTouched;
+      state.raiseLevel = snap.raiseLevel;
+      state.forcedPreflopScenario = snap.forcedPreflopScenario;
+      state.streetActionDeclared = snap.streetActionDeclared;
+      state.streetCurrentBet = snap.streetCurrentBet;
+      state.streetBetCount = snap.streetBetCount;
+      state.liveHeroAction = snap.liveHeroAction;
+      syncPositionFromDealer(false);
+      syncQuickExactInputs();
+      mRenderStoryChipsBar();
+      refreshAll();
+    }
+
+    function mPushStoryStep(meta, preSnap = null) {
+      const snap = preSnap || mCaptureStepSnapshot();
+      state.mStorySteps.push({
+        kind: meta.kind || "info",
+        tone: meta.tone || "normal",
+        label: meta.label || "",
+        cardsAdded: meta.cardsAdded ? meta.cardsAdded.slice() : null,
+        snapshot: snap,
+      });
+      if (state.mStorySteps.length > 12) state.mStorySteps.shift();
+      mRenderStoryChipsBar();
+    }
+
+    function mUndoStoryStepAt(idx) {
+      if (idx < 0 || idx >= state.mStorySteps.length) return false;
+      const step = state.mStorySteps[idx];
+      if (idx === state.mStorySteps.length - 1) {
+        state.mStorySteps.pop();
+        mRestoreStepSnapshot(step.snapshot);
+        return true;
+      }
+      if (step.kind === "cards" && Array.isArray(step.cardsAdded)) {
+        for (const c of step.cardsAdded) {
+          const sIdx = state.slots.indexOf(c);
+          if (sIdx !== -1) state.slots[sIdx] = null;
+        }
+        compactBoardSlots();
+        state.activeSlot = nextEmptySlot(0);
+        state.mStorySteps.splice(idx, 1);
+        mRenderStoryChipsBar();
+        refreshAll();
+        return true;
+      }
+      if (step.kind === "opponents") {
+        setOpponentsCount(1);
+        state.mStorySteps.splice(idx, 1);
+        mRenderStoryChipsBar();
+        refreshAll();
+        return true;
+      }
+      state.mStorySteps.splice(idx);
+      mRestoreStepSnapshot(step.snapshot);
+      return true;
+    }
+
+    function mRenderStoryChipsBar() {
+      if (!mStoryChipsBarEl) return;
+      if (!state.mStorySteps.length) {
+        mStoryChipsBarEl.classList.remove("show");
+        mStoryChipsBarEl.innerHTML = "";
+        return;
+      }
+      mStoryChipsBarEl.classList.add("show");
+      mStoryChipsBarEl.innerHTML = "";
+      state.mStorySteps.forEach((st, idx) => {
+        if (idx > 0) {
+          const sep = document.createElement("span");
+          sep.className = "m-story-sep";
+          sep.textContent = "→";
+          mStoryChipsBarEl.appendChild(sep);
+        }
+        const chip = document.createElement("span");
+        chip.className = "m-story-chip" + (st.tone === "raise" ? " st-raise" : st.tone === "bet" ? " st-bet" : "");
+        const txt = document.createElement("span");
+        txt.textContent = st.label;
+        const xb = document.createElement("button");
+        xb.type = "button";
+        xb.className = "m-story-x";
+        xb.textContent = "✕";
+        xb.addEventListener("click", () => mUndoStoryStepAt(idx));
+        chip.appendChild(txt);
+        chip.appendChild(xb);
+        mStoryChipsBarEl.appendChild(chip);
+      });
+      const ub = document.createElement("button");
+      ub.type = "button";
+      ub.className = "m-story-undo";
+      ub.textContent = "↶ Borrar";
+      ub.addEventListener("click", () => mUndoStoryStepAt(state.mStorySteps.length - 1));
+      mStoryChipsBarEl.appendChild(ub);
+    }
+
+    function mFixLastPlacedCardRank(newRank) {
+      if (!newRank) return null;
+      for (let idx = state.slots.length - 1; idx >= 0; idx--) {
+        const prev = state.slots[idx];
+        if (!prev) continue;
+        const origSuit = prev[1];
+        let cand = `${newRank}${origSuit}`;
+        if (cand !== prev && state.slots.includes(cand)) {
+          cand = ["s", "h", "d", "c"].map((s) => `${newRank}${s}`).find((c) => !state.slots.includes(c)) || null;
+        }
+        if (!cand) return null;
+        state.slots[idx] = cand;
+        for (let si = state.mStorySteps.length - 1; si >= 0; si--) {
+          const st = state.mStorySteps[si];
+          if (st.kind === "cards" && Array.isArray(st.cardsAdded)) {
+            const cPos = st.cardsAdded.indexOf(prev);
+            if (cPos !== -1) {
+              st.cardsAdded[cPos] = cand;
+              st.label = `🃏 ${mFmtVoiceCards(st.cardsAdded)}`;
+              break;
+            }
+          }
+        }
+        mRenderStoryChipsBar();
+        return { from: prev, to: cand };
+      }
+      return null;
+    }
+
+    function mGetCurrentStreetBasePotUSD() {
+      const bb = getEffectiveBB();
+      if (getBoardCount() < 3) return roundChip(1.5 * bb);
+      const baseBB = state.manualPotBB != null
+        ? Math.max(1.5, state.manualPotBB * state.potScale)
+        : estimateStreetEntryPotBB(Math.max(3, getBoardCount()));
+      return roundChip(baseBB * bb);
+    }
+
+    function mApplySequentialBetEvents(events, unitPrefix, unitSuffix, summaryParts) {
+      if (!Array.isArray(events) || !events.length) return false;
+      let touched = false;
+      const isPost = getBoardCount() >= 3;
+      const fmtAmt = (v) => `${unitPrefix}${v}${unitSuffix}`;
+
+      for (const ev of events) {
+        const snapBefore = mCaptureStepSnapshot();
+        if (ev.kind === "other_allin") {
+          setOpponentsCount(Math.max(state.numOpponents, 2));
+          applyPreset(isPost ? "post_allin" : "pf_5bet", false);
+          state.streetActionDeclared = true;
+          state.streetCurrentBet = Math.max(0, parseFloat(betInput.value) || 0);
+          state.streetBetCount = Math.max(2, state.streetBetCount + 1);
+          mPushStoryStep({ kind: "bet", tone: "raise", label: "🔥 Otro All-in" }, snapBefore);
+          summaryParts.push("Otro All-in");
+          touched = true;
+          continue;
+        }
+        if (ev.kind === "call") {
+          const callers = ev.callers || 1;
+          const curPot = Math.max(0, parseFloat(potInput.value) || mGetCurrentStreetBasePotUSD());
+          const callUnit = state.streetCurrentBet > 0
+            ? state.streetCurrentBet
+            : Math.max(getEffectiveBB(), parseFloat(betInput.value) || getEffectiveBB());
+          const added = roundChip(callUnit * callers);
+          state.customChips = true;
+          state.quickPotTouched = true;
+          state.streetActionDeclared = true;
+          potInput.value = roundChip(curPot + added);
+          if ((parseFloat(betInput.value) || 0) <= 0) betInput.value = roundChip(callUnit);
+          setOpponentsCount(Math.max(state.numOpponents, 1 + callers));
+          const lbl = callers >= 2 ? `🤝 ${callers} pagaron (+${fmtAmt(added)})` : `🤝 Otro pagó (+${fmtAmt(roundChip(callUnit))})`;
+          mPushStoryStep({ kind: "bet", tone: "bet", label: lbl }, snapBefore);
+          summaryParts.push(lbl);
+          touched = true;
+          continue;
+        }
+        if (ev.kind === "bet_amt") {
+          const x = roundChip(Math.max(0, ev.amount));
+          if (state.streetBetCount === 0) {
+            const basePot = state.quickPotTouched
+              ? Math.max(0, (parseFloat(potInput.value) || 0) - state.streetCurrentBet)
+              : mGetCurrentStreetBasePotUSD();
+            state.customChips = true;
+            state.quickPotTouched = true;
+            state.streetCurrentBet = x;
+            state.streetBetCount = 1;
+            state.streetActionDeclared = true;
+            if (!isPost) { state.forcedPreflopScenario = "vs_raise"; state.raiseLevel = 0; }
+            else { state.raiseLevel = 0; }
+            potInput.value = roundChip(basePot + x);
+            betInput.value = x;
+            const lbl = `💵 Subió ${fmtAmt(x)}`;
+            mPushStoryStep({ kind: "bet", tone: "bet", label: lbl }, snapBefore);
+            summaryParts.push(`Subió ${fmtAmt(x)}`);
+          } else {
+            const curPot = Math.max(0, parseFloat(potInput.value) || mGetCurrentStreetBasePotUSD());
+            state.customChips = true;
+            state.quickPotTouched = true;
+            state.streetCurrentBet = x;
+            state.streetBetCount += 1;
+            state.streetActionDeclared = true;
+            setOpponentsCount(Math.max(state.numOpponents, 2));
+            if (!isPost) state.forcedPreflopScenario = state.streetBetCount >= 3 ? "vs_5bet" : "vs_3bet";
+            else state.raiseLevel = Math.min(2, Math.max(1, state.raiseLevel + 1));
+            potInput.value = roundChip(curPot + x);
+            betInput.value = x;
+            const lbl = `🔥 Resubió a ${fmtAmt(x)}`;
+            mPushStoryStep({ kind: "bet", tone: "raise", label: lbl }, snapBefore);
+            summaryParts.push(`Resubió ${fmtAmt(x)}`);
+          }
+          touched = true;
+          continue;
+        }
+        if (ev.kind === "bet_pct") {
+          const pct = ev.pct || 50;
+          const basePot = Math.max(getEffectiveBB(), parseFloat(potInput.value) || mGetCurrentStreetBasePotUSD());
+          const betVal = roundChip(Math.max(getEffectiveBB() * 0.5, basePot * (pct / 100)));
+          state.customChips = true;
+          state.quickPotTouched = true;
+          state.streetCurrentBet = betVal;
+          state.streetBetCount = Math.max(1, state.streetBetCount + 1);
+          state.streetActionDeclared = true;
+          if (!isPost && state.streetBetCount === 1) state.forcedPreflopScenario = "vs_raise";
+          potInput.value = roundChip(basePot + betVal);
+          betInput.value = betVal;
+          const lbl = `💵 Subió ${pct}% (${fmtAmt(betVal)})`;
+          mPushStoryStep({ kind: "bet", tone: "bet", label: lbl }, snapBefore);
+          summaryParts.push(`Subió ${pct}% (${fmtAmt(betVal)})`);
+          touched = true;
+          continue;
+        }
+        if (ev.kind === "raise_amt") {
+          const x = roundChip(Math.max(0, ev.amount));
+          const curPot = Math.max(0, parseFloat(potInput.value) || mGetCurrentStreetBasePotUSD());
+          state.customChips = true;
+          state.quickPotTouched = true;
+          state.streetCurrentBet = x;
+          state.streetBetCount = Math.max(2, state.streetBetCount + 1);
+          state.streetActionDeclared = true;
+          setOpponentsCount(Math.max(state.numOpponents, 2));
+          if (!isPost) state.forcedPreflopScenario = state.streetBetCount >= 3 ? "vs_5bet" : "vs_3bet";
+          else state.raiseLevel = Math.min(2, Math.max(1, state.raiseLevel + 1));
+          potInput.value = roundChip(curPot + x);
+          betInput.value = x;
+          const lbl = `🔥 Otro subió a ${fmtAmt(x)}`;
+          mPushStoryStep({ kind: "bet", tone: "raise", label: lbl }, snapBefore);
+          summaryParts.push(`Otro subió ${fmtAmt(x)}`);
+          touched = true;
+          continue;
+        }
+        if (ev.kind === "raise_pct") {
+          const pct = ev.pct || 50;
+          const curPot = Math.max(getEffectiveBB(), parseFloat(potInput.value) || mGetCurrentStreetBasePotUSD());
+          const curBet = state.streetCurrentBet > 0 ? state.streetCurrentBet : Math.max(0, parseFloat(betInput.value) || 0);
+          const newBet = roundChip(Math.max(getEffectiveBB(), curBet + (curPot + curBet) * (pct / 100)));
+          state.customChips = true;
+          state.quickPotTouched = true;
+          state.streetCurrentBet = newBet;
+          state.streetBetCount = Math.max(2, state.streetBetCount + 1);
+          state.streetActionDeclared = true;
+          setOpponentsCount(Math.max(state.numOpponents, 2));
+          if (!isPost) state.forcedPreflopScenario = state.streetBetCount >= 3 ? "vs_5bet" : "vs_3bet";
+          else state.raiseLevel = Math.min(2, Math.max(1, state.raiseLevel + 1));
+          potInput.value = roundChip(curPot + newBet);
+          betInput.value = newBet;
+          const lbl = `🔥 Otro subió ${pct}% (${fmtAmt(newBet)})`;
+          mPushStoryStep({ kind: "bet", tone: "raise", label: lbl }, snapBefore);
+          summaryParts.push(`Otro subió ${pct}% (${fmtAmt(newBet)})`);
+          touched = true;
+          continue;
+        }
+      }
+
+      if (touched) {
+        document.getElementById("advStatus").textContent = "Narración";
+        document.querySelectorAll("#preflopActionGroup .pill, #postflopActionGroup .pill").forEach((b) => b.classList.remove("active"));
+        syncQuickExactInputs();
+        recordCurrentStreetAction();
+      }
+      return touched;
+    }
 
     function syncSpeakBtnUI() {
       btnSpeakToggle.classList.toggle("on", state.speakOn);
@@ -4547,6 +5148,10 @@
         passDone: false,
         clearDone: false,
         undoDone: false,
+        undoStepDone: false,
+        fixDone: null,
+        heroActDone: null,
+        betEvCount: 0,
         seats: null,
         pos: null,
         opps: null,
@@ -4563,6 +5168,17 @@
       const unitPrefix = state.sessionBB > 0 ? "$" : "";
       const unitSuffix = state.sessionBB > 0 ? "" : " BB";
 
+      if (cmd.heroAction && cmd.heroAction !== tr.heroActDone) {
+        tr.heroActDone = cmd.heroAction;
+        state.liveHeroAction = cmd.heroAction;
+        if (typeof mRecState !== "undefined" && mRecState.lastSnapshot) {
+          mRecState.lastSnapshot.user_action = cmd.heroAction;
+          if (!cmd.resetHand && !cmd.passHand) mUpsertSpots([mRecState.lastSnapshot]);
+        }
+        const actMapEs = { CALL: "Yo pagué", RAISE: "Yo subí", CHECK: "Yo pasé", FOLD: "Me retiré" };
+        summaryParts.push(actMapEs[cmd.heroAction] || cmd.heroAction);
+      }
+
       if (cmd.resetHand && !tr.resetDone) {
         tr.resetDone = true;
         state.autoSuitedHero = [false, false];
@@ -4574,6 +5190,25 @@
         resetHand(true);
         summaryParts.push("Nueva mano");
       }
+      if (cmd.undoStep && !tr.undoStepDone) {
+        tr.undoStepDone = true;
+        if (state.mStorySteps.length > 0) {
+          mUndoStoryStepAt(state.mStorySteps.length - 1);
+          summaryParts.push("Paso deshecho");
+        } else {
+          undoLastCard();
+          summaryParts.push("Deshecho");
+        }
+        return { tr, addedCards, summaryText: summaryParts.join(" · ") };
+      }
+      if (cmd.fixLastRank && cmd.fixLastRank !== tr.fixDone) {
+        tr.fixDone = cmd.fixLastRank;
+        const fixed = mFixLastPlacedCardRank(cmd.fixLastRank);
+        if (fixed) {
+          summaryParts.push(`Corregida a ${mFmtVoiceCards([fixed.to])}`);
+          refreshAll();
+        }
+      }
       if (cmd.clearBoard && !tr.clearDone) {
         tr.clearDone = true;
         clearBoardOnly();
@@ -4581,6 +5216,11 @@
       }
       if (cmd.undoCard && !tr.undoDone) {
         tr.undoDone = true;
+        if (state.mStorySteps.length > 0 && state.mStorySteps[state.mStorySteps.length - 1].kind !== "cards") {
+          mUndoStoryStepAt(state.mStorySteps.length - 1);
+          summaryParts.push("Paso borrado");
+          return { tr, addedCards, summaryText: summaryParts.join(" · ") };
+        }
         undoLastCard();
         summaryParts.push("Carta borrada");
       }
@@ -4590,14 +5230,27 @@
         summaryParts.push(`Mesa ${cmd.seats}`);
       }
       if (cmd.position && cmd.position !== tr.pos) {
+        const snapPos = mCaptureStepSnapshot();
         tr.pos = cmd.position;
         setPositionDirect(cmd.position, false);
+        mPushStoryStep({ kind: "position", label: `🪑 ${cmd.position}` }, snapPos);
         summaryParts.push(cmd.position);
       }
       if (cmd.profile && cmd.profile !== tr.profile) {
         tr.profile = cmd.profile;
         mSetProfile(cmd.profile);
       }
+      if (cmd.stackBB !== null && cmd.stackBB !== tr.stackBB) {
+        tr.stackBB = cmd.stackBB;
+        state.handStackOverrideBB = Math.max(1, Math.min(500, Math.round(cmd.stackBB * 10) / 10));
+        summaryParts.push(`Caja ${state.handStackOverrideBB} BB`);
+      } else if (cmd.stackAmount !== null && cmd.stackAmount !== tr.stackAmount) {
+        tr.stackAmount = cmd.stackAmount;
+        const convBB = state.sessionBB > 0 ? (cmd.stackAmount / getEffectiveBB()) : cmd.stackAmount;
+        state.handStackOverrideBB = Math.max(1, Math.min(500, Math.round(convBB * 10) / 10));
+        summaryParts.push(`Caja ~${Math.round(state.handStackOverrideBB)} BB`);
+      }
+      const snapBeforeCards = mCaptureStepSnapshot();
       if (cmd.autoPairRank && cmd.autoPairRank !== tr.autoPair) {
         tr.autoPair = cmd.autoPairRank;
         const r = cmd.autoPairRank;
@@ -4633,21 +5286,50 @@
           if (mPlaceVoiceCardSmart(c, false)) addedCards.push(c);
         }
       }
-      if (addedCards.length) summaryParts.push(mFmtVoiceCards(addedCards));
+      if (addedCards.length) {
+        const cardsTxt = mFmtVoiceCards(addedCards);
+        mPushStoryStep({ kind: "cards", label: `🃏 ${cardsTxt}`, cardsAdded: addedCards }, snapBeforeCards);
+        summaryParts.push(cardsTxt);
+      }
 
       if (cmd.opponents && cmd.opponents !== tr.opps) {
+        const snapOpp = mCaptureStepSnapshot();
         tr.opps = cmd.opponents;
         setOpponentsCount(cmd.opponents);
         if (!state.customChips) applyPreset(state.preset, false);
-        summaryParts.push(state.numOpponents === 1 ? "1 rival" : (state.numOpponents === 2 ? "2 rivales" : "3+ rivales"));
+        const oppLbl = state.numOpponents === 1 ? "1 rival" : (state.numOpponents === 2 ? "2 rivales" : "3+ rivales");
+        mPushStoryStep({ kind: "opponents", label: `👥 ${oppLbl}` }, snapOpp);
+        summaryParts.push(oppLbl);
       }
-      if (cmd.actionIntent && cmd.actionIntent !== tr.intent && cmd.potAmount === null && cmd.callAmount === null) {
+      const pendingBetEvs = Array.isArray(cmd.betEvents) ? cmd.betEvents.slice(tr.betEvCount || 0) : [];
+      if (pendingBetEvs.length > 0) {
+        tr.betEvCount = (tr.betEvCount || 0) + pendingBetEvs.length;
+        mApplySequentialBetEvents(pendingBetEvs, unitPrefix, unitSuffix, summaryParts);
+      } else if (cmd.actionIntent && cmd.actionIntent !== tr.intent && cmd.potAmount === null && cmd.callAmount === null) {
+        const snapAct = mCaptureStepSnapshot();
         tr.intent = cmd.actionIntent;
         const p = mapVoiceIntentToPreset(cmd.actionIntent);
-        if (p) applyPreset(p, false);
+        if (p) {
+          applyPreset(p, false);
+          state.streetActionDeclared = true;
+          state.streetCurrentBet = Math.max(0, parseFloat(betInput.value) || 0);
+          state.streetBetCount = state.streetCurrentBet > 0 ? (cmd.actionIntent === "reraise" || cmd.actionIntent === "allin" ? 2 : 1) : 0;
+          const intentLabels = {
+            free: "Gratis ($0)", raise: "Subieron", reraise: "🔥 Resubieron",
+            allin: "🔥 All-in", p25: "Apuesta 25%", p50: "Apuesta 50%", p75: "Apuesta 75%", p100: "Bote 100%"
+          };
+          const iLbl = intentLabels[cmd.actionIntent] || cmd.actionIntent;
+          mPushStoryStep({
+            kind: "bet",
+            tone: (cmd.actionIntent === "reraise" || cmd.actionIntent === "allin") ? "raise" : "bet",
+            label: `💵 ${iLbl}`,
+          }, snapAct);
+          summaryParts.push(iLbl);
+        }
       }
 
       let customTouchedNow = false;
+      const snapAmt = mCaptureStepSnapshot();
       if (cmd.potAmount !== null && cmd.potAmount !== tr.potAmount) {
         tr.potAmount = cmd.potAmount;
         const pVal = roundChip(Math.max(0, cmd.potAmount));
@@ -4660,11 +5342,17 @@
       if (cmd.callAmount !== null && cmd.callAmount !== tr.callAmount) {
         tr.callAmount = cmd.callAmount;
         const cVal = roundChip(Math.max(0, cmd.callAmount));
+        state.streetActionDeclared = true;
         if (cVal === 0 && !state.quickPotTouched && cmd.potAmount === null) {
           applyPreset(getBoardCount() >= 3 ? "post_check" : "pf_open", false);
+          state.streetCurrentBet = 0;
+          state.streetBetCount = 0;
+          mPushStoryStep({ kind: "bet", tone: "normal", label: "🆓 Gratis ($0)" }, snapAmt);
           summaryParts.push("CALL $0 (Gratis)");
         } else {
           state.customChips = true;
+          state.streetCurrentBet = cVal;
+          state.streetBetCount = Math.max(1, state.streetBetCount);
           betInput.value = cVal;
           if (!state.quickPotTouched) {
             const basePotBB = getBoardCount() >= 3
@@ -4683,6 +5371,11 @@
         document.querySelectorAll("#preflopActionGroup .pill, #postflopActionGroup .pill").forEach((b) => b.classList.remove("active"));
         syncQuickExactInputs();
         recordCurrentStreetAction();
+        mPushStoryStep({
+          kind: "bet",
+          tone: "bet",
+          label: `💵 Bote ${unitPrefix}${potInput.value}${unitSuffix} · Call ${unitPrefix}${betInput.value}${unitSuffix}`,
+        }, snapAmt);
       }
       refreshAll();
       return { tr, addedCards, summaryText: summaryParts.join(" · ") };
@@ -4694,6 +5387,7 @@
 
     // Deterministic hook for browser verification & quick testing
     window.applyVoiceTranscriptForTest = (transcript) => {
+      state.voiceUsedInSession = true;
       voiceStatusBar.classList.add("show");
       const parsed = window.PokerEngine.parseVoiceCommand(transcript);
       const res = applyParsedVoiceCommand(parsed, null);
@@ -4747,7 +5441,8 @@
             if (!transcript.trim()) continue;
             if (!voiceTrackers[idx]) {
               voiceTrackers[idx] = {
-                resetDone: false, passDone: false, clearDone: false, undoDone: false,
+                resetDone: false, passDone: false, clearDone: false, undoDone: false, undoStepDone: false,
+                fixDone: null, heroActDone: null, betEvCount: 0,
                 seats: null, pos: null, opps: null, profile: null, intent: null,
                 potAmount: null, callAmount: null,
                 autoPair: null, autoComboKey: null, cards: new Set()
@@ -5099,9 +5794,11 @@
       }
     }
 
-    // --- Mobile View Switcher, Manual Session Recorder & 100% Offline .txt Analyzer ---
+    // --- Mobile View Switcher, Auto Session Recorder & 100% Offline .txt Money Evaluator ---
     const mRecState = {
-      recording: localStorage.getItem("pa_m_recording") === "1",
+      recording: localStorage.getItem("pa_m_recording") !== "0",
+      noteBarOpen: false,
+      autoSaveTimer: null,
       handUid: "mob_" + Date.now().toString(36),
       lastSnapshot: null,
       spots: (() => {
@@ -5117,6 +5814,8 @@
       rawTextsCache: [],
       historyOpen: false,
       contrastFilter: "all",
+      moneyScope: "app_hands",
+      moneyFilter: "all",
     };
 
     const btnToggleRecord = document.getElementById("btnToggleRecord");
@@ -5152,18 +5851,32 @@
     function mUpdateRecUI() {
       const n = mRecState.spots.length;
       btnToggleRecord.classList.toggle("recording", mRecState.recording);
-      btnRecLabel.textContent = mRecState.recording ? `${n}` : (n > 0 ? `Grabar (${n})` : "Grabar");
-      mRecBar.classList.toggle("show", mRecState.recording);
-      mRecText.textContent = `Grabando · ${n} ${n === 1 ? "jugada" : "jugadas"}`;
+      btnRecLabel.textContent = mRecState.recording ? (n > 0 ? `Auto·${n}` : "Auto") : (n > 0 ? `Off·${n}` : "Grabar");
+      mRecBar.classList.toggle("show", mRecState.noteBarOpen);
+      mRecText.textContent = `Auto · ${n} ${n === 1 ? "jugada" : "jugadas"}`;
+    }
+
+    function mScheduleAutoSave() {
+      if (!mRecState.recording) return;
+      if (mRecState.autoSaveTimer) clearTimeout(mRecState.autoSaveTimer);
+      mRecState.autoSaveTimer = setTimeout(() => {
+        mRecState.autoSaveTimer = null;
+        if (mRecState.recording && mRecState.lastSnapshot) {
+          mUpsertSpots([mRecState.lastSnapshot]);
+        }
+      }, 850);
     }
 
     function mUpdateLatestSnapshot(data) {
       const heroCards = [state.slots[0], state.slots[1]].filter(Boolean);
       const boardCards = state.slots.slice(2).filter(Boolean);
       if (heroCards.length !== 2 || boardCards.length === 1 || boardCards.length === 2) return;
+      const spotId = `${mRecState.handUid}_${data.street}`;
+      const existing = mRecState.spots.find((x) => x.id === spotId);
       mRecState.lastSnapshot = {
-        id: `${mRecState.handUid}_${data.street}`,
-        recorded_at: mNowIso(),
+        id: spotId,
+        hand_uid: mRecState.handUid,
+        recorded_at: existing ? existing.recorded_at : mNowIso(),
         source: "mobile",
         session_label: `Celular ${mNowIso().slice(0, 10)}`,
         street: data.street,
@@ -5183,9 +5896,11 @@
         pot_odds: Number(data.pot_odds || 0),
         ev_call: Number(data.ev_call || 0),
         hand_category: cleanHandLabelEs(data.hand_category || ""),
-        user_action: null,
-        note: (mRecNote.value || "").trim(),
+        story_steps: (state.mStorySteps || []).map((s) => s.label).filter(Boolean),
+        user_action: state.liveHeroAction || (existing ? existing.user_action : null) || null,
+        note: (mRecNote.value || "").trim() || (existing ? existing.note : ""),
       };
+      mScheduleAutoSave();
     }
 
     function mUpsertSpots(incoming) {
@@ -5196,7 +5911,8 @@
         const idx = mRecState.spots.findIndex((x) => x.id === id);
         if (idx >= 0) {
           const prevNote = mRecState.spots[idx].note || "";
-          mRecState.spots[idx] = { ...s, id, note: s.note || prevNote };
+          const prevAct = mRecState.spots[idx].user_action || null;
+          mRecState.spots[idx] = { ...mRecState.spots[idx], ...s, id, note: s.note || prevNote, user_action: s.user_action || prevAct };
         } else {
           mRecState.spots.unshift({ ...s, id });
           added++;
@@ -5208,10 +5924,19 @@
     }
 
     function mAutoRecordPending(rotateHand = false) {
+      if (mRecState.autoSaveTimer) {
+        clearTimeout(mRecState.autoSaveTimer);
+        mRecState.autoSaveTimer = null;
+      }
       if (mRecState.recording && mRecState.lastSnapshot) {
         const typedNote = (mRecNote.value || "").trim();
         const finalNote = typedNote || (mRecState.lastSnapshot.note || "");
-        const snap = { ...mRecState.lastSnapshot, note: finalNote };
+        const snap = {
+          ...mRecState.lastSnapshot,
+          story_steps: (state.mStorySteps || []).map((s) => s.label).filter(Boolean),
+          user_action: state.liveHeroAction || mRecState.lastSnapshot.user_action || null,
+          note: finalNote,
+        };
         mRecState.lastSnapshot = snap;
         mRecNote.value = "";
         mUpsertSpots([snap]);
@@ -5436,9 +6161,146 @@
       mRenderGtopenStudies();
     });
 
+    function mRenderMoneyEvalSection(report) {
+      const me = report && report.money_eval;
+      if (!me) return;
+      const appBlock = me.app_hands || { total_hands: 0, evaluated_hands: 0, pending_hands: 0, cards: {}, hands: [], headline_es: "" };
+      const fullBlock = me.full_session || { total_hands: 0, evaluated_hands: 0, pending_hands: 0, cards: {}, hands: [], headline_es: "" };
+
+      document.getElementById("btnMScopeApp").textContent = `🎯 Mis manos (${appBlock.total_hands || 0})`;
+      document.getElementById("btnMScopeSession").textContent = `📊 Sesión .txt (${fullBlock.total_hands || 0})`;
+      document.querySelectorAll("#mMeScopeSwitch button").forEach((b) => {
+        b.classList.toggle("active", b.dataset.mmescope === mRecState.moneyScope);
+      });
+
+      const active = mRecState.moneyScope === "full_session" ? fullBlock : appBlock;
+      const c = active.cards || {};
+      document.getElementById("mMeSubStatus").textContent =
+        mRecState.moneyScope === "full_session"
+          ? `Todas las manos de tus archivos .txt (${active.total_hands || 0} manos)`
+          : `${active.total_hands || 0} ensayos guardados (${active.evaluated_hands || 0} calificados en $ · ${active.pending_hands || 0} pendientes de GGPoker)`;
+      document.getElementById("mMeHeadline").textContent = active.headline_es || "";
+
+      const wonUsd = Number(c.won_well_usd || 0);
+      const lostUsd = Number(c.lost_mistakes_usd || 0);
+      const unluckyUsd = Number(c.unlucky_clean_usd || 0);
+      const savedUsd = Number(c.saved_folds_usd || 0);
+      const missedUsd = Number(c.missed_value_usd || 0);
+
+      document.getElementById("mMeWonVal").textContent = `+$${wonUsd.toFixed(2)}`;
+      document.getElementById("mMeWonSub").textContent = `${c.won_well_count || 0} bien cobradas`;
+
+      const lostCard = document.getElementById("mMeLostCard");
+      lostCard.classList.toggle("zero", lostUsd < 0.005);
+      document.getElementById("mMeLostVal").textContent = lostUsd >= 0.005 ? `-$${lostUsd.toFixed(2)}` : "$0.00";
+      const unlTxt = unluckyUsd >= 0.005 ? ` · Aparte -$${unluckyUsd.toFixed(2)} sin error` : " · 0 castigo por mala suerte";
+      document.getElementById("mMeLostSub").textContent = `${c.lost_mistakes_count || 0} errores${unlTxt}`;
+
+      document.getElementById("mMeSavedVal").textContent = `+$${savedUsd.toFixed(2)}`;
+      document.getElementById("mMeSavedSub").textContent = `${c.saved_folds_count || 0} retiros a tiempo`;
+
+      document.getElementById("mMeMissedVal").textContent = `~$${missedUsd.toFixed(2)}`;
+      document.getElementById("mMeMissedSub").textContent = `${c.missed_value_count || 0} sin cobrar`;
+
+      const hands = active.hands || [];
+      const errL = hands.filter((h) => h.category === "mistake_loss" || h.category === "lucky_mistake");
+      const misL = hands.filter((h) => h.category === "missed_opportunity");
+      const wonL = hands.filter((h) => h.category === "won_well");
+      const savL = hands.filter((h) => h.category === "good_save");
+      const penL = hands.filter((h) => h.category === "pending");
+
+      document.getElementById("mMeFltAll").textContent = `Todas (${hands.length})`;
+      document.getElementById("mMeFltErrors").textContent = `🔴 Errores (${errL.length})`;
+      document.getElementById("mMeFltMissed").textContent = `🟡 Oportunidades (${misL.length})`;
+      document.getElementById("mMeFltWon").textContent = `🟢 Ganadas (${wonL.length})`;
+      document.getElementById("mMeFltSaved").textContent = `🛡️ Retiros (${savL.length})`;
+      document.getElementById("mMeFltPending").textContent = `⏳ Pendientes (${penL.length})`;
+      document.querySelectorAll("#mMeFiltersBar button").forEach((b) => {
+        b.classList.toggle("active", b.dataset.mmeflt === mRecState.moneyFilter);
+      });
+
+      const filtered = hands.filter((h) => {
+        if (mRecState.moneyFilter === "errors") return h.category === "mistake_loss" || h.category === "lucky_mistake";
+        if (mRecState.moneyFilter === "missed") return h.category === "missed_opportunity";
+        if (mRecState.moneyFilter === "won") return h.category === "won_well";
+        if (mRecState.moneyFilter === "saved") return h.category === "good_save";
+        if (mRecState.moneyFilter === "pending") return h.category === "pending";
+        return true;
+      });
+
+      const listEl = document.getElementById("mMeHandsList");
+      listEl.innerHTML = "";
+      if (!filtered.length) {
+        listEl.innerHTML = `<div style="font-size:0.74rem;color:var(--muted);padding:10px;text-align:center;">No hay manos en este filtro todavía.</div>`;
+        return;
+      }
+
+      filtered.slice(0, 100).forEach((h) => {
+        const hTxt = (h.hero_cards || []).map(mFmtCard).join(" ");
+        const bTxt = (h.board_cards || []).length ? " | " + h.board_cards.map(mFmtCard).join(" ") : "";
+        const bCls = h.tone === "good" ? "ok" : h.tone === "bad" ? "err" : h.tone === "warn" ? "warn" : "muted";
+        const cCls = h.tone === "good" ? "st-followed" : h.tone === "bad" ? "st-changed" : h.tone === "warn" ? "st-deviated" : "st-unmatched";
+        const stepsHtml = (h.story_steps || []).length
+          ? `<div class="m-me-steps">${h.story_steps.map((st) => `<span class="chip">${escapeHtml(st)}</span>`).join("<span>→</span>")}</div>`
+          : "";
+        const lastSpotId = (h.spot_ids && h.spot_ids.length) ? h.spot_ids[h.spot_ids.length - 1] : "";
+        const qGradeHtml = (h.category === "pending" && lastSpotId)
+          ? `<div class="m-me-qgrade"><span>¿Qué hiciste?</span>
+               <button type="button" data-mqact="FOLD">Me retiré</button>
+               <button type="button" data-mqact="CHECK">Pasé</button>
+               <button type="button" data-mqact="CALL">Pagué</button>
+               <button type="button" data-mqact="RAISE">Subí</button>
+             </div>`
+          : "";
+        const canDel = h.spot_ids && h.spot_ids.length > 0;
+
+        const card = document.createElement("div");
+        card.className = `mh-card ${cCls}`;
+        card.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:5px;flex-wrap:wrap;">
+            <div style="min-width:0;">
+              <span class="mh-badge ${bCls}">${escapeHtml(h.badge_es)}</span>
+              <b style="margin-left:4px;color:#fff;">${escapeHtml(hTxt)}<span style="color:var(--muted);">${escapeHtml(bTxt)}</span></b>
+              <span style="font-size:0.68rem;color:var(--muted);"> • ${escapeHtml(h.position)} • ${escapeHtml((h.streets_played || [h.final_street]).join("→"))}</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:4px;">
+              <span class="m-me-amt">${escapeHtml(h.amount_label_es)}</span>
+              <button type="button" class="btn-mme-open" style="padding:2px 6px;font-size:0.68rem;">Abrir</button>
+              ${canDel ? `<button type="button" class="btn-mme-del" style="padding:2px 6px;font-size:0.68rem;color:#fca5a5;">✕</button>` : ""}
+            </div>
+          </div>
+          ${stepsHtml}
+          <div style="color:#f1f5f9;">${escapeHtml(h.coach_line_es)}</div>
+          ${h.note ? `<div style="color:#bae6fd;font-size:0.7rem;">📝 ${escapeHtml(h.note)}</div>` : ""}
+          ${qGradeHtml}
+        `;
+        card.querySelector(".btn-mme-open").addEventListener("click", () => {
+          if (h.load_spot) mOpenSpotInCalc(h.load_spot);
+        });
+        const delB = card.querySelector(".btn-mme-del");
+        if (delB) {
+          delB.addEventListener("click", () => {
+            const drop = new Set(h.spot_ids || []);
+            mRecState.spots = mRecState.spots.filter((x) => !drop.has(x.id));
+            mSaveRecordedList();
+            mRenderContrastSection();
+          });
+        }
+        card.querySelectorAll("[data-mqact]").forEach((qb) => {
+          qb.addEventListener("click", () => {
+            const sp = mRecState.spots.find((x) => x.id === lastSpotId);
+            if (!sp) return;
+            mUpsertSpots([{ ...sp, user_action: qb.dataset.mqact }]);
+          });
+        });
+        listEl.appendChild(card);
+      });
+    }
+
     function mRenderContrastSection() {
       const txtDecs = (mRecState.txtReport && mRecState.txtReport.decisions) || [];
       const report = window.PokerEngine.contrastRecordedSpots(mRecState.spots, txtDecs);
+      mRenderMoneyEvalSection(report);
       const s = report.summary;
       const kpisEl = document.getElementById("mhContrastKpis");
       const insEl = document.getElementById("mhContrastInsights");
@@ -5542,6 +6404,24 @@
         document.querySelectorAll("#mhContrastFilters button").forEach((b) => b.classList.toggle("active", b === btn));
         mRenderContrastSection();
       });
+    });
+
+    document.querySelectorAll("#mMeScopeSwitch button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        mRecState.moneyScope = btn.dataset.mmescope || "app_hands";
+        mRenderContrastSection();
+      });
+    });
+
+    document.querySelectorAll("#mMeFiltersBar button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        mRecState.moneyFilter = btn.dataset.mmeflt || "all";
+        mRenderContrastSection();
+      });
+    });
+
+    document.getElementById("btnMePickTxtTop").addEventListener("click", () => {
+      document.getElementById("mhTxtInput").click();
     });
 
     async function mExtractTxtsFromZipFile(zipFile) {
@@ -5650,17 +6530,16 @@
     }
 
     btnToggleRecord.addEventListener("click", () => {
-      if (mRecState.recording) {
-        mAutoRecordPending(false);
-        mRecState.recording = false;
-      } else {
+      if (!mRecState.recording) {
         mRecState.recording = true;
+        localStorage.setItem("pa_m_recording", "1");
       }
-      localStorage.setItem("pa_m_recording", mRecState.recording ? "1" : "0");
+      mRecState.noteBarOpen = !mRecState.noteBarOpen;
       mUpdateRecUI();
     });
 
     btnToggleHistory.addEventListener("click", () => {
+      mAutoRecordPending(false);
       mSetActivePanel(mRecState.historyOpen ? "calc" : "history");
     });
 

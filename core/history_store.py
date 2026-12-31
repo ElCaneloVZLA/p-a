@@ -12,7 +12,7 @@ import uuid
 
 from .advisor import PokerAdvisor
 from .bayesian_exploit import build_bayesian_pool_profile
-from .contrast import contrast_recorded_spots
+from .contrast import contrast_recorded_spots, derive_hand_uid
 from .history_analyzer import (
     DecisionReview,
     _build_coach_insights,
@@ -187,7 +187,9 @@ class HistoryStore:
                     ev_call REAL NOT NULL,
                     hand_category TEXT NOT NULL,
                     user_action TEXT,
-                    note TEXT NOT NULL DEFAULT ''
+                    note TEXT NOT NULL DEFAULT '',
+                    hand_uid TEXT NOT NULL DEFAULT '',
+                    story_json TEXT NOT NULL DEFAULT '[]'
                 );
 
                 CREATE TABLE IF NOT EXISTS hand_rivals (
@@ -238,6 +240,14 @@ class HistoryStore:
                 CREATE INDEX IF NOT EXISTS idx_hand_rivals_id ON hand_rivals(rival_id);
                 """
             )
+            rec_cols = {
+                str(r["name"])
+                for r in conn.execute("PRAGMA table_info(recorded_spots);").fetchall()
+            }
+            if "hand_uid" not in rec_cols:
+                conn.execute("ALTER TABLE recorded_spots ADD COLUMN hand_uid TEXT NOT NULL DEFAULT '';")
+            if "story_json" not in rec_cols:
+                conn.execute("ALTER TABLE recorded_spots ADD COLUMN story_json TEXT NOT NULL DEFAULT '[]';")
 
     def save_report(self, report: dict[str, Any]) -> dict[str, int]:
         """Persist hands and decisions from an analyze_hand_histories() report, deduplicating by hand_id."""
@@ -1345,25 +1355,31 @@ class HistoryStore:
                 exists = conn.execute("SELECT 1 FROM recorded_spots WHERE id = ?;", (spot_id,)).fetchone()
                 rec_size = raw.get("recommended_size")
                 user_act = str(raw.get("user_action")).upper() if raw.get("user_action") else None
+                hand_uid = derive_hand_uid({"hand_uid": raw.get("hand_uid"), "id": spot_id})
+                story_steps = [str(x).strip()[:120] for x in (raw.get("story_steps") or []) if str(x).strip()][:12]
+                story_json = json.dumps(story_steps, ensure_ascii=False)
                 conn.execute(
                     """
                     INSERT INTO recorded_spots (
                         id, recorded_at, source, session_label, street, position, table_size,
                         table_profile, big_blind, stack_bb, num_opponents, hero_cards_json,
                         board_cards_json, pot, bet_to_call, recommended_action, recommended_size,
-                        equity, pot_odds, ev_call, hand_category, user_action, note
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        equity, pot_odds, ev_call, hand_category, user_action, note, hand_uid, story_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(id) DO UPDATE SET
                         pot = excluded.pot,
                         bet_to_call = excluded.bet_to_call,
+                        num_opponents = excluded.num_opponents,
                         recommended_action = excluded.recommended_action,
                         recommended_size = excluded.recommended_size,
                         equity = excluded.equity,
                         pot_odds = excluded.pot_odds,
                         ev_call = excluded.ev_call,
                         hand_category = excluded.hand_category,
-                        user_action = excluded.user_action,
-                        note = CASE WHEN excluded.note != '' THEN excluded.note ELSE recorded_spots.note END;
+                        user_action = COALESCE(excluded.user_action, recorded_spots.user_action),
+                        note = CASE WHEN excluded.note != '' THEN excluded.note ELSE recorded_spots.note END,
+                        hand_uid = CASE WHEN excluded.hand_uid != '' THEN excluded.hand_uid ELSE recorded_spots.hand_uid END,
+                        story_json = CASE WHEN excluded.story_json != '[]' THEN excluded.story_json ELSE recorded_spots.story_json END;
                     """,
                     (
                         spot_id,
@@ -1389,6 +1405,8 @@ class HistoryStore:
                         str(raw.get("hand_category") or ""),
                         user_act,
                         str(raw.get("note") or "")[:240],
+                        hand_uid,
+                        story_json,
                     ),
                 )
                 if exists:
@@ -1476,12 +1494,23 @@ class HistoryStore:
                 "hand_category": r["hand_category"],
                 "user_action": r["user_action"],
                 "note": r["note"],
+                "hand_uid": r["hand_uid"] if "hand_uid" in r.keys() and r["hand_uid"] else derive_hand_uid({"id": r["id"]}),
+                "story_steps": json.loads(r["story_json"]) if ("story_json" in r.keys() and r["story_json"]) else [],
             }
             for r in rows
         ]
 
     def delete_recorded_spot(self, spot_id: str) -> bool:
         with self._connect() as conn:
+            if spot_id.startswith("hand:"):
+                uid = spot_id[5:].strip()
+                if not uid:
+                    return False
+                cur = conn.execute(
+                    "DELETE FROM recorded_spots WHERE hand_uid = ? OR id LIKE ?;",
+                    (uid, f"{uid}_%"),
+                )
+                return cur.rowcount > 0
             cur = conn.execute("DELETE FROM recorded_spots WHERE id = ?;", (spot_id,))
             return cur.rowcount > 0
 
@@ -1517,7 +1546,7 @@ class HistoryStore:
             with self._connect() as conn:
                 rows = conn.execute(
                     """
-                    SELECT d.*, h.played_at
+                    SELECT d.*, h.played_at, h.hero_net_usd, h.hero_net_bb
                     FROM decisions d
                     JOIN hands h ON h.hand_id = d.hand_id
                     ORDER BY h.played_at DESC, d.seq_idx ASC;
@@ -1527,9 +1556,11 @@ class HistoryStore:
                 txt_decisions.append(
                     {
                         "hand_id": r["hand_id"],
+                        "seq_idx": int(r["seq_idx"]),
                         "timestamp": r["played_at"],
                         "street": r["street"],
                         "position": r["position"],
+                        "table_size": r["table_size"],
                         "big_blind": float(r["big_blind"]),
                         "hero_cards": json.loads(r["hero_cards_json"]),
                         "board_cards": json.loads(r["board_cards_json"]),
@@ -1540,11 +1571,19 @@ class HistoryStore:
                         "hero_amount": float(r["hero_amount"]) if r["hero_amount"] is not None else None,
                         "recommended_action": r["recommended_action"],
                         "recommended_size": float(r["recommended_size"]) if r["recommended_size"] is not None else None,
+                        "equity": float(r["equity"]),
+                        "pot_odds": float(r["pot_odds"]),
+                        "ev_call": float(r["ev_call"]),
+                        "hero_net_usd": float(r["hero_net_usd"]),
+                        "hero_net_bb": float(r["hero_net_bb"]),
+                        "facing_raise": bool(r["facing_raise"]),
+                        "preflop_scenario": r["preflop_scenario"],
+                        "hand_history": json.loads(r["hand_history_json"]),
                         "status": r["status"],
                         "note": r["note"],
                     }
                 )
-        res = contrast_recorded_spots(rec_list, txt_decisions)
+        res = contrast_recorded_spots(rec_list, txt_decisions, active_date=active_date)
         res["active_date"] = active_date
         res["available_dates"] = avail_dates
         return res

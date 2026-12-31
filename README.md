@@ -2,7 +2,7 @@
 
 [![Live Demo PWA](https://img.shields.io/badge/Live_Demo-iPhone_%26_Web_PWA-10b981?style=for-the-badge)](https://elcanelovzla.github.io/poker-advisor/)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3b82f6?style=for-the-badge)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/Tests-25%2F25_Passing-22c55e?style=for-the-badge)](#running-tests)
+[![Tests](https://img.shields.io/badge/Tests-28%2F28_Passing-22c55e?style=for-the-badge)](#running-tests)
 [![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/License-PolyForm_Shield_1.0.0-f59e0b?style=for-the-badge)](./LICENSE)
 
 A **100% local, zero-LLM, sub-200 ms** Texas Hold'em No-Limit (NLHE) study engine, offline iPhone PWA, and post-session hand-history auditor. Built for rapid decision training, leak detection, and mathematical calibration — with **zero external APIs** and **zero screen scraping**.
@@ -46,20 +46,19 @@ A **100% local, zero-LLM, sub-200 ms** Texas Hold'em No-Limit (NLHE) study engin
 - **Human-friendly exact outs explainer:** enumerates the exact cards that complete your flush or straight on Flop/Turn and flags *"dirty"* outs that simultaneously open a rival flush danger.
 - **Modo Claro UX:** displays one unambiguous action order in plain everyday Spanish on the main screen, while keeping advanced GTO/Bayes formulas (`α`, `MDF`, `Δ`, `z`) neatly tucked inside a collapsible drawer.
 
-### 6. Manual Session Recorder & `.txt` Contrast Engine (`core/contrast.py` + `docs/engine.js`)
-- **Zero-server manual study recorder (`Grabar sesión`):** toggle recording on PC (saved locally to SQLite) or on iPhone/Web (saved locally in browser memory, with 1-tap JSON export/import and clipboard copy between phone and PC — exported sessions stay saved permanently and automatically re-contrast as new `.txt` histories arrive).
-- Auto-captures each street snapshot on street advance or `Nueva Mano`, plus manual quick-save with optional study notes (preserved across auto-saves), always-visible exact `Pot ($)` / `Bet ($)` inputs, and automatic `Rivales en el bote → 1` reset when entering the Flop.
-- **Side-by-side `.txt` contrast:** matches recorded spots against real GGPoker / PokerCraft `.txt` histories (order-independent card matching) with filter pills (`Todas` / `Con diferencias` / `Pendientes` / `Limpias`), measuring **plan adherence %**, **postflop opponent mismatches**, **input accuracy** (without false preflop `$0 vs 1 BB` noise), and **verdict-change detection**.
+### 6. Auto-Saved Hands & Dollar / Opportunity Evaluation (`💰 Mi Evaluación` — `core/contrast.py` + `docs/engine.js`)
+- **Zero-friction auto-recording:** every hand entered in the calculator (by voice, buttons, or mixed) is saved automatically by default on PC (SQLite) and iPhone/Web (browser storage, with 1-tap JSON export/import and clipboard sync). Saying `"mano"` or tapping `Nueva Mano` closes that multi-street hand (`Preflop → Flop → Turn → River`) and begins a fresh one.
+- **4 Dollar & Opportunity Cards (`$`):** grades your hands in plain Spanish across **`💰 Ganado bien jugado (+$)`**, **`🩸 Perdido por errores míos (-$)`** (strictly separated from bad luck / blinds on well-played hands), **`🛡️ Ahorrado por retirarme a tiempo (+$)`**, and **`💸 Oportunidades que dejé sin cobrar (~$)`**, with a 1-click toggle between **`Mis manos en la app`** and **`Toda la sesión GGPoker`**, plus 1-click `~/Downloads` PokerCraft `.zip`/`.txt` matching (`⚡ Emparejar GGPoker`) and a collapsed technical drawer at the bottom.
 
 ### 7. Two-Stage Live Flow, 1:1 Button Orders, Plan B & Hands-Free Spanish Voice (`docs/` & `static/`)
 - **2-Stage Chronological Order (`v25`):** Preflop shows only **Seat (`4j / 5j / 6j` + `Auto D`) + 2 Cards + Action** (zero opponent/pot clutter); Postflop automatically locks Hero's cards & seat (`🔒`), unlocks **Table Cards + Active Opponents (`1 / 2 / 3+`) + GGPoker `%` Action Buttons** (`Nadie $0 · 25% · 50% · 75% · 100%` + `⚡ Me resubieron` + `🔥 All-in rival`), and tracks a **Smart Auto-Pot** across streets.
 - **1:1 Button Orders + Pre-Computed `Plan B` (`< 0.05 ms`):** Verdict headlines match on-screen table buttons directly (`PULSA 2.5 BB`, `SUBE 3x`, `PULSA 25% / 50% / 75% / 100%`, `VE ALL-IN`, `PAGA`, `PASA GRATIS`, `RETÍRATE`) and pre-display **`↪ Si te resuben → [FOLD / SOLO PAGA / RESUBE]`** before you bet.
-- **Anti-Misclick Rank→Suit Picker & Spanish Voice Dictation (`🎙️ Voz`):** Big `7×2` Rank pad → 4 oversized colored Suit keys (`♠ ♥ ♦ ♣`) + `⌫` undo, continuous Spanish `SpeechRecognition` (`"As picas"`, `"par de reyes pica diamante"`, `"cinco jugadores"`, `"me resubieron"`, `"nueva"`), Screen Wake Lock, optional `🔊` 2-word readout, and auto-resetting discreet Rival override.
+- **Anti-Misclick Rank→Suit Picker, PC `Numpad 0` Walkie-Talkie & Natural Spanish Table Narration (`🎙️ Voz`):** Big `7×2` Rank pad → 4 oversized colored Suit keys (`♠ ♥ ♦ ♣`) + `⌫` undo. On PC, holding `Numpad 0` (or the `Mantén 0` button) opens the offline Windows `System.Speech` intercom while keeping the mic 100% muted when released (safe for WhatsApp voice notes). Supports natural multi-step table narration (`"tengo a de corazones y reina de picas"`, `"hay dos rivales"`, `"uno subió 0.14"`, `"otro pagó"`, `"otro subió 50 por ciento"`, `"era as"`, `"borra eso"`, `"mano"`), acoustic `"A"` vs `"Ka"` disambiguation, live step-chip strip (`✕` per-step undo), and post-action 2-word `🔊` spoken replies.
 - Full JavaScript port of the evaluator, Board-Aware Monte Carlo, 4-profile GGPoker ranges, 3-Layer Bayesian engine, **River CFR+ Node Locking solver**, Stack/SPR logic, Coherence Auditor, Exact Outs, Offline Training Gym (with *Lectura de Rivales*), **Manual Session Recorder**, **`.txt` Contrast Engine & Rival Radar**, and dynamic **2–9 player Dealer rotation** (`2j` to `9j`).
 - **Obsidian Champagne Liquid Glass UI (`v26`):** dark smoked glass panels, warm champagne membership accents, thin `Satoshi` typography (`SF Pro` offline fallback), tabular numerals, and preserved 4-color deck + semantic action colors across both PC and iPhone.
 - **100% client-side cumulative offline `.txt` analyzer (`📂 .txt`):** upload GGPoker / PokerCraft `.txt` files directly on iPhone without a server; new files merge and deduplicate automatically by `hand_id` with previous sessions, showing net USD, `BB/100`, **Errors vs. Clean Variance**, fees, street accuracy, top leaks, Rival Radar, side-by-side contrast, and **1-tap Bayesian pool calibration** directly on the phone.
 - **Session / Date Period Filter (PC):** switch the Financial X-Ray & KPIs between **All-Time Cumulative**, **Latest Session**, or any specific session date, with **Errors vs. Clean Variance** decomposition.
-- Works 100% offline in Airplane Mode via Service Worker (`v28`).
+- Works 100% offline in Airplane Mode via Service Worker (`v33`).
 - Try it live: **[elcanelovzla.github.io/poker-advisor](https://elcanelovzla.github.io/poker-advisor/)**
 
 ---
@@ -89,11 +88,11 @@ poker-advisor/
 │   ├── index.html             # Mobile UI (Obsidian Champagne Liquid Glass v26 + X/OG card metadata)
 │   ├── engine.js              # Full client-side JS engine + River CFR+ + .txt parser + Rival Radar + contrast
 │   ├── ranges.js              # Synced 4-profile GGPoker preflop ranges
-│   ├── sw.js                  # Offline Service Worker cache (v28)
+│   ├── sw.js                  # Offline Service Worker cache (v33)
 │   ├── icons/og-preview.png   # 1200x630 Open Graph / X large-card preview image
 │   └── manifest.webmanifest
 └── tests/
-    └── test_engine.py         # 25 unit & integration tests (4 profiles, CFR+ Node Locking, Rival Radar, Plan B, offline voice, etc.)
+    └── test_engine.py         # 28 unit & integration tests (money/opportunity eval, walkie-talkie voice, CFR+, Bayes, etc.)
 ```
 
 ---

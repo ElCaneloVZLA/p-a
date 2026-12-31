@@ -394,6 +394,7 @@ def solve_river_cfr(
     villain_lock: str = "none",
     lock_trust: float = 1.0,
     compare_sizes: bool = False,
+    _prebuilt_ranges: tuple[list[RiverCombo], list[RiverCombo]] | None = None,
 ) -> dict[str, Any]:
     """Solve a 2-player River subgame with CFR+ (optional Node Locking + Trust-the-Read + multi-size EV)."""
     t0 = time.perf_counter()
@@ -422,20 +423,23 @@ def solve_river_cfr(
     R = min(round(B * 2.5, 2), eff_stack)
     allow_raise = (R > B + 0.05)
 
-    oop_combos = _build_river_range(
-        board_norm,
-        board_ints,
-        oop_range,
-        must_include=None if hero_is_ip else (hero_norm[0], hero_norm[1]),
-        max_combos=max_combos,
-    )
-    ip_combos = _build_river_range(
-        board_norm,
-        board_ints,
-        ip_range,
-        must_include=(hero_norm[0], hero_norm[1]) if hero_is_ip else None,
-        max_combos=max_combos,
-    )
+    if _prebuilt_ranges is not None:
+        oop_combos, ip_combos = _prebuilt_ranges
+    else:
+        oop_combos = _build_river_range(
+            board_norm,
+            board_ints,
+            oop_range,
+            must_include=None if hero_is_ip else (hero_norm[0], hero_norm[1]),
+            max_combos=max_combos,
+        )
+        ip_combos = _build_river_range(
+            board_norm,
+            board_ints,
+            ip_range,
+            must_include=(hero_norm[0], hero_norm[1]) if hero_is_ip else None,
+            max_combos=max_combos,
+        )
 
     n_o = len(oop_combos)
     n_i = len(ip_combos)

@@ -2159,6 +2159,412 @@ Total pot $0.12 | Rake $0
     assert ct_all["summary"]["total_recorded"] == 2
 
 
+def test_v29_money_evaluation_walkie_gate_and_natural_narration(tmp_path: Path) -> None:
+    """Verify 4-card $ & opportunity evaluation, JS/PC 1:1 natural narration parity, 'a' vs 'ka', and walkie-talkie gate."""
+    import json
+    import shutil
+    import subprocess
+    import sys
+
+    from fastapi.testclient import TestClient
+    from app import app
+    from core.contrast import contrast_recorded_spots
+    from core.history_store import HistoryStore
+
+    # 1. Python 4-card Money & Opportunity Evaluation (including multi-street hand_uid + unlucky_clean separation)
+    recorded_spots = [
+        # Hand 1: Multi-street (PREFLOP -> FLOP), Hero played well and won +$1.85 in .txt
+        {
+            "id": "h1_PREFLOP",
+            "hand_uid": "h1",
+            "recorded_at": "2026-12-31 12:00:00",
+            "source": "pc",
+            "street": "PREFLOP",
+            "position": "BTN",
+            "big_blind": 0.10,
+            "hero_cards": ["Ah", "Qs"],
+            "board_cards": [],
+            "pot": 0.15,
+            "bet_to_call": 0.0,
+            "recommended_action": "RAISE",
+            "recommended_size": 0.25,
+            "story_steps": ["🃏 A♥ Q♠", "💵 Gratis ($0)"],
+            "user_action": None,  # Auto-deduced because FLOP follows in same hand_uid!
+        },
+        {
+            "id": "h1_FLOP",
+            "hand_uid": "h1",
+            "recorded_at": "2026-12-31 12:00:12",
+            "source": "pc",
+            "street": "FLOP",
+            "position": "BTN",
+            "big_blind": 0.10,
+            "hero_cards": ["Ah", "Qs"],
+            "board_cards": ["Ac", "7d", "2s"],
+            "pot": 0.55,
+            "bet_to_call": 0.0,
+            "recommended_action": "RAISE",
+            "recommended_size": 0.30,
+            "equity": 0.84,
+            "pot_odds": 0.0,
+            "story_steps": ["🃏 A♣ 7♦ 2♠", "👥 1 rival"],
+            "user_action": None,
+        },
+        # Hand 2: Costly mistake (called bad spot vs $0.60 bet and lost -$0.85)
+        {
+            "id": "h2_RIVER",
+            "hand_uid": "h2",
+            "recorded_at": "2026-12-31 12:02:00",
+            "source": "pc",
+            "street": "RIVER",
+            "position": "CO",
+            "big_blind": 0.10,
+            "hero_cards": ["Kh", "9h"],
+            "board_cards": ["As", "Td", "9c", "4s", "2d"],
+            "pot": 1.40,
+            "bet_to_call": 0.60,
+            "recommended_action": "FOLD",
+            "equity": 0.16,
+            "pot_odds": 0.30,
+            "ev_call": -0.28,
+        },
+        # Hand 3: Clean play but unlucky variance (AA cracked for -$2.00 -> must NOT count as mistake!)
+        {
+            "id": "h3_PREFLOP",
+            "hand_uid": "h3",
+            "recorded_at": "2026-12-31 12:04:00",
+            "source": "pc",
+            "street": "PREFLOP",
+            "position": "BTN",
+            "big_blind": 0.10,
+            "hero_cards": ["As", "Ad"],
+            "board_cards": [],
+            "pot": 2.00,
+            "bet_to_call": 1.00,
+            "recommended_action": "RAISE",
+            "recommended_size": 3.00,
+            "equity": 0.85,
+            "pot_odds": 0.33,
+        },
+        # Hand 4: Disciplined fold saving $0.45 bet
+        {
+            "id": "h4_TURN",
+            "hand_uid": "h4",
+            "recorded_at": "2026-12-31 12:06:00",
+            "source": "pc",
+            "street": "TURN",
+            "position": "BB",
+            "big_blind": 0.10,
+            "hero_cards": ["Jc", "8c"],
+            "board_cards": ["Kd", "Qs", "4h", "2s"],
+            "pot": 1.35,
+            "bet_to_call": 0.45,
+            "recommended_action": "FOLD",
+            "equity": 0.14,
+            "pot_odds": 0.25,
+            "ev_call": -0.20,
+        },
+        # Hand 5: Missed value opportunity (checked strong hand instead of betting $0.50)
+        {
+            "id": "h5_RIVER",
+            "hand_uid": "h5",
+            "recorded_at": "2026-12-31 12:08:00",
+            "source": "pc",
+            "street": "RIVER",
+            "position": "BTN",
+            "big_blind": 0.10,
+            "hero_cards": ["Qd", "Qh"],
+            "board_cards": ["Qc", "8s", "5d", "3c", "2h"],
+            "pot": 0.80,
+            "bet_to_call": 0.0,
+            "recommended_action": "RAISE",
+            "recommended_size": 0.50,
+            "equity": 0.96,
+            "pot_odds": 0.0,
+        },
+        # Hand 6: Pending hand entered live without stating Hero's action and before .txt upload
+        {
+            "id": "h6_PREFLOP",
+            "hand_uid": "h6",
+            "recorded_at": "2026-12-31 12:10:00",
+            "source": "pc",
+            "street": "PREFLOP",
+            "position": "UTG",
+            "big_blind": 0.10,
+            "hero_cards": ["7c", "2d"],
+            "board_cards": [],
+            "pot": 0.15,
+            "bet_to_call": 0.0,
+            "recommended_action": "FOLD",
+            "user_action": None,
+        },
+    ]
+
+    txt_decisions = [
+        {
+            "hand_id": "GG101",
+            "seq_idx": 0,
+            "street": "PREFLOP",
+            "position": "BTN",
+            "big_blind": 0.10,
+            "hero_cards": ["Ah", "Qs"],
+            "board_cards": [],
+            "pot": 0.15,
+            "bet_to_call": 0.0,
+            "hero_action": "RAISE",
+            "recommended_action": "RAISE",
+            "status": "good",
+            "hero_net_usd": 1.85,
+        },
+        {
+            "hand_id": "GG101",
+            "seq_idx": 1,
+            "street": "FLOP",
+            "position": "BTN",
+            "big_blind": 0.10,
+            "hero_cards": ["Ah", "Qs"],
+            "board_cards": ["Ac", "7d", "2s"],
+            "pot": 0.55,
+            "bet_to_call": 0.0,
+            "hero_action": "RAISE",
+            "recommended_action": "RAISE",
+            "status": "good",
+            "hero_net_usd": 1.85,
+        },
+        {
+            "hand_id": "GG102",
+            "seq_idx": 0,
+            "street": "RIVER",
+            "position": "CO",
+            "big_blind": 0.10,
+            "hero_cards": ["Kh", "9h"],
+            "board_cards": ["As", "Td", "9c", "4s", "2d"],
+            "pot": 1.40,
+            "bet_to_call": 0.60,
+            "hero_action": "CALL",
+            "recommended_action": "FOLD",
+            "status": "leak",
+            "hero_net_usd": -0.85,
+            "equity": 0.16,
+            "pot_odds": 0.30,
+            "ev_call": -0.28,
+        },
+        {
+            "hand_id": "GG103",
+            "seq_idx": 0,
+            "street": "PREFLOP",
+            "position": "BTN",
+            "big_blind": 0.10,
+            "hero_cards": ["As", "Ad"],
+            "board_cards": [],
+            "pot": 2.00,
+            "bet_to_call": 1.00,
+            "hero_action": "RAISE",
+            "recommended_action": "RAISE",
+            "status": "good",
+            "hero_net_usd": -2.00,
+        },
+        {
+            "hand_id": "GG104",
+            "seq_idx": 0,
+            "street": "TURN",
+            "position": "BB",
+            "big_blind": 0.10,
+            "hero_cards": ["Jc", "8c"],
+            "board_cards": ["Kd", "Qs", "4h", "2s"],
+            "pot": 1.35,
+            "bet_to_call": 0.45,
+            "hero_action": "FOLD",
+            "recommended_action": "FOLD",
+            "status": "good",
+            "hero_net_usd": -0.10,
+            "equity": 0.14,
+            "pot_odds": 0.25,
+            "ev_call": -0.20,
+        },
+        {
+            "hand_id": "GG105",
+            "seq_idx": 0,
+            "street": "RIVER",
+            "position": "BTN",
+            "big_blind": 0.10,
+            "hero_cards": ["Qd", "Qh"],
+            "board_cards": ["Qc", "8s", "5d", "3c", "2h"],
+            "pot": 0.80,
+            "bet_to_call": 0.0,
+            "hero_action": "CHECK",
+            "recommended_action": "RAISE",
+            "recommended_size": 0.50,
+            "status": "leak",
+            "hero_net_usd": 0.35,
+            "equity": 0.96,
+            "pot_odds": 0.0,
+        },
+    ]
+
+    rep = contrast_recorded_spots(recorded_spots, txt_decisions)
+    me_app = rep["money_eval"]["app_hands"]
+    me_full = rep["money_eval"]["full_session"]
+
+    assert me_app["total_hands"] == 6  # 7 street spots grouped into 6 distinct hands!
+    assert me_app["evaluated_hands"] == 5
+    assert me_app["pending_hands"] == 1
+    c = me_app["cards"]
+    assert abs(c["won_well_usd"] - 2.20) < 1e-6 and c["won_well_count"] == 2  # +$1.85 (h1) + +$0.35 won on h5
+    assert abs(c["lost_mistakes_usd"] - 0.85) < 1e-6 and c["lost_mistakes_count"] == 1
+    assert abs(c["unlucky_clean_usd"] - 2.10) < 1e-6  # -$2.00 AA bad luck + -$0.10 BB folded cleanly
+    assert c["saved_folds_usd"] >= 0.44 and c["saved_folds_count"] == 1
+    assert c["missed_value_usd"] > 0.10 and c["missed_value_count"] == 1
+    assert me_full["total_hands"] == 5
+
+    # Verify HistoryStore persistence of hand_uid & story_steps
+    store = HistoryStore(tmp_path / "money_eval.db")
+    store.save_recorded_spots(recorded_spots[:2])
+    loaded_spots = store.list_recorded_spots()
+    assert len(loaded_spots) == 2
+    assert all(s["hand_uid"] == "h1" for s in loaded_spots)
+    assert any("🃏 A♥ Q♠" in (s.get("story_steps") or []) for s in loaded_spots)
+    deleted = store.delete_recorded_spot("hand:h1")
+    assert deleted is True and len(store.list_recorded_spots()) == 0
+
+    # 2. Node.js verification: docs/engine.js money_eval parity + 1:1 natural voice narration parity with static/index.html
+    node_bin = shutil.which("node")
+    if node_bin:
+        repo_dir = Path(__file__).resolve().parents[1]
+        pc_src = (repo_dir / "static" / "index.html").read_text(encoding="utf-8")
+        s_idx = pc_src.index("const _PC_VOICE_RANK =")
+        e_idx = pc_src.index("const btnVoiceToggle =", s_idx)
+        pc_voice_js = pc_src[s_idx:e_idx] + "\nmodule.exports = { parsePcVoiceCommand };"
+
+        js_payload = {
+            "spots": recorded_spots,
+            "decs": txt_decisions,
+            "pc_code": pc_voice_js,
+        }
+        payload_file = tmp_path / "v29_payload.json"
+        payload_file.write_text(json.dumps(js_payload), encoding="utf-8")
+
+        js_script = tmp_path / "v29_check.js"
+        js_script.write_text(
+            """
+const fs = require('fs');
+const vm = require('vm');
+const PE = require(process.argv[2]);
+const data = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
+
+const rep = PE.contrastRecordedSpots(data.spots, data.decs);
+const appH = rep.money_eval.app_hands;
+const fullH = rep.money_eval.full_session;
+
+const m = { exports: {} };
+vm.runInNewContext(data.pc_code, { module: m, exports: m.exports });
+
+const phrases = [
+  'tengo a de corazones y reina de picas',
+  'a de diamantes',
+  'ka de picas y rey de treboles',
+  'hay dos rivales',
+  'somos tres',
+  'uno subio cero catorce',
+  'otro pago',
+  'otro subio cincuenta por ciento',
+  'uno subio 0.14 que otro subio 50 por ciento',
+  'uno subio medio bote',
+  'era as',
+  'no era ka',
+  'borra eso',
+  'quita eso',
+  'yo pague',
+  'me retire'
+];
+for (const ph of phrases) {
+  const a = JSON.stringify(PE.parseVoiceCommand(ph));
+  const b = JSON.stringify(m.exports.parsePcVoiceCommand(ph));
+  if (a !== b) {
+    throw new Error('Voice parity mismatch on [' + ph + ']: ' + a + ' vs ' + b);
+  }
+}
+
+console.log(JSON.stringify({
+  appTotal: appH.total_hands,
+  appPending: appH.pending_hands,
+  cards: appH.cards,
+  fullTotal: fullH.total_hands,
+  aceQueen: PE.parseVoiceCommand('tengo a de corazones y reina de picas'),
+  kingPair: PE.parseVoiceCommand('ka de picas y rey de treboles'),
+  twoRiv: PE.parseVoiceCommand('hay dos rivales'),
+  seqBets: PE.parseVoiceCommand('uno subio 0.14 que otro subio 50 por ciento'),
+  otherCall: PE.parseVoiceCommand('otro pago'),
+  fixAce: PE.parseVoiceCommand('era as'),
+  undoStep: PE.parseVoiceCommand('borra eso'),
+  heroPaid: PE.parseVoiceCommand('yo pague')
+}));
+""",
+            encoding="utf-8",
+        )
+
+        proc = subprocess.run(
+            [node_bin, str(js_script), str(repo_dir / "docs" / "engine.js"), str(payload_file)],
+            cwd=str(repo_dir),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        jr = json.loads(proc.stdout.strip())
+        assert jr["appTotal"] == 6 and jr["appPending"] == 1
+        assert abs(jr["cards"]["won_well_usd"] - 2.20) < 1e-6
+        assert abs(jr["cards"]["lost_mistakes_usd"] - 0.85) < 1e-6
+        assert abs(jr["cards"]["unlucky_clean_usd"] - 2.10) < 1e-6
+        assert jr["cards"]["saved_folds_usd"] >= 0.44
+        assert jr["cards"]["missed_value_usd"] > 0.10
+        assert jr["fullTotal"] == 5
+
+        assert jr["aceQueen"]["cards"] == ["Ah", "Qs"]
+        assert jr["kingPair"]["cards"] == ["Ks", "Kc"]
+        assert jr["twoRiv"]["opponents"] == 2
+        assert jr["seqBets"]["betEvents"] == [
+            {"kind": "bet_amt", "amount": 0.14},
+            {"kind": "raise_pct", "pct": 50},
+        ]
+        assert jr["otherCall"]["betEvents"] == [{"kind": "call", "callers": 1}]
+        assert jr["fixAce"]["fixLastRank"] == "A"
+        assert jr["undoStep"]["undoStep"] is True
+        assert jr["heroPaid"]["heroAction"] == "CALL"
+
+    # 3. Windows System.Speech offline grammar & walkie-talkie gate verification
+    client = TestClient(app)
+    if sys.platform == "win32":
+        st = client.post("/api/voice/start", json={"use_mic": False, "initial_gate_open": False}).json()
+        try:
+            err_msg = str(st.get("error") or "")
+            assert "WinError" not in err_msg and "No se pudo iniciar" not in err_msg, f"Voice worker failed: {st}"
+            if st.get("ok"):
+                assert st.get("gate_open") is False
+                g_open = client.post("/api/voice/gate", json={"open": True}).json()
+                assert g_open["gate_open"] is True
+                g_close = client.post("/api/voice/gate", json={"open": False, "tail_ms": 0}).json()
+                assert g_close["gate_open"] is False
+
+                natural_phrases = [
+                    "a de corazones",
+                    "tengo a de corazones y reina de picas",
+                    "ka de picas",
+                    "hay dos rivales",
+                    "uno subio cero catorce",
+                    "otro pago",
+                    "que otro subio cincuenta por ciento",
+                    "era as",
+                    "borra eso",
+                    "yo pague",
+                ]
+                for ph in natural_phrases:
+                    em = client.post("/api/voice/emulate", json={"phrase": ph}).json()
+                    assert em["ok"] is True and em["matched"] is True, f"Grammar missed {ph!r}: {em}"
+        finally:
+            client.post("/api/voice/stop")
+
+
+
 
 
 
