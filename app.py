@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import base64
+import io
 from pathlib import Path
+import re
 from typing import Literal
+import zipfile
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
@@ -13,7 +17,7 @@ from pydantic import BaseModel, Field
 from core.advisor import _DEFAULT_ADVISOR, advise
 from core.equity import calculate_equity_detailed
 from core.gtopen_bridge import check_gtopen_status, solve_spot_with_gtopen, stop_gtopen_solve
-from core.history_analyzer import analyze_hand_histories
+from core.history_analyzer import analyze_hand_histories, split_raw_hands
 from core.history_store import HistoryStore
 from core.river_solver import solve_river_cfr
 from core.trainer import TRAINER_MODES, generate_trainer_spot, grade_trainer_decision
@@ -139,21 +143,129 @@ def compute_equity(payload: EquityRequest) -> dict:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+_QUICK_HAND_ID_RE = re.compile(r"Poker Hand #([^:\s]+):")
+
+
 class HistoryFileItem(BaseModel):
     name: str = "historial.txt"
     content: str = Field(..., min_length=1)
 
 
+class ZipHistoryFileItem(BaseModel):
+    name: str = "pokercraft.zip"
+    content_b64: str = Field(..., min_length=4)
+
+
 class AnalyzeHistoryRequest(BaseModel):
-    files: list[HistoryFileItem] = Field(..., min_length=1)
+    files: list[HistoryFileItem] = Field(default_factory=list)
+    zips: list[ZipHistoryFileItem] = Field(default_factory=list)
     table_profile: str = Field(default="auto")
     save_to_db: bool = Field(default=True)
+    contrast_date: str = Field(default="all")
+
+
+class AutoImportDownloadsRequest(BaseModel):
+    table_profile: str = Field(default="auto")
+    contrast_date: str = Field(default="latest")
+
+
+def _extract_gg_texts_from_zip_bytes(raw_bytes: bytes) -> list[str]:
+    """Extract all GGPoker / PokerCraft .txt hand histories inside a .zip archive in memory."""
+    texts: list[str] = []
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
+            for info in zf.infolist():
+                if info.is_dir() or "__MACOSX" in info.filename:
+                    continue
+                if not info.filename.lower().endswith(".txt") or info.file_size > 20 * 1024 * 1024:
+                    continue
+                txt = zf.read(info.filename).decode("utf-8", errors="replace")
+                if "Poker Hand #" in txt:
+                    texts.append(txt)
+    except (zipfile.BadZipFile, OSError):
+        return []
+    return texts
+
+
+def scan_ggpoker_downloads(downloads_dir: Path | None = None) -> tuple[list[str], list[str]]:
+    """
+    Find the most recent GGPoker / PokerCraft .zip or .txt download in ~/Downloads.
+
+    Returns (source_descriptions, extracted_raw_texts).
+    """
+    dl_dir = downloads_dir if downloads_dir is not None else (Path.home() / "Downloads")
+    if not dl_dir.exists() or not dl_dir.is_dir():
+        return [], []
+
+    candidates: list[tuple[float, Path]] = []
+    for entry in dl_dir.iterdir():
+        if not entry.is_file():
+            continue
+        low = entry.name.lower()
+        if not (low.endswith(".zip") or low.endswith(".txt")):
+            continue
+        try:
+            st = entry.stat()
+        except OSError:
+            continue
+        # Skip huge unrelated archives (> 35 MB) so scanning takes < 15 ms
+        if st.st_size <= 0 or st.st_size > 35 * 1024 * 1024:
+            continue
+        candidates.append((st.st_mtime, entry))
+
+    candidates.sort(key=lambda x: x[0], reverse=True)
+
+    sources: list[str] = []
+    raw_texts: list[str] = []
+    newest_gg_mtime: float | None = None
+
+    for mtime, path in candidates[:30]:
+        if newest_gg_mtime is not None and (newest_gg_mtime - mtime) > 1200.0:
+            # Stop once files are > 20 minutes older than the latest PokerCraft batch
+            break
+        low = path.name.lower()
+        if low.endswith(".zip"):
+            try:
+                z_texts = _extract_gg_texts_from_zip_bytes(path.read_bytes())
+            except OSError:
+                continue
+            if z_texts:
+                if newest_gg_mtime is None:
+                    newest_gg_mtime = mtime
+                sources.append(f"{path.name} ({len(z_texts)} .txt)")
+                raw_texts.extend(z_texts)
+        elif low.endswith(".txt"):
+            try:
+                with path.open("rb") as fh:
+                    head = fh.read(2048).decode("utf-8", errors="replace")
+                if "Poker Hand #" not in head:
+                    continue
+                full_txt = path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            if newest_gg_mtime is None:
+                newest_gg_mtime = mtime
+            sources.append(path.name)
+            raw_texts.append(full_txt)
+
+    return sources, raw_texts
 
 
 @app.post("/api/analyze-history")
 def analyze_history(payload: AnalyzeHistoryRequest) -> dict:
     try:
-        raw_texts = [f.content for f in payload.files]
+        raw_texts = [f.content for f in payload.files if f.content.strip()]
+        for zf_item in payload.zips:
+            try:
+                z_bytes = base64.b64decode(zf_item.content_b64)
+            except Exception as exc:
+                raise ValueError(f"Archivo .zip inválido ({zf_item.name}).") from exc
+            extracted = _extract_gg_texts_from_zip_bytes(z_bytes)
+            raw_texts.extend(extracted)
+
+        if not raw_texts:
+            raise ValueError("No se encontraron manos de GGPoker / PokerCraft en los archivos seleccionados.")
+
         report = analyze_hand_histories(
             raw_texts=raw_texts,
             table_profile=payload.table_profile,
@@ -162,10 +274,71 @@ def analyze_history(payload: AnalyzeHistoryRequest) -> dict:
             sync_info = _HISTORY_STORE.save_report(report)
             report["db_sync"] = sync_info
             report["cumulative"] = _HISTORY_STORE.get_summary()
-            report["contrast"] = _HISTORY_STORE.contrast_recorded_with_history()
+            report["contrast"] = _HISTORY_STORE.contrast_recorded_with_history(
+                recorded_date=payload.contrast_date,
+            )
         return report
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/history/auto-import-downloads")
+def auto_import_latest_ggpoker_download(payload: AutoImportDownloadsRequest | None = None) -> dict:
+    prof = payload.table_profile if payload else "auto"
+    c_date = payload.contrast_date if payload else "latest"
+    sources, raw_texts = scan_ggpoker_downloads()
+    if not raw_texts:
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                "No encontré ninguna descarga .zip o .txt de GGPoker en tu carpeta Descargas. "
+                "En GGPoker abre PokerCraft → Hold'em → Download y vuelve a pulsar este botón."
+            ),
+        )
+
+    all_blocks = split_raw_hands(raw_texts)
+    existing_ids = _HISTORY_STORE.get_existing_hand_ids()
+    new_blocks: list[str] = []
+    already_in_db = 0
+    for blk in all_blocks:
+        m = _QUICK_HAND_ID_RE.search(blk)
+        if m and m.group(1) in existing_ids:
+            already_in_db += 1
+        else:
+            new_blocks.append(blk)
+
+    saved_new = 0
+    if new_blocks:
+        try:
+            fresh_report = analyze_hand_histories(
+                raw_texts=["\n\n".join(new_blocks)],
+                table_profile=prof,
+            )
+            sync_info = _HISTORY_STORE.save_report(fresh_report)
+            saved_new = int(sync_info.get("saved_new_hands", 0))
+            already_in_db += int(sync_info.get("skipped_duplicates", 0))
+        except ValueError as exc:
+            if already_in_db == 0:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    cumulative = _HISTORY_STORE.get_summary()
+    contrast = _HISTORY_STORE.contrast_recorded_with_history(recorded_date=c_date)
+    spots = _HISTORY_STORE.list_recorded_spots(limit=500)
+    return {
+        "ok": True,
+        "matched_sources": sources,
+        "total_hands_in_download": len(all_blocks),
+        "saved_new_hands": saved_new,
+        "skipped_duplicates": already_in_db,
+        "db_sync": {
+            "saved_new_hands": saved_new,
+            "skipped_duplicates": already_in_db,
+            "total_hands_in_db": cumulative.get("hands_count", 0),
+        },
+        "cumulative": cumulative,
+        "spots": spots,
+        "contrast": contrast,
+    }
 
 
 class BankrollUpdateRequest(BaseModel):
@@ -398,16 +571,20 @@ class ContrastRequest(BaseModel):
 
 
 @app.get("/api/recorded")
-def get_recorded_spots() -> dict:
-    spots = _HISTORY_STORE.list_recorded_spots(limit=300)
-    return {"spots": spots, "total": len(spots)}
+def get_recorded_spots(date: str = "all") -> dict:
+    spots = _HISTORY_STORE.list_recorded_spots(limit=500, recorded_date=date)
+    return {
+        "spots": spots,
+        "total": len(spots),
+        "available_dates": _HISTORY_STORE.list_recorded_dates(),
+    }
 
 
 @app.post("/api/recorded")
-def save_recorded_spots(payload: SaveRecordedRequest) -> dict:
+def save_recorded_spots(payload: SaveRecordedRequest, date: str = "latest") -> dict:
     sync = _HISTORY_STORE.save_recorded_spots([s.model_dump() for s in payload.spots])
-    spots = _HISTORY_STORE.list_recorded_spots(limit=300)
-    contrast = _HISTORY_STORE.contrast_recorded_with_history(spots=spots)
+    spots = _HISTORY_STORE.list_recorded_spots(limit=500)
+    contrast = _HISTORY_STORE.contrast_recorded_with_history(recorded_date=date)
     return {
         **sync,
         "spots": spots,
@@ -416,14 +593,14 @@ def save_recorded_spots(payload: SaveRecordedRequest) -> dict:
 
 
 @app.delete("/api/recorded/{spot_id}")
-def delete_recorded_spot(spot_id: str) -> dict:
+def delete_recorded_spot(spot_id: str, date: str = "latest") -> dict:
     deleted = _HISTORY_STORE.delete_recorded_spot(spot_id)
-    spots = _HISTORY_STORE.list_recorded_spots(limit=300)
+    spots = _HISTORY_STORE.list_recorded_spots(limit=500)
     return {
         "deleted": deleted,
         "total": len(spots),
         "spots": spots,
-        "contrast": _HISTORY_STORE.contrast_recorded_with_history(spots=spots),
+        "contrast": _HISTORY_STORE.contrast_recorded_with_history(recorded_date=date),
     }
 
 
@@ -438,11 +615,11 @@ def clear_recorded_spots() -> dict:
 
 
 @app.get("/api/contrast")
-def get_contrast_report() -> dict:
-    spots = _HISTORY_STORE.list_recorded_spots(limit=300)
+def get_contrast_report(date: str = "all") -> dict:
+    spots = _HISTORY_STORE.list_recorded_spots(limit=500)
     return {
         "spots": spots,
-        "contrast": _HISTORY_STORE.contrast_recorded_with_history(spots=spots),
+        "contrast": _HISTORY_STORE.contrast_recorded_with_history(recorded_date=date),
     }
 
 

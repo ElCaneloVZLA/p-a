@@ -4066,13 +4066,227 @@
     trebol: "c", treboles: "c", flor: "c", flores: "c", verde: "c",
   };
   const _VOICE_FILLERS = new Set(["de", "del", "con", "y", "el", "la", "los", "las"]);
+  const _VOICE_UNITS = {
+    cero: 0, un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4,
+    cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9,
+  };
+  const _VOICE_10_29 = {
+    diez: 10, dies: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15,
+    dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19,
+    veinte: 20, veintiun: 21, veintiuno: 21, veintidos: 22, veintitres: 23,
+    veinticuatro: 24, veinticinco: 25, veintiseis: 26, veintisiete: 27,
+    veintiocho: 28, veintinueve: 29,
+  };
+  const _VOICE_TENS = {
+    treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60,
+    setenta: 70, ochenta: 80, noventa: 90,
+  };
+  const _VOICE_HUNDREDS = {
+    cien: 100, ciento: 100, doscientos: 200, trescientos: 300, cuatrocientos: 400,
+    quinientos: 500, seiscientos: 600, setecientos: 700, ochocientos: 800, novecientos: 900,
+  };
+  const _VOICE_POT_TRIGGERS = new Set(["bote", "pozo"]);
+  const _VOICE_CALL_TRIGGERS = new Set(["call", "col", "cal", "pagar", "pago", "igualar", "cobran", "piden"]);
+  const _VOICE_AMT_SKIP = new Set(["de", "del", "en", "a", "es", "son"]);
+  const _VOICE_CURRENCY_WORDS = new Set(["dolar", "dolares", "ficha", "fichas"]);
+
+  function _isVoiceCardStart(tokens, idx) {
+    if (idx >= tokens.length) return false;
+    if (!_VOICE_RANK_MAP[tokens[idx]]) return false;
+    const n1 = tokens[idx + 1] || "";
+    const n2 = tokens[idx + 2] || "";
+    if (_VOICE_SUIT_MAP[n1]) return true;
+    if ((n1 === "de" || n1 === "del") && _VOICE_SUIT_MAP[n2]) return true;
+    return false;
+  }
+
+  function _readSpokenSub100(tokens, idx) {
+    if (idx >= tokens.length || _isVoiceCardStart(tokens, idx)) return null;
+    const tk = tokens[idx];
+    if (/^\d+$/.test(tk)) {
+      const v = parseInt(tk, 10);
+      if (v <= 99) return { val: v, next: idx + 1 };
+      return null;
+    }
+    if (Object.prototype.hasOwnProperty.call(_VOICE_UNITS, tk)) {
+      return { val: _VOICE_UNITS[tk], next: idx + 1 };
+    }
+    if (Object.prototype.hasOwnProperty.call(_VOICE_10_29, tk)) {
+      return { val: _VOICE_10_29[tk], next: idx + 1 };
+    }
+    if (Object.prototype.hasOwnProperty.call(_VOICE_TENS, tk)) {
+      let val = _VOICE_TENS[tk];
+      let next = idx + 1;
+      if (
+        tokens[next] === "y" &&
+        next + 1 < tokens.length &&
+        !_isVoiceCardStart(tokens, next + 1) &&
+        Object.prototype.hasOwnProperty.call(_VOICE_UNITS, tokens[next + 1]) &&
+        _VOICE_UNITS[tokens[next + 1]] > 0
+      ) {
+        val += _VOICE_UNITS[tokens[next + 1]];
+        next += 2;
+      }
+      return { val, next };
+    }
+    return null;
+  }
+
+  function _readSpokenWholeInt(tokens, idx) {
+    if (idx >= tokens.length || _isVoiceCardStart(tokens, idx)) return null;
+    const tk = tokens[idx];
+    if (/^\d+\.\d+$/.test(tk)) {
+      return { val: parseFloat(tk), next: idx + 1, isLiteralFloat: true, hadHundreds: false };
+    }
+    if (/^\d+$/.test(tk)) {
+      const v = parseInt(tk, 10);
+      return { val: v, next: idx + 1, isLiteralFloat: false, hadHundreds: v >= 100 };
+    }
+    let total = 0;
+    let cur = idx;
+    let matched = false;
+    let hadHundreds = false;
+
+    if (tokens[cur] === "mil") {
+      total += 1000;
+      cur++;
+      matched = true;
+      hadHundreds = true;
+    } else if (
+      Object.prototype.hasOwnProperty.call(_VOICE_UNITS, tokens[cur]) &&
+      _VOICE_UNITS[tokens[cur]] > 0 &&
+      tokens[cur + 1] === "mil"
+    ) {
+      total += _VOICE_UNITS[tokens[cur]] * 1000;
+      cur += 2;
+      matched = true;
+      hadHundreds = true;
+    }
+
+    if (cur < tokens.length && !_isVoiceCardStart(tokens, cur) && Object.prototype.hasOwnProperty.call(_VOICE_HUNDREDS, tokens[cur])) {
+      total += _VOICE_HUNDREDS[tokens[cur]];
+      cur++;
+      matched = true;
+      hadHundreds = true;
+    }
+
+    const sub = _readSpokenSub100(tokens, cur);
+    if (sub && (!matched || sub.val > 0)) {
+      total += sub.val;
+      cur = sub.next;
+      matched = true;
+    }
+    if (!matched) return null;
+    return { val: total, next: cur, isLiteralFloat: false, hadHundreds };
+  }
+
+  function _readSpokenSingleDigit(tokens, idx) {
+    if (idx >= tokens.length || _isVoiceCardStart(tokens, idx)) return null;
+    const tk = tokens[idx];
+    if (Object.prototype.hasOwnProperty.call(_VOICE_UNITS, tk)) return _VOICE_UNITS[tk];
+    if (/^\d$/.test(tk)) return parseInt(tk, 10);
+    return null;
+  }
+
+  function _readSpokenDecimalFrac(tokens, idx) {
+    if (idx >= tokens.length || _isVoiceCardStart(tokens, idx)) return null;
+    const tk = tokens[idx];
+    if (/^\d+$/.test(tk)) {
+      return { frac: parseFloat("0." + tk), next: idx + 1 };
+    }
+    const d0 = _readSpokenSingleDigit(tokens, idx);
+    if (d0 !== null) {
+      const d1 = _readSpokenSingleDigit(tokens, idx + 1);
+      if (d0 === 0 || d1 !== null) {
+        if (d0 === 0 && d1 === null) {
+          const subAfterZero = _readSpokenSub100(tokens, idx + 1);
+          if (subAfterZero && subAfterZero.val >= 10) {
+            return { frac: parseFloat("0.0" + String(subAfterZero.val)), next: subAfterZero.next };
+          }
+        }
+        let s = String(d0);
+        let p = idx + 1;
+        while (s.length < 3) {
+          const dn = _readSpokenSingleDigit(tokens, p);
+          if (dn === null) break;
+          s += String(dn);
+          p++;
+        }
+        return { frac: parseFloat("0." + s), next: p };
+      }
+      return { frac: d0 / 10, next: idx + 1 };
+    }
+    const sub = _readSpokenSub100(tokens, idx);
+    if (sub) return { frac: sub.val / 100, next: sub.next };
+    return null;
+  }
+
+  function _parseSpokenAmountAfterKw(tokens, afterKwIdx, allowFreeWord) {
+    let p = afterKwIdx;
+    while (p < tokens.length && _VOICE_AMT_SKIP.has(tokens[p])) p++;
+    if (p >= tokens.length) return null;
+
+    if (allowFreeWord && (tokens[p] === "gratis" || tokens[p] === "nada")) {
+      return { val: 0, next: p + 1 };
+    }
+    if (tokens[p] === "medio" || tokens[p] === "media") {
+      let nx = p + 1;
+      if (_VOICE_CURRENCY_WORDS.has(tokens[nx])) nx++;
+      return { val: 0.5, next: nx };
+    }
+    if (tokens[p] === "punto" || tokens[p] === "coma") {
+      const df = _readSpokenDecimalFrac(tokens, p + 1);
+      if (df) return { val: Math.round(df.frac * 1000) / 1000, next: df.next };
+      return null;
+    }
+
+    const whole = _readSpokenWholeInt(tokens, p);
+    if (!whole) return null;
+    let val = whole.val;
+    let cur = whole.next;
+
+    if (_VOICE_CURRENCY_WORDS.has(tokens[cur])) cur++;
+    if (tokens[cur] === "centavos" || tokens[cur] === "centavo") {
+      return { val: Math.round((val / 100) * 1000) / 1000, next: cur + 1 };
+    }
+
+    if (!whole.isLiteralFloat) {
+      if (tokens[cur] === "y" && (tokens[cur + 1] === "medio" || tokens[cur + 1] === "media")) {
+        val += 0.5;
+        cur += 2;
+      } else if (tokens[cur] === "punto" || tokens[cur] === "coma" || tokens[cur] === "con") {
+        const df = _readSpokenDecimalFrac(tokens, cur + 1);
+        if (df) {
+          val += df.frac;
+          cur = df.next;
+        }
+      } else if (!whole.hadHundreds && val < 100) {
+        const subCents = _readSpokenSub100(tokens, cur);
+        if (subCents && subCents.val >= 10 && subCents.val <= 99) {
+          val += subCents.val / 100;
+          cur = subCents.next;
+        } else if (val === 0 && subCents && subCents.val >= 1 && subCents.val <= 9) {
+          const df0 = _readSpokenDecimalFrac(tokens, cur);
+          if (df0) {
+            val += df0.frac;
+            cur = df0.next;
+          }
+        }
+      }
+    }
+    if (_VOICE_CURRENCY_WORDS.has(tokens[cur])) cur++;
+    return { val: Math.round(val * 1000) / 1000, next: cur };
+  }
 
   function parseVoiceCommand(rawText) {
     const clean = String(rawText || "")
       .toLowerCase()
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
-      .replace(/[^a-z0-9%]+/g, " ")
+      .replace(/(\d)[.,](\d)/g, "$1.$2")
+      .replace(/[^a-z0-9%.]+/g, " ")
+      .replace(/\s*\.\s*/g, (m, off, s) => (/\d/.test(s[off - 1] || "") && /\d/.test(s[off + m.length] || "") ? "." : " "))
+      .replace(/\s+/g, " ")
       .trim();
 
     const out = {
@@ -4085,6 +4299,8 @@
       seats: null,
       position: null,
       opponents: null,
+      potAmount: null,
+      callAmount: null,
       actionIntent: null, // "free" | "raise" | "reraise" | "allin" | "p25" | "p50" | "p75" | "p100"
       profile: null,
       autoPairRank: null,
@@ -4093,52 +4309,101 @@
     };
     if (!clean) return out;
 
-    if (/\b(nueva|otra mano|mano nueva|reiniciar)\b/.test(clean)) out.resetHand = true;
+    const cleanNoHeadsUp = clean.replace(/\bmano a mano\b/g, "heads_up");
+    if (/\b(mano|nueva|otra mano|mano nueva|reiniciar)\b/.test(cleanNoHeadsUp) && !/\bsiguiente mano\b/.test(cleanNoHeadsUp)) {
+      out.resetHand = true;
+    }
     if (/\b(paso|pase|siguiente mano|foldee|me retire)\b/.test(clean)) out.passHand = true;
     if (/\b(limpiar mesa|limpia mesa|borrar mesa)\b/.test(clean)) out.clearBoard = true;
     if (!out.clearBoard && !/\bborrar memoria\b/.test(clean) && /\b(borrar ultima|borrar carta|quitar carta|borrar|atras|deshacer)\b/.test(clean)) {
       out.undoCard = true;
     }
 
-    // Seated players (4j / 5j / 6j)
-    const mSeats = clean.match(/\b(?:mesa de |somos |hay )?(4|5|6|cuatro|cinco|seis)\s+(?:jugadores|personas)\b/) ||
-                   clean.match(/\bmesa de\s+(4|5|6|cuatro|cinco|seis)\b/);
+    // Extract "bote <num>" and "call <num>" first and mark consumed tokens so amounts never trigger % presets or cards
+    const rawTokens = clean.split(/\s+/).filter(Boolean);
+    const consumed = new Array(rawTokens.length).fill(false);
+    for (let ti = 0; ti < rawTokens.length; ti++) {
+      if (consumed[ti]) continue;
+      const w = rawTokens[ti];
+      if (_VOICE_POT_TRIGGERS.has(w) && rawTokens[ti + 1] !== "entero") {
+        const parsedPot = _parseSpokenAmountAfterKw(rawTokens, ti + 1, false);
+        if (parsedPot) {
+          out.potAmount = parsedPot.val;
+          for (let c = ti; c < parsedPot.next; c++) consumed[c] = true;
+          if (rawTokens[parsedPot.next] === "y" && _VOICE_CALL_TRIGGERS.has(rawTokens[parsedPot.next + 1])) {
+            consumed[parsedPot.next] = true;
+          }
+          ti = parsedPot.next - 1;
+          continue;
+        }
+      }
+      if (_VOICE_CALL_TRIGGERS.has(w)) {
+        const parsedCall = _parseSpokenAmountAfterKw(rawTokens, ti + 1, true);
+        if (parsedCall) {
+          out.callAmount = parsedCall.val;
+          for (let c = ti; c < parsedCall.next; c++) consumed[c] = true;
+          if (rawTokens[parsedCall.next] === "y" && _VOICE_POT_TRIGGERS.has(rawTokens[parsedCall.next + 1])) {
+            consumed[parsedCall.next] = true;
+          }
+          ti = parsedCall.next - 1;
+          continue;
+        }
+      }
+    }
+
+    const remTokens = rawTokens.filter((_, idx) => !consumed[idx]);
+    const remClean = remTokens.join(" ");
+
+    // Active opponents remaining in hand (1 / 2 / 3+)
+    if (
+      /\b(un rival|1 rival|solo un rival|uno rival|mano a mano|uno contra uno|rival 1|rival uno|rivales 1|rivales uno|queda uno|queda 1|quedan uno|quedan 1|queda un rival|contra uno|contra 1|contra un rival|quedamos dos|quedamos 2)\b/.test(remClean)
+    ) {
+      out.opponents = 1;
+    } else if (
+      /\b(dos rivales|2 rivales|rival 2|rival dos|rivales 2|rivales dos|quedan dos|quedan 2|quedan dos rivales|quedan 2 rivales|contra dos|contra 2|contra dos rivales|quedamos tres|quedamos 3)\b/.test(remClean)
+    ) {
+      out.opponents = 2;
+    } else if (
+      /\b(tres rivales|3 rivales|cuatro rivales|4 rivales|cinco rivales|5 rivales|varios rivales|multibote|rival 3|rival tres|rivales 3|rivales tres|rivales 4|rivales cuatro|rivales 5|rivales cinco|quedan tres|quedan 3|quedan cuatro|quedan 4|quedan cinco|quedan 5|quedan tres rivales|quedan cuatro rivales|contra tres|contra 3|contra cuatro|contra 4|quedamos cuatro|quedamos 4|quedamos cinco)\b/.test(remClean)
+    ) {
+      out.opponents = 3;
+    }
+
+    // Seated players at table (4 / 5 / 6) — guarded against "quedan/quedamos X jugadores"
+    const cleanForSeats = remClean.replace(/\b(?:quedan|quedamos|contra)\s+(?:4|5|6|cuatro|cinco|seis)\s+(?:jugadores|personas)\b/g, "");
+    const mSeats = cleanForSeats.match(/\b(?:mesa de |somos |hay )?(4|5|6|cuatro|cinco|seis)\s+(?:jugadores|personas)\b/) ||
+                   cleanForSeats.match(/\bmesa de\s+(4|5|6|cuatro|cinco|seis)\b/);
     if (mSeats) {
       const w = mSeats[1];
       out.seats = w === "4" || w === "cuatro" ? 4 : w === "5" || w === "cinco" ? 5 : 6;
     }
 
-    // Active postflop opponents (1 / 2 / 3+)
-    if (/\b(un rival|1 rival|mano a mano|uno contra uno)\b/.test(clean)) out.opponents = 1;
-    else if (/\b(dos rivales|2 rivales)\b/.test(clean)) out.opponents = 2;
-    else if (/\b(tres rivales|3 rivales|cuatro rivales|varios rivales|multibote)\b/.test(clean)) out.opponents = 3;
-
     // Position
-    if (/\b(antes del boton|antes de d|corte|cutoff|\bco\b)\b/.test(clean)) out.position = "CO";
-    else if (/\b(boton|dealer|\bbtn\b)\b/.test(clean)) out.position = "BTN";
-    else if (/\b(ciega grande|\bbb\b)\b/.test(clean)) out.position = "BB";
-    else if (/\b(ciega chica|ciega pequena|\bsb\b)\b/.test(clean)) out.position = "SB";
-    else if (/\b(posicion media|asiento medio|\bmedio\b|\bmp\b)\b/.test(clean)) out.position = "MP";
-    else if (/\b(primero en hablar|\bprimero\b|\butg\b)\b/.test(clean)) out.position = "UTG";
+    if (/\b(antes del boton|antes de d|corte|cutoff|\bco\b)\b/.test(remClean)) out.position = "CO";
+    else if (/\b(boton|dealer|\bbtn\b)\b/.test(remClean)) out.position = "BTN";
+    else if (/\b(ciega grande|\bbb\b)\b/.test(remClean)) out.position = "BB";
+    else if (/\b(ciega chica|ciega pequena|\bsb\b)\b/.test(remClean)) out.position = "SB";
+    else if (/\b(posicion media|asiento medio|\bmedio\b|\bmp\b)\b/.test(remClean)) out.position = "MP";
+    else if (/\b(primero en hablar|\bprimero\b|\butg\b)\b/.test(remClean)) out.position = "UTG";
 
     // Rival profile override
-    if (/\b(rival pagador|pagador|fish)\b/.test(clean)) out.profile = "recreational";
-    else if (/\b(rival loco|maniaco|loco)\b/.test(clean)) out.profile = "maniac";
-    else if (/\b(rival cerrado|cerrado|nit)\b/.test(clean)) out.profile = "nit";
-    else if (/\b(rival normal)\b/.test(clean)) out.profile = "standard";
+    if (/\b(rival pagador|pagador|fish)\b/.test(remClean)) out.profile = "recreational";
+    else if (/\b(rival loco|maniaco|loco)\b/.test(remClean)) out.profile = "maniac";
+    else if (/\b(rival cerrado|cerrado|nit)\b/.test(remClean)) out.profile = "nit";
+    else if (/\b(rival normal)\b/.test(remClean)) out.profile = "standard";
 
-    // Betting situation / percentages
-    if (/\b(all in|allin|olin|todo adentro|fue all in)\b/.test(clean)) out.actionIntent = "allin";
-    else if (/\b(me resubieron|me subieron|resubieron|resubida|check raise|tres bet|3 bet)\b/.test(clean)) out.actionIntent = "reraise";
-    else if (/\b(veinticinco|25%|25 por ciento|apuesta chica)\b/.test(clean)) out.actionIntent = "p25";
-    else if (/\b(setenta y cinco|75%|75 por ciento|apuesta fuerte)\b/.test(clean)) out.actionIntent = "p75";
-    else if (/\b(cien por ciento|100%|bote entero)\b/.test(clean)) out.actionIntent = "p100";
-    else if (/\b(cincuenta|50%|50 por ciento|medio bote|apuesta media)\b/.test(clean)) out.actionIntent = "p50";
-    else if (/\b(nadie subio|nadie aposto|\bnadie\b|pasaron|gratis)\b/.test(clean)) out.actionIntent = "free";
-    else if (/\b(rival subio|subieron|una subida|aposto)\b/.test(clean)) out.actionIntent = "raise";
+    // Betting situation / percentages (only evaluated on non-amount tokens!)
+    if (/\b(all in|allin|olin|todo adentro|fue all in)\b/.test(remClean)) out.actionIntent = "allin";
+    else if (/\b(me resubieron|me subieron|resubieron|resubida|check raise|tres bet|3 bet)\b/.test(remClean)) out.actionIntent = "reraise";
+    else if (/\b(veinticinco|25%|25 por ciento|apuesta chica)\b/.test(remClean)) out.actionIntent = "p25";
+    else if (/\b(setenta y cinco|75%|75 por ciento|apuesta fuerte)\b/.test(remClean)) out.actionIntent = "p75";
+    else if (/\b(cien por ciento|100%|bote entero)\b/.test(remClean)) out.actionIntent = "p100";
+    else if (/\b(cincuenta|50%|50 por ciento|medio bote|apuesta media)\b/.test(remClean)) out.actionIntent = "p50";
+    else if (/\b(nadie subio|nadie aposto|\bnadie\b|pasaron|gratis)\b/.test(remClean)) out.actionIntent = "free";
+    else if (/\b(rival subio|subieron|una subida|aposto)\b/.test(remClean)) out.actionIntent = "raise";
 
-    // Card extraction (requires explicit Suit or explicit Pair/Suited/Offsuit cue so bare numbers like "5 jugadores" never misfire)
-    const tokens = clean.split(/\s+/).filter(Boolean);
+    // Card extraction (requires explicit Suit or explicit Pair/Suited/Offsuit cue so bare numbers never misfire)
+    const tokens = remTokens;
     const seen = new Set();
     const pushCard = (r, s) => {
       if (!r || !s) return;

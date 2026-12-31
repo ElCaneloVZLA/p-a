@@ -9,12 +9,13 @@ cloud `webkitSpeechRecognition` silently fails without Google API keys.
 from __future__ import annotations
 
 import atexit
-import base64
 from collections import deque
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from typing import Any
@@ -135,22 +136,169 @@ $gbPairSuited.Append($suits)
 
 # Table & correction commands
 $cmds = New-Object System.Speech.Recognition.Choices(@(
-  'nueva','nueva mano','otra mano','mano nueva','reiniciar','paso','siguiente mano',
+  'mano','nueva','nueva mano','otra mano','mano nueva','reiniciar','paso','siguiente mano',
   'borrar','borrar ultima','borrar carta','quitar carta','atras','deshacer',
   'limpiar mesa','borrar mesa',
   'nadie','nadie subio','pasaron','subieron','una subida','resubieron','me resubieron','all in','todo adentro',
   'veinticinco','veinticinco por ciento','cincuenta','cincuenta por ciento',
   'setenta y cinco','setenta y cinco por ciento','cien por ciento','bote entero',
-  'un rival','dos rivales','tres rivales',
+  'un rival','solo un rival','dos rivales','tres rivales','cuatro rivales','cinco rivales','varios rivales','multibote','mano a mano','uno contra uno',
+  'rival uno','rivales uno','rival dos','rivales dos','rival tres','rivales tres','rival cuatro','rivales cuatro',
+  'queda uno','queda un rival','quedan dos','quedan dos rivales','quedan tres','quedan tres rivales','quedan cuatro','quedan cuatro rivales',
+  'quedamos dos','quedamos tres','quedamos cuatro','contra uno','contra dos','contra tres','contra cuatro',
   'cuatro jugadores','cinco jugadores','seis jugadores',
-  'boton','ciega grande','ciega chica','antes del boton','posicion media','primero en hablar'
+  'boton','ciega grande','ciega chica','antes del boton','posicion media','primero en hablar',
+  'rival pagador','rival cerrado','rival loco','rival normal'
 ))
 $gbCmd = New-Object System.Speech.Recognition.GrammarBuilder
 $gbCmd.Culture = $culture
 $gbCmd.Append($cmds)
 
-foreach ($gb in @($cardUnit, $gb2, $gb3, $gbSuited, $gbComboSuit, $gbPairPlain, $gbPairSuited, $gbCmd)) {{
-  $engine.LoadGrammar((New-Object System.Speech.Recognition.Grammar($gb)))
+# Spoken whole & decimal numbers for "bote <número>" and "call <número>" (100% flat Choices[string[]] — zero nested SRGS sub-rule refs)
+$unitWords = @('cero','uno','dos','tres','cuatro','cinco','seis','siete','ocho','nueve')
+$w10_29 = @(
+  'diez','once','doce','trece','catorce','quince','dieciseis','diecisiete','dieciocho','diecinueve',
+  'veinte','veintiuno','veintidos','veintitres','veinticuatro','veinticinco','veintiseis','veintisiete','veintiocho','veintinueve'
+)
+$tensWords = @('treinta','cuarenta','cincuenta','sesenta','setenta','ochenta','noventa')
+
+$list10_99 = New-Object System.Collections.Generic.List[string]
+foreach ($w in $w10_29) {{ $list10_99.Add($w) }}
+foreach ($tw in $tensWords) {{
+  $list10_99.Add($tw)
+  for ($u = 1; $u -le 9; $u++) {{
+    $list10_99.Add(($tw + ' y ' + $unitWords[$u]))
+    if ($u -eq 1) {{ $list10_99.Add(($tw + ' y un')) }}
+  }}
+}}
+
+$list1_99 = New-Object System.Collections.Generic.List[string]
+$list1_99.Add('un')
+for ($u = 1; $u -le 9; $u++) {{ $list1_99.Add($unitWords[$u]) }}
+foreach ($w in $list10_99) {{ $list1_99.Add($w) }}
+
+$list0_99 = New-Object System.Collections.Generic.List[string]
+$list0_99.Add('cero')
+foreach ($w in $list1_99) {{ $list0_99.Add($w) }}
+
+$listFrac = New-Object System.Collections.Generic.List[string]
+foreach ($w in $unitWords) {{ $listFrac.Add($w) }}
+foreach ($w in $list10_99) {{ $listFrac.Add($w) }}
+for ($a = 0; $a -le 9; $a++) {{
+  for ($b = 0; $b -le 9; $b++) {{
+    $listFrac.Add(($unitWords[$a] + ' ' + $unitWords[$b]))
+  }}
+}}
+
+$listSpecial = New-Object System.Collections.Generic.List[string]
+$listSpecial.Add('medio')
+$listSpecial.Add('gratis')
+$listSpecial.Add('un y medio')
+for ($u = 1; $u -le 9; $u++) {{ $listSpecial.Add(($unitWords[$u] + ' y medio')) }}
+foreach ($c in @('cinco','diez','quince','veinte','veinticinco','treinta','cuarenta','cincuenta','sesenta','setenta y cinco','ochenta','noventa')) {{
+  $listSpecial.Add(($c + ' centavos'))
+}}
+
+$ch0_99 = New-Object System.Speech.Recognition.Choices -ArgumentList (,[string[]]$list0_99.ToArray())
+$ch1_99 = New-Object System.Speech.Recognition.Choices -ArgumentList (,[string[]]$list1_99.ToArray())
+$ch10_99 = New-Object System.Speech.Recognition.Choices -ArgumentList (,[string[]]$list10_99.ToArray())
+$chFrac = New-Object System.Speech.Recognition.Choices -ArgumentList (,[string[]]$listFrac.ToArray())
+$chSpecial = New-Object System.Speech.Recognition.Choices -ArgumentList (,[string[]]$listSpecial.ToArray())
+$chHundreds = New-Object System.Speech.Recognition.Choices(@(
+  'cien','ciento','doscientos','trescientos','cuatrocientos','quinientos','seiscientos','setecientos','ochocientos','novecientos'
+))
+$decSep = New-Object System.Speech.Recognition.Choices(@('punto','coma','con'))
+$amtPrefix = New-Object System.Speech.Recognition.Choices(@(
+  'bote','bote de','pozo','call','col','cal','pagar','igualar','cobran'
+))
+$potPrefix = New-Object System.Speech.Recognition.Choices(@('bote','bote de','pozo'))
+$callPrefix = New-Object System.Speech.Recognition.Choices(@('call','col','cal','pagar','igualar','cobran'))
+
+# 1) Whole 0..99 or implicit cents ("bote doce", "bote dos cincuenta", "call cero cincuenta")
+$gbAmtWholeOrImp = New-Object System.Speech.Recognition.GrammarBuilder
+$gbAmtWholeOrImp.Culture = $culture
+$gbAmtWholeOrImp.Append($amtPrefix)
+$gbAmtWholeOrImp.Append($ch0_99)
+$gbAmtWholeOrImp.Append($ch10_99, 0, 1)
+
+# 2) Hundreds 100..999 ("bote cien", "bote doscientos cincuenta")
+$gbAmtHundreds = New-Object System.Speech.Recognition.GrammarBuilder
+$gbAmtHundreds.Culture = $culture
+$gbAmtHundreds.Append($amtPrefix)
+$gbAmtHundreds.Append($chHundreds)
+$gbAmtHundreds.Append($ch1_99, 0, 1)
+
+# 3) Explicit decimals ("bote dos punto cinco", "bote dos coma cuarenta y cinco", "col uno punto veinte", "bote punto cincuenta")
+$gbAmtDec = New-Object System.Speech.Recognition.GrammarBuilder
+$gbAmtDec.Culture = $culture
+$gbAmtDec.Append($amtPrefix)
+$gbAmtDec.Append($ch0_99, 0, 1)
+$gbAmtDec.Append($decSep)
+$gbAmtDec.Append($chFrac)
+
+# 4) Special phrases ("bote tres y medio", "bote medio", "call gratis", "call cincuenta centavos")
+$gbAmtSpecial = New-Object System.Speech.Recognition.GrammarBuilder
+$gbAmtSpecial.Culture = $culture
+$gbAmtSpecial.Append($amtPrefix)
+$gbAmtSpecial.Append($chSpecial)
+
+# 5) Combined pot + call in one breath ("bote cuatro [y] col dos", "bote cuatro [y] col uno punto cinco", "bote dos cincuenta [y] col uno veinte")
+$gbPair1 = New-Object System.Speech.Recognition.GrammarBuilder
+$gbPair1.Culture = $culture
+$gbPair1.Append($potPrefix)
+$gbPair1.Append($ch0_99)
+$gbPair1.Append($ch10_99, 0, 1)
+$gbPair1.Append($conj, 0, 1)
+$gbPair1.Append($callPrefix)
+$gbPair1.Append($ch0_99)
+$gbPair1.Append($ch10_99, 0, 1)
+
+$gbPair2 = New-Object System.Speech.Recognition.GrammarBuilder
+$gbPair2.Culture = $culture
+$gbPair2.Append($potPrefix)
+$gbPair2.Append($ch0_99)
+$gbPair2.Append($ch10_99, 0, 1)
+$gbPair2.Append($conj, 0, 1)
+$gbPair2.Append($callPrefix)
+$gbPair2.Append($ch0_99)
+$gbPair2.Append($decSep)
+$gbPair2.Append($chFrac)
+
+$gbPair3 = New-Object System.Speech.Recognition.GrammarBuilder
+$gbPair3.Culture = $culture
+$gbPair3.Append($potPrefix)
+$gbPair3.Append($ch0_99)
+$gbPair3.Append($decSep)
+$gbPair3.Append($chFrac)
+$gbPair3.Append($conj, 0, 1)
+$gbPair3.Append($callPrefix)
+$gbPair3.Append($ch0_99)
+$gbPair3.Append($ch10_99, 0, 1)
+
+$gbPair4 = New-Object System.Speech.Recognition.GrammarBuilder
+$gbPair4.Culture = $culture
+$gbPair4.Append($potPrefix)
+$gbPair4.Append($ch0_99)
+$gbPair4.Append($decSep)
+$gbPair4.Append($chFrac)
+$gbPair4.Append($conj, 0, 1)
+$gbPair4.Append($callPrefix)
+$gbPair4.Append($ch0_99)
+$gbPair4.Append($decSep)
+$gbPair4.Append($chFrac)
+
+try {{
+  foreach ($gb in @(
+    $cardUnit, $gb2, $gb3, $gbSuited, $gbComboSuit, $gbPairPlain, $gbPairSuited, $gbCmd,
+    $gbAmtWholeOrImp, $gbAmtHundreds, $gbAmtDec, $gbAmtSpecial,
+    $gbPair1, $gbPair2, $gbPair3, $gbPair4
+  )) {{
+    $engine.LoadGrammar((New-Object System.Speech.Recognition.Grammar($gb)))
+  }}
+}} catch {{
+  Emit-Json @{{ type = 'error'; message = ('Error cargando gramática de voz: ' + $_.Exception.Message) }}
+  $engine.Dispose()
+  exit 1
 }}
 
 $engine.InitialSilenceTimeout = [TimeSpan]::Zero
@@ -299,6 +447,7 @@ class WindowsVoiceListener:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._proc: subprocess.Popen[str] | None = None
+        self._script_path: Path | None = None
         self._use_mic: bool = True
         self._ready_event = threading.Event()
         self._events: deque[dict[str, Any]] = deque(maxlen=160)
@@ -341,7 +490,14 @@ class WindowsVoiceListener:
             self._ready_event.clear()
 
             ps_script = _build_ps_worker_script(parent_pid=os.getpid(), use_mic=use_mic)
-            encoded = base64.b64encode(ps_script.encode("utf-16le")).decode("ascii")
+            script_path = Path(tempfile.gettempdir()) / f"pa_voice_worker_{os.getpid()}.ps1"
+            try:
+                script_path.write_text(ps_script, encoding="utf-8-sig")
+            except OSError as exc:
+                self._error = f"No se pudo preparar el script de voz local: {exc}"
+                return self._status_unlocked()
+
+            self._script_path = script_path
             creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
 
             try:
@@ -354,8 +510,8 @@ class WindowsVoiceListener:
                         "Text",
                         "-ExecutionPolicy",
                         "Bypass",
-                        "-EncodedCommand",
-                        encoded,
+                        "-File",
+                        str(script_path),
                     ],
                     stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE,
@@ -529,14 +685,14 @@ class WindowsVoiceListener:
 
     def _stop_unlocked(self) -> None:
         proc = self._proc
+        script_path = self._script_path
         self._proc = None
+        self._script_path = None
         self._audio_level = 0
         self._hypothesis = ""
-        if proc is None:
-            return
-        if proc.poll() is None:
+        if proc is not None and proc.poll() is None:
             try:
-                if proc.stdin:
+                if proc.stdin and not proc.stdin.closed:
                     proc.stdin.write("QUIT\n")
                     proc.stdin.flush()
             except OSError:
@@ -548,6 +704,16 @@ class WindowsVoiceListener:
                     proc.kill()
                 except OSError:
                     pass
+        if proc is not None and proc.stdin is not None:
+            try:
+                proc.stdin.close()
+            except OSError:
+                pass
+        if script_path is not None:
+            try:
+                script_path.unlink(missing_ok=True)
+            except OSError:
+                pass
 
     def stop(self) -> dict[str, Any]:
         with self._lock:

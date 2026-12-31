@@ -3346,6 +3346,16 @@
       border-color: rgba(96, 165, 250, 0.4);
     }
     .num-pill.eq.is-free .val { color: #60a5fa; }
+    .num-pill.po.is-bad {
+      border-color: rgba(248, 113, 113, 0.48);
+      background: rgba(239, 68, 68, 0.09);
+    }
+    .num-pill.po.is-bad .val { color: #f87171; }
+    .num-pill.po.is-good {
+      border-color: rgba(52, 211, 153, 0.45);
+      background: rgba(16, 185, 129, 0.08);
+    }
+    .num-pill.po.is-good .val { color: #34d399; }
     .cmp-sign {
       width: 28px;
       height: 28px;
@@ -3546,6 +3556,71 @@
       gap: 6px;
     }
     .postflop-action-stack.show { display: grid; }
+    .direct-chips-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+      padding: 5px 8px;
+      border-radius: 9px;
+      background: rgba(15, 23, 42, 0.62);
+      border: 1px solid var(--border);
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+    .direct-chips-bar.is-custom {
+      border-color: rgba(214, 185, 134, 0.62);
+      background: rgba(214, 185, 134, 0.11);
+      color: var(--accent-soft);
+    }
+    .direct-chips-bar .dc-lbl {
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .direct-chips-inputs {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex: 1;
+      justify-content: flex-end;
+    }
+    .dc-box {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: #0b111b;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 2px 6px;
+      font-size: 0.69rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .dc-box.dc-call {
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fde68a;
+    }
+    .dc-box input[type="number"] {
+      width: 64px;
+      padding: 3px 4px;
+      font-size: 0.8rem;
+      font-weight: 800;
+      border: none;
+      background: transparent;
+      color: #ffffff;
+      text-align: right;
+    }
+    .dc-box input[type="number"]:focus {
+      outline: none;
+    }
+    .seat-prefix {
+      font-size: 0.64rem;
+      font-weight: 700;
+      color: var(--subtle);
+      padding: 0 3px 0 5px;
+      align-self: center;
+    }
     .raise-esc-row {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -3634,6 +3709,7 @@
       </div>
       <div class="header-actions">
         <button type="button" id="btnToggleRecord" class="btn-rec" title="Graba tus jugadas estudiadas en la calculadora para contrastarlas contra tus archivos .txt"><span class="rec-dot"></span><span id="btnRecLabel">Grabar sesión</span></button>
+        <button type="button" id="btnQuickMatchTop" style="border-color:rgba(214,185,134,0.65);background:rgba(214,185,134,0.18);color:#f5e1b8;font-weight:800;" title="Busca sola tu última descarga .zip o .txt de GGPoker en Descargas y la empareja con tus jugadas grabadas">⚡ Emparejar GGPoker</button>
         <select id="stackSelect" class="bb-select" title="Tu stack efectivo en ciegas grandes (BB) — evita trampas con stack corto <25 BB">
           <option value="100" selected>Stack: 100 BB</option>
           <option value="50">Stack: 50 BB</option>
@@ -3669,8 +3745,9 @@
       <div class="rec-bar-right">
         <input type="text" id="recNoteInput" class="rec-note-input" placeholder="Nota opcional (ej. dudé si pagar)" maxlength="160" />
         <button type="button" id="btnRecSaveNow" class="btn-primary" style="padding:5px 10px;font-size:0.74rem;">Guardar jugada</button>
+        <button type="button" id="btnRecAutoMatch" style="padding:5px 11px;font-size:0.74rem;border-color:#d6b986;background:rgba(214,185,134,0.22);color:#fff6e0;font-weight:800;" title="Lee directo tu último .zip o .txt descargado de PokerCraft en Descargas sin descomprimir nada">⚡ Emparejar con Descargas (1 clic)</button>
         <button type="button" id="btnRecExportBar" style="padding:5px 9px;font-size:0.74rem;">Exportar sesión</button>
-        <button type="button" id="btnRecGoContrast" style="padding:5px 9px;font-size:0.74rem;border-color:rgba(214,185,134,0.45);color:#ead8b8;">Contrastar con .txt →</button>
+        <button type="button" id="btnRecGoContrast" style="padding:5px 9px;font-size:0.74rem;border-color:rgba(214,185,134,0.45);color:#ead8b8;">Ver Contraste →</button>
       </div>
     </div>
 
@@ -3693,7 +3770,7 @@
             🟢 <b id="voiceStateLbl">Escuchando</b>
             <span class="voice-mic-meter" title="Nivel de tu micrófono en vivo"><span class="voice-mic-fill" id="voiceMicMeterFill"></span></span>
           </span>
-          <span class="voice-heard" id="voiceHeardTxt">Di tus cartas: «As picas, Dama corazones» o «Par de ochos»…</span>
+          <span class="voice-heard" id="voiceHeardTxt">Di tus cartas, «Mano», «Bote 2.50», «Call 1.20» o «2 rivales»…</span>
         </div>
 
         <div class="table-felt">
@@ -3720,11 +3797,11 @@
           <!-- STAGE 2 LOCK BAR (Visible on Flop / Turn / River) -->
           <div class="postflop-lock-bar" id="postflopLockBar">
             <span style="display:inline-flex;align-items:center;gap:6px;">
-              🔒 <b id="lockedPosText">BTN · 6j</b>
+              🔒 <b id="lockedPosText">Asiento BTN</b>
               <button type="button" id="btnUnlockSeat" class="unlock-link">Cambiar asiento</button>
             </span>
-            <div class="pot-est-ctrl visible" id="potEstCtrl" title="Toca una ficha solo si el bote en tu pantalla creció distinto">
-              <span class="pot-est-prefix">Bote:</span>
+            <div class="pot-est-ctrl visible" id="potEstCtrl" title="Toca el bote aproximado que ves en el centro de tu mesa">
+              <span class="pot-est-prefix">Bote mesa:</span>
               <button type="button" class="pot-pill" data-potbb="5">$0.5</button>
               <button type="button" class="pot-pill active" data-potbb="10">$1</button>
               <button type="button" class="pot-pill" data-potbb="20">$2</button>
@@ -3733,15 +3810,16 @@
             </div>
           </div>
 
-          <!-- STAGE 1 ROW A: Position + Direct 4j / 5j / 6j + Auto-Dealer -->
+          <!-- STAGE 1 ROW A: Position + Direct 4 / 5 / 6 + Auto-Dealer -->
           <div class="q-row" id="preflopSeatRow">
             <div class="q-label">
               <span>2. Tu asiento <small id="posShortNote" style="margin-left:5px;">(D en ti — Botón)</small></span>
               <div class="dealer-controls">
-                <div class="seat-quick-pills" id="seatQuickGroup" title="Personas sentadas ahora en tu mesa">
-                  <button type="button" class="seat-q-btn" data-seats="4">4j</button>
-                  <button type="button" class="seat-q-btn" data-seats="5">5j</button>
-                  <button type="button" class="seat-q-btn active" data-seats="6">6j</button>
+                <div class="seat-quick-pills" id="seatQuickGroup" title="Total de asientos ocupados en toda la mesa (4, 5 o 6)">
+                  <span class="seat-prefix">Mesa:</span>
+                  <button type="button" class="seat-q-btn" data-seats="4">4</button>
+                  <button type="button" class="seat-q-btn" data-seats="5">5</button>
+                  <button type="button" class="seat-q-btn active" data-seats="6">6</button>
                 </div>
                 <button type="button" id="btnAutoDealer" class="dealer-auto on" title="Al pulsar Nueva Mano, el Dealer avanza 1 asiento automáticamente">Auto D: ON</button>
                 <button type="button" id="btnMoveDealer" class="dealer-btn" title="Avanzar el botón del Dealer 1 asiento (tecla D)">D →</button>
@@ -3759,15 +3837,15 @@
 
           <!-- STAGE 2 ROW A: Active Opponents in Pot at Your Turn (Hidden in Preflop!) -->
           <div class="q-row" id="postflopOppsRow" style="display:none;">
-            <div class="q-label"><span id="opponentsLabel">2. Rivales vivos en tu turno</span><small>Foto cuando te toca</small></div>
+            <div class="q-label"><span id="opponentsLabel">2. ¿Contra cuántos quedaste jugando?</span><small>Sin contarte a ti</small></div>
             <div class="pill-group" id="opponentsGroup">
-              <button type="button" class="pill active" data-val="1"><span>1 rival</span><span class="sub">Mano a mano</span></button>
-              <button type="button" class="pill" data-val="2"><span>2 rivales</span><span class="sub">Bote de 3</span></button>
-              <button type="button" class="pill" data-val="3"><span>3+ rivales</span><span class="sub">Multibote</span></button>
+              <button type="button" class="pill active" data-val="1"><span>Solo 1 rival</span><span class="sub">Tú vs 1</span></button>
+              <button type="button" class="pill" data-val="2"><span>2 rivales</span><span class="sub">Quedan 3</span></button>
+              <button type="button" class="pill" data-val="3"><span>3+ rivales</span><span class="sub">Quedan 4+</span></button>
             </div>
           </div>
 
-          <!-- ROW B: Betting Action (1:1 Software Buttons + Direct Check-Raise) -->
+          <!-- ROW B: Betting Action (Dollar-first on Flop/Turn/River + Direct Copy Boxes) -->
           <div class="q-row">
             <div class="q-label">
               <span id="actionRowTitle">3. ¿Qué hicieron antes de ti?</span>
@@ -3795,36 +3873,43 @@
 
             <div class="postflop-action-stack" id="postflopActionGroup">
               <div class="pill-group">
-                <button type="button" class="pill bet-zero active" data-preset="post_check" title="Atajo: tecla 1">
-                  <span>Nadie</span>
-                  <span class="sub">$0</span>
+                <button type="button" class="pill bet-zero active" data-preset="post_check" title="Tu botón en la mesa dice CHECK / PASAR (tecla 1)">
+                  <span>Gratis</span>
+                  <span class="sub">Dice Check ($0)</span>
                 </button>
-                <button type="button" class="pill bet-danger" data-preset="post_25" title="Atajo: tecla 2">
-                  <span>25%</span>
-                  <span class="sub">Chica</span>
+                <button type="button" class="pill bet-danger" data-preset="post_25" title="Apuesta chica del rival (tecla 2)">
+                  <span id="post25Main">~$0.15</span>
+                  <span class="sub">Poca</span>
                 </button>
-                <button type="button" class="pill bet-danger" data-preset="post_50" title="Atajo: tecla 3">
-                  <span>50%</span>
+                <button type="button" class="pill bet-danger" data-preset="post_50" title="Apuesta media del rival (tecla 3)">
+                  <span id="post50Main">~$0.30</span>
                   <span class="sub">Media</span>
                 </button>
-                <button type="button" class="pill bet-danger" data-preset="post_75" title="Atajo: tecla 4">
-                  <span>75%</span>
+                <button type="button" class="pill bet-danger" data-preset="post_75" title="Apuesta fuerte del rival (tecla 4)">
+                  <span id="post75Main">~$0.45</span>
                   <span class="sub">Fuerte</span>
                 </button>
-                <button type="button" class="pill bet-danger" data-preset="post_100" title="Atajo: tecla 5">
-                  <span>100%</span>
-                  <span class="sub">Bote</span>
+                <button type="button" class="pill bet-danger" data-preset="post_100" title="Apuesta grande del rival (tecla 5)">
+                  <span id="post100Main">~$0.60</span>
+                  <span class="sub">Grande</span>
                 </button>
               </div>
               <div class="raise-esc-row">
-                <button type="button" class="pill bet-reraise" data-preset="post_raise" title="Atajo: tecla Q">
+                <button type="button" class="pill bet-reraise" data-preset="post_raise" title="Tú apostaste y el rival te subió encima (tecla Q)">
                   <span>⚡ Me resubieron</span>
-                  <span class="sub">Check-Raise / Subida</span>
+                  <span class="sub" id="postRaiseSub">Subida encima</span>
                 </button>
-                <button type="button" class="pill bet-allin" data-preset="post_allin" title="Atajo: tecla A">
+                <button type="button" class="pill bet-allin" data-preset="post_allin" title="El rival metió todas sus fichas (tecla A)">
                   <span>🔥 All-in rival</span>
-                  <span class="sub">Toda la caja</span>
+                  <span class="sub" id="postAllinSub">Toda su caja</span>
                 </button>
+              </div>
+              <div class="direct-chips-bar" id="directChipsBar" title="Sin calcular %: escribe directo lo que dice el Bote y tu botón CALL en la pantalla">
+                <span class="dc-lbl">¿Otro monto? Copia tu mesa:</span>
+                <div class="direct-chips-inputs">
+                  <label class="dc-box"><span id="dcPotLbl">Bote $</span><input type="number" id="quickPotInput" min="0" step="any" inputmode="decimal" value="1.5" /></label>
+                  <label class="dc-box dc-call"><span id="dcBetLbl">CALL $</span><input type="number" id="quickBetInput" min="0" step="any" inputmode="decimal" value="0" /></label>
+                </div>
               </div>
             </div>
           </div>
@@ -4051,15 +4136,18 @@
       </aside>
     </section>
 
-    <!-- HISTORY ANALYZER VIEW (GGPoker / PokerCraft .txt files) -->
+    <!-- HISTORY ANALYZER VIEW (GGPoker / PokerCraft .zip / .txt files) -->
     <section class="history-view" id="historyView">
       <div class="card-panel">
         <div class="dropzone" id="historyDropzone">
           <div class="dz-info">
-            <strong>Importa tus historiales `.txt` de GGPoker / PokerCraft</strong>
-            <span id="dzStatus">Arrastra uno o varios archivos `.txt` aquí, o haz clic en "Elegir archivos .txt" (solo PC, 100% local).</span>
+            <strong>Empareja tu GGPoker / PokerCraft en 1 solo clic (acepta `.zip` directo sin descomprimir)</strong>
+            <span id="dzStatus">Descarga tus manos en PokerCraft y pulsa «⚡ Emparejar última descarga» (o arrastra el `.zip` / `.txt` aquí).</span>
           </div>
           <div class="dz-controls">
+            <button type="button" id="btnAutoImportDownloads" class="btn-primary" style="font-size:0.82rem;padding:9px 15px;">⚡ Emparejar última descarga de GGPoker</button>
+            <input type="file" id="histFileInput" accept=".zip,.txt,.json,application/zip,text/plain,application/json" multiple style="display:none;" />
+            <button type="button" id="btnPickTxt" style="padding:8px 12px;">Elegir .zip o .txt manual</button>
             <select id="histProfileSelect" style="width:auto;">
               <option value="auto" selected>Perfil: Auto (por VPIP real)</option>
               <option value="recreational">Forzar: Pagador / Recreativa</option>
@@ -4067,8 +4155,6 @@
               <option value="maniac">Forzar: Maníaco (Agresivo)</option>
               <option value="standard">Forzar: Normal (GGPoker)</option>
             </select>
-            <input type="file" id="histFileInput" accept=".txt,.json" multiple style="display:none;" />
-            <button type="button" id="btnPickTxt" class="btn-primary">Elegir archivos .txt</button>
           </div>
         </div>
       </div>
@@ -4077,16 +4163,18 @@
       <div class="card-panel contrast-panel" id="contrastPanel">
         <div class="contrast-head">
           <div>
-            <strong style="font-size:0.94rem;font-weight:500;color:#ead8b8;">⚖️ Contraste: Tus Jugadas Grabadas vs. Historial `.txt`</strong>
+            <strong style="font-size:0.94rem;font-weight:500;color:#ead8b8;">⚖️ Contraste: Tus Jugadas Grabadas vs. lo que pasó en GGPoker</strong>
             <div style="font-size:0.74rem;color:var(--muted);" id="contrastStatusLine">
-              Graba tus jugadas en PC o importa una sesión del celular (.json) para cruzarlas con tus .txt.
+              Pulsa «⚡ Emparejar última descarga» arriba para cruzar tus jugadas grabadas con tu último .zip de PokerCraft.
             </div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <select id="contrastDateSelect" class="bb-select" style="display:none;" title="Filtra por sesión/día grabado para no mezclar días viejos"></select>
+            <button type="button" id="btnContrastAutoMatch" class="btn-primary" style="padding:5px 11px;font-size:0.74rem;">⚡ Emparejar Descargas</button>
             <input type="file" id="recImportFileInput" accept=".json,application/json" style="display:none;" />
-            <button type="button" id="btnImportRecJson" class="btn-primary" style="padding:5px 10px;font-size:0.74rem;">Importar sesión (.json)</button>
-            <button type="button" id="btnPasteRecJson" style="padding:5px 9px;font-size:0.74rem;">Pegar sesión del celular</button>
-            <button type="button" id="btnExportRecJson" style="padding:5px 9px;font-size:0.74rem;">Exportar grabadas</button>
+            <button type="button" id="btnImportRecJson" style="padding:5px 9px;font-size:0.74rem;">Importar celular (.json)</button>
+            <button type="button" id="btnPasteRecJson" style="padding:5px 9px;font-size:0.74rem;">Pegar del celular</button>
+            <button type="button" id="btnExportRecJson" style="padding:5px 9px;font-size:0.74rem;">Exportar</button>
             <button type="button" id="btnClearRecorded" class="btn-reset" style="padding:5px 9px;font-size:0.74rem;">Borrar grabadas</button>
           </div>
         </div>
@@ -4103,23 +4191,25 @@
             <div class="ks" id="ctKpiAdherenceSub">0 seguidas • 0 distintas</div>
           </div>
           <div class="kpi-card">
-            <div class="kl">Datos distintos al .txt</div>
+            <div class="kl">Cambió el consejo</div>
             <div class="kv" id="ctKpiDiffs">0</div>
-            <div class="ks" id="ctKpiDiffsSub">0 cambiaron consejo</div>
+            <div class="ks" id="ctKpiDiffsSub">por bote o rivales</div>
           </div>
           <div class="kpi-card">
-            <div class="kl">Solo en tu grabación</div>
+            <div class="kl">Aún sin .txt</div>
             <div class="kv" id="ctKpiUnmatched">0</div>
-            <div class="ks">sin .txt todavía</div>
+            <div class="ks">pendientes de subir</div>
           </div>
         </div>
 
         <div class="contrast-insights" id="contrastInsights" style="display:none;"></div>
         <div class="contrast-filters" id="contrastFilters" style="display:none;">
-          <button type="button" class="pill active" data-ctflt="all">Todas</button>
-          <button type="button" class="pill" data-ctflt="issues">Con diferencias / Cambió consejo</button>
-          <button type="button" class="pill" data-ctflt="pending">Pendientes de .txt</button>
-          <button type="button" class="pill" data-ctflt="clean">Limpias</button>
+          <button type="button" class="pill active" data-ctflt="important" id="ctBtnImportant">🔥 Para revisar</button>
+          <button type="button" class="pill" data-ctflt="deviated" id="ctBtnDeviated">⚠ Hice otra jugada</button>
+          <button type="button" class="pill" data-ctflt="changed" id="ctBtnChanged">🔄 Cambió consejo</button>
+          <button type="button" class="pill" data-ctflt="clean" id="ctBtnClean">✓ Bien jugadas</button>
+          <button type="button" class="pill" data-ctflt="pending" id="ctBtnPending">Pendientes .txt</button>
+          <button type="button" class="pill" data-ctflt="all" id="ctBtnAll">Todas</button>
         </div>
         <div class="contrast-list" id="contrastItemsList"></div>
       </div>
@@ -4591,6 +4681,7 @@
       planBConfirmedStreet: null,
       lastPlanB: null,
       customChips: false,
+      quickPotTouched: false,
       lastStreetCount: 0,
       reqCounter: 0,
       voiceOn: false,
@@ -4608,6 +4699,9 @@
     const btnTogglePcPicker = document.getElementById("btnTogglePcPicker");
     const potInput = document.getElementById("potInput");
     const betInput = document.getElementById("betInput");
+    const quickPotInput = document.getElementById("quickPotInput");
+    const quickBetInput = document.getElementById("quickBetInput");
+    const directChipsBar = document.getElementById("directChipsBar");
     const tableSizeSelect = document.getElementById("tableSizeSelect");
     const rangeSelect = document.getElementById("rangeSelect");
     const bbSelect = document.getElementById("bbSelect");
@@ -4831,6 +4925,18 @@
           : (isMoney ? `Abrir 2.5 BB (${formatMoney(2.5 * bb)})` : "Abrir 2.5 BB");
       document.getElementById("pfRaiseSub").textContent = isMoney ? `~${formatMoney(2.5 * bb)}` : "1 subida";
 
+      const unitSym = isMoney ? "$" : "BB";
+      document.getElementById("dcPotLbl").textContent = `Bote ${unitSym}`;
+      document.getElementById("dcBetLbl").textContent = `CALL ${unitSym}`;
+
+      const fmtApprox = (bbAmt) => `~${formatPotShort(Math.max(0.01, bbAmt))}`;
+      document.getElementById("post25Main").textContent = fmtApprox(computeLivePostflopChipsBB(ACTION_PRESETS.post_25).betBB);
+      document.getElementById("post50Main").textContent = fmtApprox(computeLivePostflopChipsBB(ACTION_PRESETS.post_50).betBB);
+      document.getElementById("post75Main").textContent = fmtApprox(computeLivePostflopChipsBB(ACTION_PRESETS.post_75).betBB);
+      document.getElementById("post100Main").textContent = fmtApprox(computeLivePostflopChipsBB(ACTION_PRESETS.post_100).betBB);
+      document.getElementById("postRaiseSub").textContent = `Subida (${fmtApprox(computeLivePostflopChipsBB(ACTION_PRESETS.post_raise).betBB)})`;
+      document.getElementById("postAllinSub").textContent = `Todo (${fmtApprox(computeLivePostflopChipsBB(ACTION_PRESETS.post_allin).betBB)})`;
+
       const livePotBB = state.manualPotBB != null
         ? state.manualPotBB
         : (parseFloat(potInput.value) || 0) / getEffectiveBB();
@@ -4913,7 +5019,11 @@
     });
 
     function updateFacingRaiseBtn() {}
-    function syncQuickExactInputs() {}
+    function syncQuickExactInputs() {
+      if (quickPotInput) quickPotInput.value = potInput.value;
+      if (quickBetInput) quickBetInput.value = betInput.value;
+      if (directChipsBar) directChipsBar.classList.toggle("is-custom", Boolean(state.customChips));
+    }
 
     function getBoardCount() {
       return state.slots.slice(2).filter(Boolean).length;
@@ -4924,6 +5034,7 @@
       if (!cfg) return;
       state.preset = presetKey;
       state.customChips = false;
+      state.quickPotTouched = false;
       state.overrideBB = null;
       state.forcedPreflopScenario = null;
       state.raiseLevel = cfg.raiseLvl || 0;
@@ -4945,6 +5056,7 @@
       });
       recordCurrentStreetAction();
       updateBetLabels();
+      syncQuickExactInputs();
       if (shouldAdvise) triggerAdvise();
     }
 
@@ -4956,14 +5068,17 @@
       postflopLockBar.classList.toggle("show", isPostflop);
       preflopSeatRow.style.display = (!isPostflop || state.seatUnlockedPostflop) ? "grid" : "none";
       postflopOppsRow.style.display = isPostflop ? "grid" : "none";
-      lockedPosText.textContent = `${state.position} · ${state.seatedPlayers}j`;
+      lockedPosText.textContent = `Asiento ${state.position}`;
       document.getElementById("heroSlotsLabel").textContent = isPostflop ? "Tu Mano 🔒" : "Tu Mano (2)";
       document.getElementById("stageStepTitle").textContent = isPostflop
         ? `1. Mesa (${bc}/5 cartas)`
         : (state.pcPickerMode === "rank" ? "1. Cartas (número → palo)" : "1. Cartas (cuadrícula 52)");
       document.getElementById("actionRowTitle").textContent = isPostflop
-        ? "3. ¿Qué enfrentas ahorita?"
+        ? "3. ¿Cuánto te piden pagar?"
         : "3. ¿Qué hicieron antes de ti?";
+      document.getElementById("actionRowHint").textContent = isPostflop
+        ? "Mira tu botón CALL"
+        : "1 solo clic";
     }
 
     document.getElementById("btnUnlockSeat").addEventListener("click", () => {
@@ -5004,32 +5119,38 @@
         state.heroUnlockedPostflop = false;
       }
 
-      if (!state.customChips) {
-        const enteredNewPostStreet =
-          (prev < 3 && bc >= 3) ||
-          (prev === 3 && bc === 4) ||
-          (prev === 4 && bc === 5);
-        if (enteredNewPostStreet) {
-          if (typeof autoRecordPendingSpot === "function") autoRecordPendingSpot();
-          state.planBConfirmedStreet = null;
-          if (prev < 3 && bc >= 3) {
-            setOpponentsCount(1);
+      const enteredNewPostStreet =
+        (prev < 3 && bc >= 3) ||
+        (prev === 3 && bc === 4) ||
+        (prev === 4 && bc === 5);
+
+      if (enteredNewPostStreet) {
+        if (typeof autoRecordPendingSpot === "function") autoRecordPendingSpot();
+        state.planBConfirmedStreet = null;
+        if (state.customChips && prev >= 3) {
+          const prevPot = Math.max(0, parseFloat(potInput.value) || 0);
+          const prevBet = Math.max(0, parseFloat(betInput.value) || 0);
+          if (prevPot > 0) {
+            state.manualPotBB = (prevPot + prevBet) / getEffectiveBB();
+            state.potScale = 1.0;
           }
-          if (state.manualPotBB != null && prev >= 3) {
-            const prevKey = prev === 3 ? "FLOP" : "TURN";
-            const effPrev = state.streetBetRatio[prevKey] > 0
-              ? state.streetBetRatio[prevKey]
-              : (state.heroSuggestedBetFrac[prevKey] || 0);
-            if (effPrev > 0) state.manualPotBB *= 1 + (1 + state.numOpponents) * effPrev;
-          }
-          applyPreset("post_check", false);
-        } else if (!isPostflop && prev >= 3) {
-          applyPreset(state.streetMemory.PREFLOP || "pf_open", false);
-        } else {
-          updateBetLabels();
+          state.customChips = false;
+          state.quickPotTouched = false;
+        } else if (!state.customChips && state.manualPotBB != null && prev >= 3) {
+          const prevKey = prev === 3 ? "FLOP" : "TURN";
+          const effPrev = state.streetBetRatio[prevKey] > 0
+            ? state.streetBetRatio[prevKey]
+            : (state.heroSuggestedBetFrac[prevKey] || 0);
+          if (effPrev > 0) state.manualPotBB *= 1 + (1 + state.numOpponents) * effPrev;
         }
+        state.customChips = false;
+        state.quickPotTouched = false;
+        applyPreset("post_check", false);
+      } else if (!state.customChips && !isPostflop && prev >= 3) {
+        applyPreset(state.streetMemory.PREFLOP || "pf_open", false);
       } else {
         updateBetLabels();
+        syncQuickExactInputs();
       }
       state.lastStreetCount = bc;
       updateStageVisibility();
@@ -5117,6 +5238,7 @@
       state.pendingRank = null;
       state.activeSlot = state.slots[0] && state.slots[1] ? 2 : nextEmptySlot(0);
       clearAllMemory();
+      setOpponentsCount(1);
       applyPreset("pf_open", false);
       refreshAll();
     }
@@ -5331,8 +5453,8 @@
         b.classList.toggle("active", b.dataset.val === state.position);
       });
       const warn = state.seatedPlayers <= 4 ? " ⚠️ mesa corta" : "";
-      document.getElementById("posShortNote").textContent = `(${seat.note}${warn})`;
-      lockedPosText.textContent = `${state.position} · ${state.seatedPlayers}j`;
+      document.getElementById("posShortNote").textContent = `(${seat.note.replace(/\s*•\s*\dj$/, "")}${warn})`;
+      lockedPosText.textContent = `Asiento ${state.position}`;
       if (!state.customChips && getBoardCount() >= 3) {
         applyPreset(state.preset, shouldAdvise);
         return;
@@ -5377,14 +5499,15 @@
     potPillBtns.forEach((btn) => {
       btn.addEventListener("click", () => {
         const clickedBB = parseFloat(btn.dataset.potbb);
-        if (state.manualPotBB != null && Math.abs(state.manualPotBB - clickedBB) < 0.01) {
+        if (state.manualPotBB != null && Math.abs(state.manualPotBB - clickedBB) < 0.01 && !state.customChips) {
           state.manualPotBB = null;
         } else {
           state.manualPotBB = clickedBB;
         }
         state.potScale = 1.0;
-        if (!state.customChips) applyPreset(state.preset, true);
-        else updateBetLabels();
+        state.customChips = false;
+        state.quickPotTouched = false;
+        applyPreset(state.preset, true);
       });
     });
 
@@ -5435,18 +5558,51 @@
       btn.addEventListener("click", () => applyPreset(btn.dataset.preset, true));
     });
 
-    function onCustomChipChange() {
+    function onCustomChipChange(syncQuick = true) {
       state.customChips = true;
       document.getElementById("advStatus").textContent = "Bote exacto";
       document.querySelectorAll("#preflopActionGroup .pill, #postflopActionGroup .pill").forEach((b) => {
         b.classList.remove("active");
       });
+      if (directChipsBar) directChipsBar.classList.add("is-custom");
+      if (syncQuick) {
+        if (quickPotInput) quickPotInput.value = potInput.value;
+        if (quickBetInput) quickBetInput.value = betInput.value;
+      }
       recordCurrentStreetAction();
       triggerAdvise();
     }
 
-    potInput.addEventListener("input", onCustomChipChange);
-    betInput.addEventListener("input", onCustomChipChange);
+    potInput.addEventListener("input", () => {
+      state.quickPotTouched = true;
+      onCustomChipChange(true);
+    });
+    betInput.addEventListener("input", () => onCustomChipChange(true));
+
+    quickPotInput.addEventListener("input", () => {
+      state.quickPotTouched = true;
+      potInput.value = quickPotInput.value;
+      onCustomChipChange(false);
+    });
+    quickBetInput.addEventListener("input", () => {
+      const newBet = Math.max(0, parseFloat(quickBetInput.value) || 0);
+      betInput.value = quickBetInput.value;
+      if (!state.quickPotTouched) {
+        const basePotBB = state.manualPotBB != null
+          ? Math.max(1.5, state.manualPotBB * state.potScale)
+          : estimateStreetEntryPotBB(Math.max(3, getBoardCount()));
+        const autoPot = roundChip(basePotBB * getEffectiveBB() + newBet);
+        potInput.value = autoPot;
+        quickPotInput.value = autoPot;
+      } else {
+        const curPot = Math.max(0, parseFloat(quickPotInput.value) || 0);
+        if (curPot < newBet) {
+          potInput.value = newBet;
+          quickPotInput.value = newBet;
+        }
+      }
+      onCustomChipChange(false);
+    });
     tableSizeSelect.addEventListener("change", () => {
       const nextSeats = tableSizeSelect.value === "9-max"
         ? Math.max(7, state.seatedPlayers)
@@ -5569,7 +5725,7 @@
       const boardCards = state.slots.slice(2).filter(Boolean);
 
       if (heroCards.length < 2) {
-        setBanner(`Asiento ${state.position} (${state.seatedPlayers}j) · Elige ${2 - heroCards.length} carta(s) más o usa 🎙️ Voz.`);
+        setBanner(`Asiento ${state.position} · Elige ${2 - heroCards.length} carta(s) más o usa 🎙️ Voz.`);
         return;
       }
       if (boardCards.length === 1 || boardCards.length === 2) {
@@ -5736,7 +5892,7 @@
       const bo = data.button_order || {};
       const pb = data.plan_b;
       const phrase = (bo.spoken_short_es || data.action) + (pb && pb.spoken_es ? `. ${pb.spoken_es}` : "");
-      const sig = `${data.street}|${data.position}|${state.slots.join(",")}|${state.preset}|${phrase}`;
+      const sig = `${data.street}|${data.position}|${state.numOpponents}|${state.slots.join(",")}|${potInput.value}|${betInput.value}|${phrase}`;
       if (sig === state.lastSpokenSig) return;
       state.lastSpokenSig = sig;
       speakPhraseOutLoud(phrase);
@@ -5747,7 +5903,14 @@
       const heroBox = document.getElementById("verdictHero");
       heroBox.className = `verdict-hero action-${data.action}`;
 
-      document.getElementById("streetLabel").textContent = `${data.street} • ${data.position} (${state.seatedPlayers}j)`;
+      if (data.street === "PREFLOP") {
+        document.getElementById("streetLabel").textContent = `PREFLOP • Asiento ${data.position}`;
+      } else {
+        const oppTxt = state.numOpponents === 1
+          ? "Contra 1 rival"
+          : (state.numOpponents === 2 ? "Contra 2 rivales" : "Contra 3+ rivales");
+        document.getElementById("streetLabel").textContent = `${data.street} • ${data.position} • ${oppTxt}`;
+      }
 
       const betVal = Math.max(0, parseFloat(betInput.value) || 0);
       const plain = buildPlainOrder(data, betVal);
@@ -5772,35 +5935,76 @@
       const poNum = Math.round(data.pot_odds * 100);
       const eqPct = String(eqNum);
       const poPct = String(poNum);
-      const isFree = data.pot_odds === 0;
-      const isDirectGood = !isFree && data.equity >= data.pot_odds;
-      const isDrawGood = !isFree && !isDirectGood && (data.equity + (data.implied_odds_bonus || 0) >= data.pot_odds);
-      const isBad = !isFree && !isDirectGood && !isDrawGood;
+      const isPfOpenNotBB = data.street === "PREFLOP" && data.pot_odds === 0 && data.position !== "BB";
+      const isFree = data.pot_odds === 0 && !isPfOpenNotBB;
+      const isEngineFold = data.action === "FOLD";
+      const isDirectGood = !isFree && !isPfOpenNotBB && !isEngineFold && data.equity >= data.pot_odds;
+      const isDrawGood = !isFree && !isPfOpenNotBB && !isEngineFold && !isDirectGood && (data.equity + (data.implied_odds_bonus || 0) >= data.pot_odds);
+      const isBad = !isFree && !isPfOpenNotBB && (isEngineFold || (!isDirectGood && !isDrawGood));
 
       const cmpTitle = document.getElementById("cmpTitle");
       const eqPillBox = document.getElementById("eqPillBox");
+      const poPillBox = document.getElementById("poPillBox");
       const cmpSign = document.getElementById("cmpSignBadge");
       const eqBar = document.getElementById("equityBar");
       const shortfallBar = document.getElementById("shortfallBar");
       const poMarker = document.getElementById("potOddsMarker");
       const poFlagWrap = document.getElementById("potOddsFlagWrap");
       const poFlag = document.getElementById("potOddsFlag");
+      const openOrBetTxt = (formatQuickSize(data) || (data.button_order && data.button_order.button_label_es) || "2.5 BB").replace(/^→\s*/, "");
 
       document.getElementById("equityVal").textContent = `${eqPct}%`;
-      document.getElementById("equitySub").textContent = "con tus cartas hoy";
+      document.getElementById("equitySub").textContent = isPfOpenNotBB ? "contra 1 mano al azar" : "con tus cartas hoy";
+      poPillBox.className = "num-pill po";
 
-      if (isFree) {
-        cmpTitle.textContent = "NADIE APOSTÓ — VER CARTA ES GRATIS";
-        eqPillBox.className = "num-pill eq is-free";
-        cmpSign.className = "cmp-sign is-free";
-        cmpSign.textContent = "$0";
-        document.getElementById("potOddsLbl").textContent = "Costo por Seguir";
-        document.getElementById("potOddsVal").textContent = "GRATIS";
-        document.getElementById("potOddsSub").textContent = "nadie apostó ($0)";
-        eqBar.className = "bar-fill is-free";
+      if (isPfOpenNotBB) {
         poFlagWrap.classList.remove("show");
         poMarker.style.display = "none";
         shortfallBar.style.display = "none";
+        if (data.action === "FOLD") {
+          cmpTitle.textContent = "¿CONVIENE ENTRAR A LA MANO?";
+          eqPillBox.className = "num-pill eq is-bad";
+          poPillBox.className = "num-pill po is-bad";
+          cmpSign.className = "cmp-sign is-bad";
+          cmpSign.textContent = "✗";
+          document.getElementById("potOddsLbl").textContent = `Entrar en ${data.position}`;
+          document.getElementById("potOddsVal").textContent = "NO VALE";
+          document.getElementById("potOddsSub").textContent = "entrar no es gratis";
+          eqBar.className = "bar-fill is-bad";
+        } else {
+          cmpTitle.textContent = "NADIE SUBIÓ — CONVIENE ABRIR";
+          eqPillBox.className = "num-pill eq is-good";
+          poPillBox.className = "num-pill po is-good";
+          cmpSign.className = "cmp-sign is-good";
+          cmpSign.textContent = "✓";
+          document.getElementById("potOddsLbl").textContent = "Entrar Subiendo";
+          document.getElementById("potOddsVal").textContent = openOrBetTxt;
+          document.getElementById("potOddsSub").textContent = "nadie subió antes";
+          eqBar.className = "bar-fill";
+        }
+      } else if (isFree) {
+        poFlagWrap.classList.remove("show");
+        poMarker.style.display = "none";
+        shortfallBar.style.display = "none";
+        if (data.action === "RAISE") {
+          cmpTitle.textContent = "NADIE APOSTÓ — TE TOCA COBRAR";
+          eqPillBox.className = "num-pill eq is-good";
+          cmpSign.className = "cmp-sign is-good";
+          cmpSign.textContent = "✓";
+          document.getElementById("potOddsLbl").textContent = "Te Cobran Hoy";
+          document.getElementById("potOddsVal").textContent = "$0";
+          document.getElementById("potOddsSub").textContent = "nadie apostó antes";
+          eqBar.className = "bar-fill";
+        } else {
+          cmpTitle.textContent = "NADIE APOSTÓ — VER CARTA ES GRATIS";
+          eqPillBox.className = "num-pill eq is-free";
+          cmpSign.className = "cmp-sign is-free";
+          cmpSign.textContent = "$0";
+          document.getElementById("potOddsLbl").textContent = "Costo por Seguir";
+          document.getElementById("potOddsVal").textContent = "GRATIS";
+          document.getElementById("potOddsSub").textContent = "nadie apostó ($0)";
+          eqBar.className = "bar-fill is-free";
+        }
       } else {
         cmpTitle.textContent = "¿CONVIENE IGUALAR SU APUESTA?";
         document.getElementById("potOddsLbl").textContent = "Chance que te Exige";
@@ -5816,7 +6020,7 @@
         if (isBad) {
           eqPillBox.className = "num-pill eq is-bad";
           cmpSign.className = "cmp-sign is-bad";
-          cmpSign.textContent = "<";
+          cmpSign.textContent = eqNum < poNum ? "<" : "✗";
           eqBar.className = "bar-fill is-bad";
           const eqW = Math.min(100, Math.max(0, data.equity * 100));
           const poW = Math.min(100, Math.max(0, data.pot_odds * 100));
@@ -5840,8 +6044,21 @@
 
       const chip = document.getElementById("barSummary");
       chip.className = "verdict-chip";
-      if (isFree) {
-        chip.textContent = `🆓 Pasar es gratis ($0): nadie te exige mínimo para quedarte (tienes ${eqPct}% de chance)`;
+      if (isPfOpenNotBB) {
+        if (data.action === "FOLD") {
+          chip.classList.add("bad");
+          chip.textContent = `✗ En ${data.position} NO puedes pasar gratis: entrar cuesta fichas y esta mano pierde dinero`;
+        } else {
+          chip.classList.add("good");
+          chip.textContent = `✓ Buena mano en ${data.position}: entra subiendo ${openOrBetTxt} (no entres solo pagando la ciega)`;
+        }
+      } else if (isFree) {
+        if (data.action === "RAISE") {
+          chip.classList.add("good");
+          chip.textContent = `✓ Nadie apostó ($0) y llevas ventaja (${eqPct}%): apuesta ${openOrBetTxt} para no regalar carta`;
+        } else {
+          chip.textContent = `🆓 Pasar es gratis ($0): mira la siguiente carta sin pagar nada (tienes ${eqPct}% de chance)`;
+        }
       } else if (isDirectGood) {
         const diff = Math.max(0, eqNum - poNum);
         chip.classList.add("good");
@@ -5850,9 +6067,14 @@
         chip.classList.add("good");
         chip.textContent = `✓ Hoy tienes ${eqPct}% (exige ${poPct}%), pero conviene pagar: si pega tu proyecto ganas muchas más fichas`;
       } else {
-        const diff = Math.max(1, poNum - eqNum);
         chip.classList.add("bad");
-        chip.textContent = `✗ No pagues: solo tienes ${eqPct}% de chance y su apuesta te exige ${poPct}% (te falta ${diff}%)`;
+        if (eqNum >= poNum) {
+          const vsMulti = state.numOpponents >= 2 ? ` contra ${state.numOpponents} rivales` : "";
+          chip.textContent = `✗ No pagues: aunque tu chance bruto es ${eqPct}%, tu mano es frágil${vsMulti} y pierdes fichas al pagar`;
+        } else {
+          const diff = Math.max(1, poNum - eqNum);
+          chip.textContent = `✗ No pagues: solo tienes ${eqPct}% de chance y su apuesta te exige ${poPct}% (te falta ${diff}%)`;
+        }
       }
 
       if (data.memory_summary && !rangeSelect.value) {
@@ -5949,60 +6171,269 @@
       trebol: "c", treboles: "c", flor: "c", flores: "c", verde: "c",
     };
     const _PC_FILLERS = new Set(["de", "del", "con", "y", "el", "la", "los", "las"]);
+    const _PC_UNITS = {
+      cero: 0, un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4,
+      cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9,
+    };
+    const _PC_10_29 = {
+      diez: 10, dies: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15,
+      dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19,
+      veinte: 20, veintiun: 21, veintiuno: 21, veintidos: 22, veintitres: 23,
+      veinticuatro: 24, veinticinco: 25, veintiseis: 26, veintisiete: 27,
+      veintiocho: 28, veintinueve: 29,
+    };
+    const _PC_TENS = {
+      treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60,
+      setenta: 70, ochenta: 80, noventa: 90,
+    };
+    const _PC_HUNDREDS = {
+      cien: 100, ciento: 100, doscientos: 200, trescientos: 300, cuatrocientos: 400,
+      quinientos: 500, seiscientos: 600, setecientos: 700, ochocientos: 800, novecientos: 900,
+    };
+    const _PC_POT_TRIGGERS = new Set(["bote", "pozo"]);
+    const _PC_CALL_TRIGGERS = new Set(["call", "col", "cal", "pagar", "pago", "igualar", "cobran", "piden"]);
+    const _PC_AMT_SKIP = new Set(["de", "del", "en", "a", "es", "son"]);
+    const _PC_CURRENCY_WORDS = new Set(["dolar", "dolares", "ficha", "fichas"]);
+
+    function _pcIsVoiceCardStart(tokens, idx) {
+      if (idx >= tokens.length) return false;
+      if (!_PC_VOICE_RANK[tokens[idx]]) return false;
+      const n1 = tokens[idx + 1] || "";
+      const n2 = tokens[idx + 2] || "";
+      if (_PC_VOICE_SUIT[n1]) return true;
+      if ((n1 === "de" || n1 === "del") && _PC_VOICE_SUIT[n2]) return true;
+      return false;
+    }
+
+    function _pcReadSub100(tokens, idx) {
+      if (idx >= tokens.length || _pcIsVoiceCardStart(tokens, idx)) return null;
+      const tk = tokens[idx];
+      if (/^\d+$/.test(tk)) {
+        const v = parseInt(tk, 10);
+        return v <= 99 ? { val: v, next: idx + 1 } : null;
+      }
+      if (Object.prototype.hasOwnProperty.call(_PC_UNITS, tk)) return { val: _PC_UNITS[tk], next: idx + 1 };
+      if (Object.prototype.hasOwnProperty.call(_PC_10_29, tk)) return { val: _PC_10_29[tk], next: idx + 1 };
+      if (Object.prototype.hasOwnProperty.call(_PC_TENS, tk)) {
+        let val = _PC_TENS[tk];
+        let next = idx + 1;
+        if (
+          tokens[next] === "y" &&
+          next + 1 < tokens.length &&
+          !_pcIsVoiceCardStart(tokens, next + 1) &&
+          Object.prototype.hasOwnProperty.call(_PC_UNITS, tokens[next + 1]) &&
+          _PC_UNITS[tokens[next + 1]] > 0
+        ) {
+          val += _PC_UNITS[tokens[next + 1]];
+          next += 2;
+        }
+        return { val, next };
+      }
+      return null;
+    }
+
+    function _pcReadWholeInt(tokens, idx) {
+      if (idx >= tokens.length || _pcIsVoiceCardStart(tokens, idx)) return null;
+      const tk = tokens[idx];
+      if (/^\d+\.\d+$/.test(tk)) return { val: parseFloat(tk), next: idx + 1, isLiteralFloat: true, hadHundreds: false };
+      if (/^\d+$/.test(tk)) {
+        const v = parseInt(tk, 10);
+        return { val: v, next: idx + 1, isLiteralFloat: false, hadHundreds: v >= 100 };
+      }
+      let total = 0, cur = idx, matched = false, hadHundreds = false;
+      if (tokens[cur] === "mil") {
+        total += 1000; cur++; matched = true; hadHundreds = true;
+      } else if (Object.prototype.hasOwnProperty.call(_PC_UNITS, tokens[cur]) && _PC_UNITS[tokens[cur]] > 0 && tokens[cur + 1] === "mil") {
+        total += _PC_UNITS[tokens[cur]] * 1000; cur += 2; matched = true; hadHundreds = true;
+      }
+      if (cur < tokens.length && !_pcIsVoiceCardStart(tokens, cur) && Object.prototype.hasOwnProperty.call(_PC_HUNDREDS, tokens[cur])) {
+        total += _PC_HUNDREDS[tokens[cur]]; cur++; matched = true; hadHundreds = true;
+      }
+      const sub = _pcReadSub100(tokens, cur);
+      if (sub && (!matched || sub.val > 0)) {
+        total += sub.val; cur = sub.next; matched = true;
+      }
+      return matched ? { val: total, next: cur, isLiteralFloat: false, hadHundreds } : null;
+    }
+
+    function _pcReadSingleDigit(tokens, idx) {
+      if (idx >= tokens.length || _pcIsVoiceCardStart(tokens, idx)) return null;
+      const tk = tokens[idx];
+      if (Object.prototype.hasOwnProperty.call(_PC_UNITS, tk)) return _PC_UNITS[tk];
+      if (/^\d$/.test(tk)) return parseInt(tk, 10);
+      return null;
+    }
+
+    function _pcReadDecimalFrac(tokens, idx) {
+      if (idx >= tokens.length || _pcIsVoiceCardStart(tokens, idx)) return null;
+      const tk = tokens[idx];
+      if (/^\d+$/.test(tk)) return { frac: parseFloat("0." + tk), next: idx + 1 };
+      const d0 = _pcReadSingleDigit(tokens, idx);
+      if (d0 !== null) {
+        const d1 = _pcReadSingleDigit(tokens, idx + 1);
+        if (d0 === 0 || d1 !== null) {
+          if (d0 === 0 && d1 === null) {
+            const subAfterZero = _pcReadSub100(tokens, idx + 1);
+            if (subAfterZero && subAfterZero.val >= 10) {
+              return { frac: parseFloat("0.0" + String(subAfterZero.val)), next: subAfterZero.next };
+            }
+          }
+          let s = String(d0), p = idx + 1;
+          while (s.length < 3) {
+            const dn = _pcReadSingleDigit(tokens, p);
+            if (dn === null) break;
+            s += String(dn); p++;
+          }
+          return { frac: parseFloat("0." + s), next: p };
+        }
+        return { frac: d0 / 10, next: idx + 1 };
+      }
+      const sub = _pcReadSub100(tokens, idx);
+      return sub ? { frac: sub.val / 100, next: sub.next } : null;
+    }
+
+    function _pcParseAmountAfterKw(tokens, afterKwIdx, allowFreeWord) {
+      let p = afterKwIdx;
+      while (p < tokens.length && _PC_AMT_SKIP.has(tokens[p])) p++;
+      if (p >= tokens.length) return null;
+      if (allowFreeWord && (tokens[p] === "gratis" || tokens[p] === "nada")) return { val: 0, next: p + 1 };
+      if (tokens[p] === "medio" || tokens[p] === "media") {
+        let nx = p + 1;
+        if (_PC_CURRENCY_WORDS.has(tokens[nx])) nx++;
+        return { val: 0.5, next: nx };
+      }
+      if (tokens[p] === "punto" || tokens[p] === "coma") {
+        const df = _pcReadDecimalFrac(tokens, p + 1);
+        return df ? { val: Math.round(df.frac * 1000) / 1000, next: df.next } : null;
+      }
+      const whole = _pcReadWholeInt(tokens, p);
+      if (!whole) return null;
+      let val = whole.val, cur = whole.next;
+      if (_PC_CURRENCY_WORDS.has(tokens[cur])) cur++;
+      if (tokens[cur] === "centavos" || tokens[cur] === "centavo") {
+        return { val: Math.round((val / 100) * 1000) / 1000, next: cur + 1 };
+      }
+      if (!whole.isLiteralFloat) {
+        if (tokens[cur] === "y" && (tokens[cur + 1] === "medio" || tokens[cur + 1] === "media")) {
+          val += 0.5; cur += 2;
+        } else if (tokens[cur] === "punto" || tokens[cur] === "coma" || tokens[cur] === "con") {
+          const df = _pcReadDecimalFrac(tokens, cur + 1);
+          if (df) { val += df.frac; cur = df.next; }
+        } else if (!whole.hadHundreds && val < 100) {
+          const subCents = _pcReadSub100(tokens, cur);
+          if (subCents && subCents.val >= 10 && subCents.val <= 99) {
+            val += subCents.val / 100; cur = subCents.next;
+          } else if (val === 0 && subCents && subCents.val >= 1 && subCents.val <= 9) {
+            const df0 = _pcReadDecimalFrac(tokens, cur);
+            if (df0) { val += df0.frac; cur = df0.next; }
+          }
+        }
+      }
+      if (_PC_CURRENCY_WORDS.has(tokens[cur])) cur++;
+      return { val: Math.round(val * 1000) / 1000, next: cur };
+    }
 
     function parsePcVoiceCommand(rawText) {
       const clean = String(rawText || "")
         .toLowerCase()
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "")
-        .replace(/[^a-z0-9%]+/g, " ")
+        .replace(/(\d)[.,](\d)/g, "$1.$2")
+        .replace(/[^a-z0-9%.]+/g, " ")
+        .replace(/\s*\.\s*/g, (m, off, s) => (/\d/.test(s[off - 1] || "") && /\d/.test(s[off + m.length] || "") ? "." : " "))
+        .replace(/\s+/g, " ")
         .trim();
       const out = {
         raw: rawText || "", clean,
         resetHand: false, passHand: false, clearBoard: false, undoCard: false,
-        seats: null, position: null, opponents: null, actionIntent: null, profile: null,
-        autoPairRank: null, autoCombo: null, cards: []
+        seats: null, position: null, opponents: null, potAmount: null, callAmount: null,
+        actionIntent: null, profile: null, autoPairRank: null, autoCombo: null, cards: []
       };
       if (!clean) return out;
-      if (/\b(nueva|otra mano|mano nueva|reiniciar)\b/.test(clean)) out.resetHand = true;
+      const cleanNoHeadsUp = clean.replace(/\bmano a mano\b/g, "heads_up");
+      if (/\b(mano|nueva|otra mano|mano nueva|reiniciar)\b/.test(cleanNoHeadsUp) && !/\bsiguiente mano\b/.test(cleanNoHeadsUp)) {
+        out.resetHand = true;
+      }
       if (/\b(paso|pase|siguiente mano|foldee|me retire)\b/.test(clean)) out.passHand = true;
       if (/\b(limpiar mesa|limpia mesa|borrar mesa)\b/.test(clean)) out.clearBoard = true;
       if (!out.clearBoard && !/\bborrar memoria\b/.test(clean) && /\b(borrar ultima|borrar carta|quitar carta|borrar|atras|deshacer)\b/.test(clean)) {
         out.undoCard = true;
       }
 
-      const mSeats = clean.match(/\b(?:mesa de |somos |hay )?(4|5|6|cuatro|cinco|seis)\s+(?:jugadores|personas)\b/) ||
-                     clean.match(/\bmesa de\s+(4|5|6|cuatro|cinco|seis)\b/);
+      const rawTokens = clean.split(/\s+/).filter(Boolean);
+      const consumed = new Array(rawTokens.length).fill(false);
+      for (let ti = 0; ti < rawTokens.length; ti++) {
+        if (consumed[ti]) continue;
+        const w = rawTokens[ti];
+        if (_PC_POT_TRIGGERS.has(w) && rawTokens[ti + 1] !== "entero") {
+          const parsedPot = _pcParseAmountAfterKw(rawTokens, ti + 1, false);
+          if (parsedPot) {
+            out.potAmount = parsedPot.val;
+            for (let c = ti; c < parsedPot.next; c++) consumed[c] = true;
+            if (rawTokens[parsedPot.next] === "y" && _PC_CALL_TRIGGERS.has(rawTokens[parsedPot.next + 1])) consumed[parsedPot.next] = true;
+            ti = parsedPot.next - 1;
+            continue;
+          }
+        }
+        if (_PC_CALL_TRIGGERS.has(w)) {
+          const parsedCall = _pcParseAmountAfterKw(rawTokens, ti + 1, true);
+          if (parsedCall) {
+            out.callAmount = parsedCall.val;
+            for (let c = ti; c < parsedCall.next; c++) consumed[c] = true;
+            if (rawTokens[parsedCall.next] === "y" && _PC_POT_TRIGGERS.has(rawTokens[parsedCall.next + 1])) consumed[parsedCall.next] = true;
+            ti = parsedCall.next - 1;
+            continue;
+          }
+        }
+      }
+
+      const remTokens = rawTokens.filter((_, idx) => !consumed[idx]);
+      const remClean = remTokens.join(" ");
+
+      if (
+        /\b(un rival|1 rival|solo un rival|uno rival|mano a mano|uno contra uno|rival 1|rival uno|rivales 1|rivales uno|queda uno|queda 1|quedan uno|quedan 1|queda un rival|contra uno|contra 1|contra un rival|quedamos dos|quedamos 2)\b/.test(remClean)
+      ) {
+        out.opponents = 1;
+      } else if (
+        /\b(dos rivales|2 rivales|rival 2|rival dos|rivales 2|rivales dos|quedan dos|quedan 2|quedan dos rivales|quedan 2 rivales|contra dos|contra 2|contra dos rivales|quedamos tres|quedamos 3)\b/.test(remClean)
+      ) {
+        out.opponents = 2;
+      } else if (
+        /\b(tres rivales|3 rivales|cuatro rivales|4 rivales|cinco rivales|5 rivales|varios rivales|multibote|rival 3|rival tres|rivales 3|rivales tres|rivales 4|rivales cuatro|rivales 5|rivales cinco|quedan tres|quedan 3|quedan cuatro|quedan 4|quedan cinco|quedan 5|quedan tres rivales|quedan cuatro rivales|contra tres|contra 3|contra cuatro|contra 4|quedamos cuatro|quedamos 4|quedamos cinco)\b/.test(remClean)
+      ) {
+        out.opponents = 3;
+      }
+
+      const cleanForSeats = remClean.replace(/\b(?:quedan|quedamos|contra)\s+(?:4|5|6|cuatro|cinco|seis)\s+(?:jugadores|personas)\b/g, "");
+      const mSeats = cleanForSeats.match(/\b(?:mesa de |somos |hay )?(4|5|6|cuatro|cinco|seis)\s+(?:jugadores|personas)\b/) ||
+                     cleanForSeats.match(/\bmesa de\s+(4|5|6|cuatro|cinco|seis)\b/);
       if (mSeats) {
         const w = mSeats[1];
         out.seats = w === "4" || w === "cuatro" ? 4 : w === "5" || w === "cinco" ? 5 : 6;
       }
-      if (/\b(un rival|1 rival|mano a mano|uno contra uno)\b/.test(clean)) out.opponents = 1;
-      else if (/\b(dos rivales|2 rivales)\b/.test(clean)) out.opponents = 2;
-      else if (/\b(tres rivales|3 rivales|cuatro rivales|varios rivales|multibote)\b/.test(clean)) out.opponents = 3;
 
-      if (/\b(antes del boton|antes de d|corte|cutoff|\bco\b)\b/.test(clean)) out.position = "CO";
-      else if (/\b(boton|dealer|\bbtn\b)\b/.test(clean)) out.position = "BTN";
-      else if (/\b(ciega grande|\bbb\b)\b/.test(clean)) out.position = "BB";
-      else if (/\b(ciega chica|ciega pequena|\bsb\b)\b/.test(clean)) out.position = "SB";
-      else if (/\b(posicion media|asiento medio|\bmedio\b|\bmp\b)\b/.test(clean)) out.position = "MP";
-      else if (/\b(primero en hablar|\bprimero\b|\butg\b)\b/.test(clean)) out.position = "UTG";
+      if (/\b(antes del boton|antes de d|corte|cutoff|\bco\b)\b/.test(remClean)) out.position = "CO";
+      else if (/\b(boton|dealer|\bbtn\b)\b/.test(remClean)) out.position = "BTN";
+      else if (/\b(ciega grande|\bbb\b)\b/.test(remClean)) out.position = "BB";
+      else if (/\b(ciega chica|ciega pequena|\bsb\b)\b/.test(remClean)) out.position = "SB";
+      else if (/\b(posicion media|asiento medio|\bmedio\b|\bmp\b)\b/.test(remClean)) out.position = "MP";
+      else if (/\b(primero en hablar|\bprimero\b|\butg\b)\b/.test(remClean)) out.position = "UTG";
 
-      if (/\b(rival pagador|pagador|fish)\b/.test(clean)) out.profile = "recreational";
-      else if (/\b(rival loco|maniaco|loco)\b/.test(clean)) out.profile = "maniac";
-      else if (/\b(rival cerrado|cerrado|nit)\b/.test(clean)) out.profile = "nit";
-      else if (/\b(rival normal)\b/.test(clean)) out.profile = "standard";
+      if (/\b(rival pagador|pagador|fish)\b/.test(remClean)) out.profile = "recreational";
+      else if (/\b(rival loco|maniaco|loco)\b/.test(remClean)) out.profile = "maniac";
+      else if (/\b(rival cerrado|cerrado|nit)\b/.test(remClean)) out.profile = "nit";
+      else if (/\b(rival normal)\b/.test(remClean)) out.profile = "standard";
 
-      if (/\b(all in|allin|olin|todo adentro|fue all in)\b/.test(clean)) out.actionIntent = "allin";
-      else if (/\b(me resubieron|me subieron|resubieron|resubida|check raise|tres bet|3 bet)\b/.test(clean)) out.actionIntent = "reraise";
-      else if (/\b(veinticinco|25%|25 por ciento|apuesta chica)\b/.test(clean)) out.actionIntent = "p25";
-      else if (/\b(setenta y cinco|75%|75 por ciento|apuesta fuerte)\b/.test(clean)) out.actionIntent = "p75";
-      else if (/\b(cien por ciento|100%|bote entero)\b/.test(clean)) out.actionIntent = "p100";
-      else if (/\b(cincuenta|50%|50 por ciento|medio bote|apuesta media)\b/.test(clean)) out.actionIntent = "p50";
-      else if (/\b(nadie subio|nadie aposto|\bnadie\b|pasaron|gratis)\b/.test(clean)) out.actionIntent = "free";
-      else if (/\b(rival subio|subieron|una subida|aposto)\b/.test(clean)) out.actionIntent = "raise";
+      if (/\b(all in|allin|olin|todo adentro|fue all in)\b/.test(remClean)) out.actionIntent = "allin";
+      else if (/\b(me resubieron|me subieron|resubieron|resubida|check raise|tres bet|3 bet)\b/.test(remClean)) out.actionIntent = "reraise";
+      else if (/\b(veinticinco|25%|25 por ciento|apuesta chica)\b/.test(remClean)) out.actionIntent = "p25";
+      else if (/\b(setenta y cinco|75%|75 por ciento|apuesta fuerte)\b/.test(remClean)) out.actionIntent = "p75";
+      else if (/\b(cien por ciento|100%|bote entero)\b/.test(remClean)) out.actionIntent = "p100";
+      else if (/\b(cincuenta|50%|50 por ciento|medio bote|apuesta media)\b/.test(remClean)) out.actionIntent = "p50";
+      else if (/\b(nadie subio|nadie aposto|\bnadie\b|pasaron|gratis)\b/.test(remClean)) out.actionIntent = "free";
+      else if (/\b(rival subio|subieron|una subida|aposto)\b/.test(remClean)) out.actionIntent = "raise";
 
-      const tokens = clean.split(/\s+/).filter(Boolean);
+      const tokens = remTokens;
       const seen = new Set();
       const pushCard = (r, s) => {
         if (!r || !s) return;
@@ -6136,23 +6567,29 @@
       const tr = tracker || {
         resetDone: false, passDone: false, clearDone: false, undoDone: false,
         seats: null, pos: null, opps: null, profile: null, intent: null,
+        potAmount: null, callAmount: null,
         autoPair: null, autoComboKey: null, cards: new Set()
       };
       const addedCards = [];
+      const summaryParts = [];
+      const unitPrefix = state.sessionBB > 0 ? "$" : "";
+      const unitSuffix = state.sessionBB > 0 ? "" : " BB";
 
       if (cmd.resetHand && !tr.resetDone) {
         tr.resetDone = true;
         state.autoSuitedHero = [false, false];
         resetHand(true);
+        summaryParts.push("Nueva mano");
       } else if (cmd.passHand && !tr.passDone) {
         tr.passDone = true;
         state.autoSuitedHero = [false, false];
         resetHand(true);
+        summaryParts.push("Nueva mano");
       }
-      if (cmd.clearBoard && !tr.clearDone) { tr.clearDone = true; clearBoardOnly(); }
-      if (cmd.undoCard && !tr.undoDone) { tr.undoDone = true; undoLastCard(); }
-      if (cmd.seats && cmd.seats !== tr.seats) { tr.seats = cmd.seats; setSeatedPlayers(cmd.seats, false); }
-      if (cmd.position && cmd.position !== tr.pos) { tr.pos = cmd.position; setPositionDirect(cmd.position, false); }
+      if (cmd.clearBoard && !tr.clearDone) { tr.clearDone = true; clearBoardOnly(); summaryParts.push("Mesa limpia"); }
+      if (cmd.undoCard && !tr.undoDone) { tr.undoDone = true; undoLastCard(); summaryParts.push("Carta borrada"); }
+      if (cmd.seats && cmd.seats !== tr.seats) { tr.seats = cmd.seats; setSeatedPlayers(cmd.seats, false); summaryParts.push(`Mesa ${cmd.seats}`); }
+      if (cmd.position && cmd.position !== tr.pos) { tr.pos = cmd.position; setPositionDirect(cmd.position, false); summaryParts.push(cmd.position); }
       if (cmd.profile && cmd.profile !== tr.profile) { tr.profile = cmd.profile; setTableProfileUI(cmd.profile); }
 
       if (cmd.autoPairRank && cmd.autoPairRank !== tr.autoPair) {
@@ -6190,18 +6627,59 @@
           if (placeVoiceCardSmart(c, false)) addedCards.push(c);
         }
       }
+      if (addedCards.length) summaryParts.push(fmtVoiceCardsNice(addedCards));
+
       if (cmd.opponents && cmd.opponents !== tr.opps) {
         tr.opps = cmd.opponents;
         setOpponentsCount(cmd.opponents);
         if (!state.customChips) applyPreset(state.preset, false);
+        summaryParts.push(state.numOpponents === 1 ? "1 rival" : (state.numOpponents === 2 ? "2 rivales" : "3+ rivales"));
       }
-      if (cmd.actionIntent && cmd.actionIntent !== tr.intent) {
+      if (cmd.actionIntent && cmd.actionIntent !== tr.intent && cmd.potAmount === null && cmd.callAmount === null) {
         tr.intent = cmd.actionIntent;
         const p = mapPcVoiceIntentToPreset(cmd.actionIntent);
         if (p) applyPreset(p, false);
       }
+
+      let customTouchedNow = false;
+      if (cmd.potAmount !== null && cmd.potAmount !== tr.potAmount) {
+        tr.potAmount = cmd.potAmount;
+        const pVal = roundChip(Math.max(0, cmd.potAmount));
+        state.quickPotTouched = true;
+        state.customChips = true;
+        potInput.value = pVal;
+        customTouchedNow = true;
+        summaryParts.push(`Bote ${unitPrefix}${pVal}${unitSuffix}`);
+      }
+      if (cmd.callAmount !== null && cmd.callAmount !== tr.callAmount) {
+        tr.callAmount = cmd.callAmount;
+        const cVal = roundChip(Math.max(0, cmd.callAmount));
+        if (cVal === 0 && !state.quickPotTouched && cmd.potAmount === null) {
+          applyPreset(getBoardCount() >= 3 ? "post_check" : "pf_open", false);
+          summaryParts.push("CALL $0 (Gratis)");
+        } else {
+          state.customChips = true;
+          betInput.value = cVal;
+          if (!state.quickPotTouched) {
+            const basePotBB = getBoardCount() >= 3
+              ? (state.manualPotBB != null ? Math.max(1.5, state.manualPotBB * state.potScale) : estimateStreetEntryPotBB(Math.max(3, getBoardCount())))
+              : 1.5;
+            potInput.value = roundChip(basePotBB * getEffectiveBB() + cVal);
+          } else if ((parseFloat(potInput.value) || 0) < cVal) {
+            potInput.value = cVal;
+          }
+          customTouchedNow = true;
+          summaryParts.push(`CALL ${unitPrefix}${cVal}${unitSuffix}`);
+        }
+      }
+      if (customTouchedNow) {
+        document.getElementById("advStatus").textContent = "Bote exacto";
+        document.querySelectorAll("#preflopActionGroup .pill, #postflopActionGroup .pill").forEach((b) => b.classList.remove("active"));
+        syncQuickExactInputs();
+        recordCurrentStreetAction();
+      }
       refreshAll();
-      return { tr, addedCards };
+      return { tr, addedCards, summaryText: summaryParts.join(" · ") };
     }
 
     function fmtVoiceCardsNice(codes) {
@@ -6212,7 +6690,7 @@
       voiceStatusBar.classList.add("show");
       const parsed = parsePcVoiceCommand(transcript);
       const res = applyPcParsedVoice(parsed, null);
-      const badge = res.addedCards.length ? ` → Puse ${fmtVoiceCardsNice(res.addedCards)}` : "";
+      const badge = res.summaryText ? ` → ${res.summaryText}` : "";
       voiceHeardTxt.textContent = `✓ «${transcript}»${badge}`;
       return parsed;
     };
@@ -6262,11 +6740,12 @@
               pcVoiceTrackers[idx] = {
                 resetDone: false, passDone: false, clearDone: false, undoDone: false,
                 seats: null, pos: null, opps: null, profile: null, intent: null,
+                potAmount: null, callAmount: null,
                 autoPair: null, autoComboKey: null, cards: new Set()
               };
             }
             const res = applyPcParsedVoice(parsePcVoiceCommand(transcript), pcVoiceTrackers[idx]);
-            const badge = res.addedCards.length ? ` → ${fmtVoiceCardsNice(res.addedCards)}` : "";
+            const badge = res.summaryText ? ` → ${res.summaryText}` : "";
             voiceHeardTxt.textContent = `«${transcript.trim()}»${badge}`;
           }
         };
@@ -6325,7 +6804,7 @@
           state.nativeVoiceActive = true;
           nativeVoiceSeq = st.latest_seq || 0;
           voiceStateLbl.textContent = "Mic activo";
-          voiceHeardTxt.textContent = "Di tus cartas: «As picas, Dama corazones» o «Par de ochos»…";
+          voiceHeardTxt.textContent = "Di cartas, «Mano», «Bote 2.50», «Call 1.20» o «2 rivales»…";
           if (state.speakOn) speakPhraseOutLoud("Listo, dime tus cartas");
 
           let pollBusy = false;
@@ -6352,10 +6831,8 @@
                   if (ev.type === "recognized" && ev.text) {
                     const parsed = parsePcVoiceCommand(ev.text);
                     const applied = applyPcParsedVoice(parsed, null);
-                    const cardsTxt = applied.addedCards.length
-                      ? ` → Puse ${fmtVoiceCardsNice(applied.addedCards)}`
-                      : "";
-                    voiceHeardTxt.textContent = `✓ Escuché: «${ev.text}»${cardsTxt}`;
+                    const summaryBadge = applied.summaryText ? ` → ${applied.summaryText}` : "";
+                    voiceHeardTxt.textContent = `✓ Escuché: «${ev.text}»${summaryBadge}`;
                   } else if (ev.type === "low_conf" && ev.text) {
                     voiceHeardTxt.textContent = `🎤 Te oí bajito («${ev.text}») — repite la carta un poco más claro`;
                   } else if (ev.type === "error" && ev.text) {
@@ -6589,6 +7066,7 @@
     });
 
     let lastUploadedFiles = [];
+    let lastUploadedZips = [];
     let latestUploadReport = null;
     let cumulativeReport = null;
     let activeHistoryScope = "cumulative"; // "cumulative" | "period" | "latest"
@@ -6821,23 +7299,41 @@
       if (lastReport) renderFindingsTable(lastReport);
     });
 
+    function readFileAsBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const s = String(reader.result || "");
+          const idx = s.indexOf(",");
+          resolve(idx !== -1 ? s.slice(idx + 1) : s);
+        };
+        reader.onerror = () => reject(reader.error || new Error("No se pudo leer el archivo .zip"));
+        reader.readAsDataURL(file);
+      });
+    }
+
     async function handleTxtFiles(fileList) {
       const all = Array.from(fileList || []);
       const jsonFiles = all.filter((f) => f.name.toLowerCase().endsWith(".json"));
       for (const jf of jsonFiles) {
         await importRecordedSessionText(await jf.text(), jf.name);
       }
-      const arr = all.filter((f) => f.name.toLowerCase().endsWith(".txt"));
-      if (arr.length === 0) {
+      const txtArr = all.filter((f) => f.name.toLowerCase().endsWith(".txt"));
+      const zipArr = all.filter((f) => f.name.toLowerCase().endsWith(".zip"));
+      if (txtArr.length === 0 && zipArr.length === 0) {
         if (jsonFiles.length === 0) {
-          document.getElementById("dzStatus").textContent = "Selecciona al menos un archivo .txt de PokerCraft / GGPoker (o una sesión .json grabada).";
+          document.getElementById("dzStatus").textContent = "Selecciona el .zip directo de PokerCraft (sin descomprimir), un .txt o una sesión .json.";
         }
         return;
       }
-      document.getElementById("dzStatus").textContent = `Analizando ${arr.length} archivo(s)...`;
+      document.getElementById("dzStatus").textContent = `Analizando ${zipArr.length ? zipArr.length + " .zip" : ""}${zipArr.length && txtArr.length ? " + " : ""}${txtArr.length ? txtArr.length + " .txt" : ""}...`;
       lastUploadedFiles = [];
-      for (const f of arr) {
+      lastUploadedZips = [];
+      for (const f of txtArr) {
         lastUploadedFiles.push({ name: f.name, content: await f.text() });
+      }
+      for (const zf of zipArr) {
+        lastUploadedZips.push({ name: zf.name, content_b64: await readFileAsBase64(zf) });
       }
       await runHistoryAnalysis();
     }
@@ -6849,8 +7345,10 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             files: lastUploadedFiles,
+            zips: lastUploadedZips,
             table_profile: histProfileSelect.value,
-            save_to_db: true
+            save_to_db: true,
+            contrast_date: recState.activeDate || "latest"
           })
         });
         const data = await res.json();
@@ -6878,7 +7376,7 @@
         activeHistoryPeriod = "all";
         populateDateSelector(cumulativeReport || data);
         document.getElementById("dzStatus").textContent =
-          `${lastUploadedFiles.length} archivo(s) procesados • Total acumulado en SQLite: ${(cumulativeReport || data).hands_count} manos.`;
+          `${lastUploadedFiles.length + lastUploadedZips.length} archivo(s) procesados • Total acumulado en SQLite: ${(cumulativeReport || data).hands_count} manos.`;
         refreshHistoryScopeView();
         if (data.contrast) {
           recState.contrast = data.contrast;
@@ -7572,7 +8070,8 @@
       lastSnapshot: null,
       spots: [],
       contrast: null,
-      contrastFilter: "all",
+      contrastFilter: "important",
+      activeDate: "latest",
     };
 
     const btnToggleRecord = document.getElementById("btnToggleRecord");
@@ -7581,6 +8080,7 @@
     const recBarText = document.getElementById("recBarText");
     const recNoteInput = document.getElementById("recNoteInput");
     const recImportFileInput = document.getElementById("recImportFileInput");
+    const contrastDateSelect = document.getElementById("contrastDateSelect");
 
     function updateRecordUI() {
       const count = recState.spots.length;
@@ -7633,7 +8133,8 @@
     async function persistRecordedSpots(spotsToSave) {
       if (!spotsToSave || !spotsToSave.length) return null;
       try {
-        const res = await fetch("/api/recorded", {
+        const qDate = encodeURIComponent(recState.activeDate || "latest");
+        const res = await fetch(`/api/recorded?date=${qDate}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ spots: spotsToSave }),
@@ -7665,16 +8166,80 @@
       }
     }
 
-    async function loadContrastReport() {
+    async function loadContrastReport(dateParam) {
       try {
-        const res = await fetch("/api/contrast");
+        const targetDate = dateParam || recState.activeDate || "latest";
+        const res = await fetch(`/api/contrast?date=${encodeURIComponent(targetDate)}`);
         if (!res.ok) return;
         const data = await res.json();
         recState.spots = data.spots || [];
         recState.contrast = data.contrast || null;
+        if (recState.contrast && recState.contrast.active_date) {
+          recState.activeDate = recState.contrast.active_date;
+        }
         updateRecordUI();
         renderContrastPanel(recState.contrast);
       } catch (_) {}
+    }
+
+    async function runOneClickDownloadsMatch() {
+      autoRecordPendingSpot(false);
+      switchTab("history");
+      const statusEl = document.getElementById("contrastStatusLine");
+      const dzEl = document.getElementById("dzStatus");
+      const btns = [
+        document.getElementById("btnQuickMatchTop"),
+        document.getElementById("btnRecAutoMatch"),
+        document.getElementById("btnAutoImportDownloads"),
+        document.getElementById("btnContrastAutoMatch"),
+      ].filter(Boolean);
+      btns.forEach((b) => { b.disabled = true; });
+      statusEl.textContent = "⚡ Buscando tu última descarga (.zip o .txt) de GGPoker en tu carpeta Descargas…";
+      dzEl.textContent = "⚡ Leyendo automáticamente tu última descarga de PokerCraft en Descargas…";
+      try {
+        const res = await fetch("/api/history/auto-import-downloads", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            table_profile: histProfileSelect.value || "auto",
+            contrast_date: "latest",
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          const msg = data.detail || "No encontré archivos de GGPoker en Descargas.";
+          statusEl.textContent = `⚠ ${msg}`;
+          dzEl.textContent = `⚠ ${msg}`;
+          return;
+        }
+        if (data.cumulative) {
+          cumulativeReport = data.cumulative;
+          if (cumulativeReport.coach_profile) state.coachProfile = cumulativeReport.coach_profile;
+          populateDateSelector(cumulativeReport);
+          btnViewCumulative.textContent = `Acumulado (${cumulativeReport.hands_count} manos)`;
+          refreshHistoryScopeView();
+        }
+        if (data.spots) recState.spots = data.spots;
+        if (data.contrast) {
+          recState.contrast = data.contrast;
+          recState.activeDate = data.contrast.active_date || "latest";
+          const items = data.contrast.items || [];
+          const hasImportant = items.some((it) => it.adherence === "deviated" || it.verdict_changed);
+          recState.contrastFilter = hasImportant ? "important" : "all";
+          renderContrastPanel(data.contrast);
+        }
+        updateRecordUI();
+        const srcTxt = (data.matched_sources || []).join(", ");
+        const newTxt = data.saved_new_hands > 0
+          ? `+${data.saved_new_hands} manos nuevas importadas`
+          : `ya estaban al día (${data.total_hands_in_download} manos leídas)`;
+        dzEl.textContent = `✓ Emparejado directo desde Descargas: ${srcTxt} • ${newTxt}.`;
+        document.getElementById("contrastPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+      } catch (err) {
+        statusEl.textContent = "⚠ Error conectando con el lector local de Descargas.";
+      } finally {
+        btns.forEach((b) => { b.disabled = false; });
+      }
     }
 
     function exportRecordedSessionJson() {
@@ -7731,11 +8296,26 @@
       if (!report || !report.summary) return;
       const s = report.summary;
 
-      if (s.total_recorded === 0) {
+      const availDates = report.available_dates || [];
+      if (availDates.length > 0) {
+        const totalAllDates = availDates.reduce((acc, d) => acc + (d.count || 0), 0);
+        contrastDateSelect.style.display = "inline-block";
+        contrastDateSelect.innerHTML =
+          availDates.map((d, idx) => `<option value="${escapeHtml(d.date)}">${idx === 0 ? "Última sesión: " : "Sesión "}${escapeHtml(d.date)} (${d.count} jugadas)</option>`).join("") +
+          (availDates.length > 1 ? `<option value="all">Todas las fechas (${totalAllDates} jugadas)</option>` : "");
+        const selVal = report.active_date && (report.active_date === "all" || availDates.some((d) => d.date === report.active_date))
+          ? report.active_date
+          : availDates[0].date;
+        contrastDateSelect.value = selVal;
+      } else {
+        contrastDateSelect.style.display = "none";
+      }
+
+      if (s.total_recorded === 0 && availDates.length === 0) {
         kpisEl.style.display = "none";
         insEl.style.display = "none";
         if (fltEl) fltEl.style.display = "none";
-        statusEl.textContent = "Todavía no hay jugadas grabadas. Pulsa «Grabar sesión» arriba o importa una sesión del celular (.json) — todo queda guardado y se re-contrasta con cada .txt nuevo.";
+        statusEl.textContent = "Todavía no hay jugadas grabadas. Activa «Grabar sesión» mientras juegas y al terminar pulsa «⚡ Emparejar GGPoker».";
         listEl.innerHTML = "";
         return;
       }
@@ -7748,16 +8328,17 @@
       const adhEl = document.getElementById("ctKpiAdherence");
       adhEl.textContent = (s.followed_count + s.deviated_count) > 0 ? `${s.adherence_pct}%` : "—";
       adhEl.className = "kv " + (s.adherence_pct >= 75 ? "pos" : (s.deviated_count > 0 ? "neg" : ""));
-      document.getElementById("ctKpiAdherenceSub").textContent = `${s.followed_count} seguidas • ${s.deviated_count} distintas`;
-      document.getElementById("ctKpiDiffs").textContent = String(s.input_mismatch_count);
-      const oppTxt = s.opponents_mismatch_count ? ` • ${s.opponents_mismatch_count} rivales` : "";
-      document.getElementById("ctKpiDiffsSub").textContent = `${s.verdict_changed_count} cambiaron consejo${oppTxt}`;
+      document.getElementById("ctKpiAdherenceSub").textContent = `${s.followed_count} bien • ${s.deviated_count} hiciste otra`;
+      document.getElementById("ctKpiDiffs").textContent = String(s.verdict_changed_count);
+      const oppTxt = s.opponents_mismatch_count ? ` • ${s.opponents_mismatch_count} rivales distintos` : "";
+      document.getElementById("ctKpiDiffsSub").textContent = `${s.input_mismatch_count} con otro bote/apuesta${oppTxt}`;
       document.getElementById("ctKpiUnmatched").textContent = String(s.unmatched);
 
-      const mobCnt = s.recorded_mobile_count || 0;
-      const pcCnt = s.recorded_pc_count || 0;
+      const dateNote = report.active_date && report.active_date !== "all"
+        ? `Sesión ${report.active_date}`
+        : "Todas tus sesiones";
       statusEl.textContent =
-        `${s.total_recorded} jugadas guardadas permanentemente (📱 ${mobCnt} celular · 💻 ${pcCnt} PC) — se re-contrastan solas contra tus ${s.total_txt_decisions} decisiones .txt.`;
+        `${dateNote}: ${s.total_recorded} jugadas grabadas cruzadas contra ${s.total_txt_decisions} decisiones reales de tus .txt.`;
 
       if (s.insights_es && s.insights_es.length) {
         insEl.style.display = "grid";
@@ -7767,11 +8348,33 @@
       }
 
       const allItems = report.items || [];
+      const importantItems = allItems.filter((it) => it.adherence === "deviated" || it.verdict_changed);
+      const deviatedItems = allItems.filter((it) => it.adherence === "deviated");
+      const changedItems = allItems.filter((it) => it.verdict_changed);
+      const cleanItems = allItems.filter((it) => it.adherence === "followed" && !it.verdict_changed);
+      const pendingItems = allItems.filter((it) => it.match_type === "unmatched");
+
+      document.getElementById("ctBtnImportant").textContent = `🔥 Para revisar (${importantItems.length})`;
+      document.getElementById("ctBtnDeviated").textContent = `⚠ Hice otra jugada (${deviatedItems.length})`;
+      document.getElementById("ctBtnChanged").textContent = `🔄 Cambió consejo (${changedItems.length})`;
+      document.getElementById("ctBtnClean").textContent = `✓ Bien jugadas (${cleanItems.length})`;
+      document.getElementById("ctBtnPending").textContent = `Pendientes .txt (${pendingItems.length})`;
+      document.getElementById("ctBtnAll").textContent = `Todas (${allItems.length})`;
+
+      if (recState.contrastFilter === "important" && importantItems.length === 0 && allItems.length > 0) {
+        recState.contrastFilter = "all";
+      }
       const flt = recState.contrastFilter || "all";
+      document.querySelectorAll("#contrastFilters .pill").forEach((b) => {
+        b.classList.toggle("active", b.dataset.ctflt === flt);
+      });
+
       const filteredItems = allItems.filter((it) => {
-        if (flt === "issues") return it.verdict_changed || it.adherence === "deviated" || (it.input_diffs && it.input_diffs.length > 0);
+        if (flt === "important") return it.adherence === "deviated" || it.verdict_changed;
+        if (flt === "deviated") return it.adherence === "deviated";
+        if (flt === "changed") return it.verdict_changed;
         if (flt === "pending") return it.match_type === "unmatched";
-        if (flt === "clean") return it.adherence === "followed" && !it.verdict_changed && (!it.input_diffs || it.input_diffs.length === 0);
+        if (flt === "clean") return it.adherence === "followed" && !it.verdict_changed;
         return true;
       });
 
@@ -7849,7 +8452,8 @@
         });
         card.querySelector(".btn-ct-del").addEventListener("click", async () => {
           if (!it.spot_id) return;
-          const res = await fetch(`/api/recorded/${encodeURIComponent(it.spot_id)}`, { method: "DELETE" });
+          const qDate = encodeURIComponent(recState.activeDate || "latest");
+          const res = await fetch(`/api/recorded/${encodeURIComponent(it.spot_id)}?date=${qDate}`, { method: "DELETE" });
           if (res.ok) {
             const data = await res.json();
             recState.spots = data.spots || [];
@@ -7900,9 +8504,18 @@
 
     document.getElementById("btnRecExportBar").addEventListener("click", exportRecordedSessionJson);
     document.getElementById("btnExportRecJson").addEventListener("click", exportRecordedSessionJson);
+    document.getElementById("btnQuickMatchTop").addEventListener("click", runOneClickDownloadsMatch);
+    document.getElementById("btnRecAutoMatch").addEventListener("click", runOneClickDownloadsMatch);
+    document.getElementById("btnAutoImportDownloads").addEventListener("click", runOneClickDownloadsMatch);
+    document.getElementById("btnContrastAutoMatch").addEventListener("click", runOneClickDownloadsMatch);
+    contrastDateSelect.addEventListener("change", () => {
+      recState.activeDate = contrastDateSelect.value || "all";
+      loadContrastReport(recState.activeDate);
+    });
     document.getElementById("btnRecGoContrast").addEventListener("click", () => {
       autoRecordPendingSpot(false);
       switchTab("history");
+      document.getElementById("contrastPanel").scrollIntoView({ behavior: "smooth", block: "start" });
     });
 
     document.getElementById("btnImportRecJson").addEventListener("click", () => recImportFileInput.click());

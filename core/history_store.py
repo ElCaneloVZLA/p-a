@@ -1401,16 +1401,55 @@ class HistoryStore:
 
         return {"saved_new": saved_new, "updated": updated, "total_recorded": total}
 
-    def list_recorded_spots(self, limit: int = 300) -> list[dict[str, Any]]:
+    def get_existing_hand_ids(self) -> set[str]:
+        """Return all hand_ids already persisted in SQLite (<1 ms) to skip redundant Monte Carlo runs."""
+        with self._connect() as conn:
+            rows = conn.execute("SELECT hand_id FROM hands;").fetchall()
+        return {str(r["hand_id"]) for r in rows}
+
+    def list_recorded_dates(self) -> list[dict[str, Any]]:
+        """Return distinct YYYY-MM-DD dates in recorded_spots ordered newest first."""
         with self._connect() as conn:
             rows = conn.execute(
                 """
-                SELECT * FROM recorded_spots
-                ORDER BY recorded_at DESC, rowid DESC
-                LIMIT ?;
-                """,
-                (int(limit),),
+                SELECT substr(recorded_at, 1, 10) AS rec_date, COUNT(*) AS cnt
+                FROM recorded_spots
+                WHERE length(recorded_at) >= 10
+                GROUP BY rec_date
+                ORDER BY rec_date DESC;
+                """
             ).fetchall()
+        return [{"date": str(r["rec_date"]), "count": int(r["cnt"])} for r in rows if r["rec_date"]]
+
+    def list_recorded_spots(self, limit: int = 300, recorded_date: str | None = None) -> list[dict[str, Any]]:
+        date_filter: str | None = None
+        if recorded_date and recorded_date not in ("all", "*"):
+            if recorded_date == "latest":
+                dates = self.list_recorded_dates()
+                date_filter = dates[0]["date"] if dates else None
+            else:
+                date_filter = str(recorded_date)[:10]
+
+        with self._connect() as conn:
+            if date_filter:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM recorded_spots
+                    WHERE substr(recorded_at, 1, 10) = ?
+                    ORDER BY recorded_at DESC, rowid DESC
+                    LIMIT ?;
+                    """,
+                    (date_filter, int(limit)),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM recorded_spots
+                    ORDER BY recorded_at DESC, rowid DESC
+                    LIMIT ?;
+                    """,
+                    (int(limit),),
+                ).fetchall()
 
         return [
             {
@@ -1455,9 +1494,22 @@ class HistoryStore:
         self,
         spots: list[dict[str, Any]] | None = None,
         extra_decisions: list[dict[str, Any]] | None = None,
+        recorded_date: str | None = None,
     ) -> dict[str, Any]:
         """Cross-check stored (or supplied) recorded spots against stored SQLite .txt decisions."""
-        rec_list = spots if spots is not None else self.list_recorded_spots(limit=500)
+        avail_dates = self.list_recorded_dates()
+        active_date = "all"
+        if spots is not None:
+            rec_list = spots
+        else:
+            if recorded_date == "latest":
+                active_date = avail_dates[0]["date"] if avail_dates else "all"
+            elif recorded_date and recorded_date != "all":
+                active_date = str(recorded_date)[:10]
+            rec_list = self.list_recorded_spots(
+                limit=500,
+                recorded_date=None if active_date == "all" else active_date,
+            )
         txt_decisions: list[dict[str, Any]] = []
         if extra_decisions is not None:
             txt_decisions = list(extra_decisions)
@@ -1492,7 +1544,10 @@ class HistoryStore:
                         "note": r["note"],
                     }
                 )
-        return contrast_recorded_spots(rec_list, txt_decisions)
+        res = contrast_recorded_spots(rec_list, txt_decisions)
+        res["active_date"] = active_date
+        res["available_dates"] = avail_dates
+        return res
 
     def save_gtopen_study(self, study: dict[str, Any]) -> None:
         """Persist a solved GTOpen study card in local SQLite for review & iPhone export."""

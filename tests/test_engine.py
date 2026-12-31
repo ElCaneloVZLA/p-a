@@ -1908,6 +1908,259 @@ def test_v26_native_windows_voice_and_plain_spanish_odds_meter() -> None:
             assert stop_res.json()["running"] is False
 
 
+def test_v27_voice_mano_pot_call_decimals_and_remaining_rivals() -> None:
+    """Verify 'mano' -> resetHand, spoken whole/decimal 'bote' & 'call', and remaining rivals voice commands."""
+    import json
+    import shutil
+    import subprocess
+    import sys
+
+    from fastapi.testclient import TestClient
+    from app import app
+
+    client = TestClient(app)
+
+    # 1. Node.js voice parser parity across integers, decimals, implicit cents, mano vs mano a mano, and remaining rivals
+    node_bin = shutil.which("node")
+    if node_bin:
+        repo_dir = Path(__file__).resolve().parent.parent
+        js_check = (
+            "const PE = require('./docs/engine.js');"
+            "const out = {"
+            "  mano: PE.parseVoiceCommand('mano'),"
+            "  manoCards: PE.parseVoiceCommand('mano as de picas rey de corazones'),"
+            "  headsUp: PE.parseVoiceCommand('mano a mano'),"
+            "  potInt: PE.parseVoiceCommand('bote doce'),"
+            "  potHundreds: PE.parseVoiceCommand('bote doscientos cincuenta'),"
+            "  potDotWords: PE.parseVoiceCommand('bote dos punto cinco'),"
+            "  potCommaWords: PE.parseVoiceCommand('bote dos coma cuarenta y cinco'),"
+            "  potDigitFrac: PE.parseVoiceCommand('bote uno punto cero cinco'),"
+            "  potConCents: PE.parseVoiceCommand('bote dos con cincuenta'),"
+            "  potImplicitCents: PE.parseVoiceCommand('bote cero cincuenta y cinco'),"
+            "  potYMedio: PE.parseVoiceCommand('bote tres y medio'),"
+            "  potLiteral: PE.parseVoiceCommand('bote 2,45'),"
+            "  callCol: PE.parseVoiceCommand('col uno punto veinte'),"
+            "  callDigit: PE.parseVoiceCommand('call 1.25'),"
+            "  callImplicit: PE.parseVoiceCommand('pagar uno cincuenta'),"
+            "  callFree: PE.parseVoiceCommand('call gratis'),"
+            "  bothOneBreath: PE.parseVoiceCommand('bote cuatro y col uno punto cinco'),"
+            "  potPlusCard: PE.parseVoiceCommand('bote dos ocho de trebol'),"
+            "  riv1: PE.parseVoiceCommand('queda uno'),"
+            "  riv2a: PE.parseVoiceCommand('rivales dos'),"
+            "  riv2b: PE.parseVoiceCommand('quedan dos rivales'),"
+            "  riv2c: PE.parseVoiceCommand('quedamos tres'),"
+            "  riv3a: PE.parseVoiceCommand('quedan tres'),"
+            "  riv3b: PE.parseVoiceCommand('rivales cuatro')"
+            "};"
+            "console.log(JSON.stringify(out));"
+        )
+        proc = subprocess.run(
+            [node_bin, "-e", js_check],
+            cwd=str(repo_dir),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        p = json.loads(proc.stdout.strip())
+        assert p["mano"]["resetHand"] is True and p["mano"]["opponents"] is None
+        assert p["manoCards"]["resetHand"] is True and p["manoCards"]["cards"] == ["As", "Kh"]
+        assert p["headsUp"]["resetHand"] is False and p["headsUp"]["opponents"] == 1
+        assert p["potInt"]["potAmount"] == 12
+        assert p["potHundreds"]["potAmount"] == 250
+        assert p["potDotWords"]["potAmount"] == 2.5 and p["potDotWords"]["actionIntent"] is None
+        assert p["potCommaWords"]["potAmount"] == 2.45
+        assert p["potDigitFrac"]["potAmount"] == 1.05
+        assert p["potConCents"]["potAmount"] == 2.5 and p["potConCents"]["actionIntent"] is None
+        assert p["potImplicitCents"]["potAmount"] == 0.55 and p["potImplicitCents"]["actionIntent"] is None
+        assert p["potYMedio"]["potAmount"] == 3.5
+        assert p["potLiteral"]["potAmount"] == 2.45
+        assert p["callCol"]["callAmount"] == 1.2
+        assert p["callDigit"]["callAmount"] == 1.25
+        assert p["callImplicit"]["callAmount"] == 1.5 and p["callImplicit"]["actionIntent"] is None
+        assert p["callFree"]["callAmount"] == 0
+        assert p["bothOneBreath"]["potAmount"] == 4 and p["bothOneBreath"]["callAmount"] == 1.5
+        assert p["potPlusCard"]["potAmount"] == 2 and p["potPlusCard"]["cards"] == ["8c"]
+        assert p["riv1"]["opponents"] == 1
+        assert p["riv2a"]["opponents"] == 2
+        assert p["riv2b"]["opponents"] == 2
+        assert p["riv2c"]["opponents"] == 2
+        assert p["riv3a"]["opponents"] == 3
+        assert p["riv3b"]["opponents"] == 3
+
+        # Verify 1:1 parity with parsePcVoiceCommand embedded inside static/index.html
+        pc_src = (repo_dir / "static" / "index.html").read_text(encoding="utf-8")
+        start_marker = "const _PC_VOICE_RANK ="
+        end_marker = "const btnVoiceToggle ="
+        s_idx = pc_src.index(start_marker)
+        e_idx = pc_src.index(end_marker, s_idx)
+        pc_voice_js = pc_src[s_idx:e_idx] + "\nmodule.exports = { parsePcVoiceCommand };"
+        parity_js = (
+            "const PE = require('./docs/engine.js');"
+            "const vm = require('vm');"
+            "const m = { exports: {} };"
+            f"const code = {json.dumps(pc_voice_js)};"
+            "vm.runInNewContext(code, { module: m, exports: m.exports });"
+            "const phrases = ['mano','mano a mano','bote doce','bote dos punto cinco','bote dos coma cuarenta y cinco',"
+            "'bote uno punto cero cinco','bote dos con cincuenta','bote cero cincuenta y cinco','bote tres y medio',"
+            "'col uno punto veinte','call 1.25','pagar uno cincuenta','call gratis','bote cuatro y col uno punto cinco',"
+            "'bote dos ocho de trebol','queda uno','rivales dos','quedan tres','quedamos tres'];"
+            "for (const ph of phrases) {"
+            "  const a = JSON.stringify(PE.parseVoiceCommand(ph));"
+            "  const b = JSON.stringify(m.exports.parsePcVoiceCommand(ph));"
+            "  if (a !== b) { throw new Error('Mismatch on ' + ph + ': ' + a + ' vs ' + b); }"
+            "}"
+            "console.log('PARITY_OK');"
+        )
+        proc2 = subprocess.run(
+            [node_bin, "-e", parity_js],
+            cwd=str(repo_dir),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert proc2.stdout.strip() == "PARITY_OK"
+
+    # 2. Offline Windows SpeechRecognitionEngine grammar emulation for every new spoken command
+    if sys.platform == "win32":
+        st = client.post("/api/voice/start", json={"use_mic": False}).json()
+        try:
+            err_msg = str(st.get("error") or "")
+            # Must NEVER fail to spawn or parse the PowerShell worker (only skip if OS lacks an es-* recognizer)
+            assert "WinError" not in err_msg and "No se pudo iniciar" not in err_msg, f"Voice worker launch failed: {st}"
+            if not st.get("ok"):
+                assert "Instala el idioma Español" in err_msg, f"Unexpected voice worker error: {st}"
+            if st.get("ok"):
+                phrases = [
+                    "mano",
+                    "bote doce",
+                    "bote dos punto cinco",
+                    "bote dos coma cuarenta y cinco",
+                    "bote dos cincuenta",
+                    "bote tres y medio",
+                    "col uno punto veinte",
+                    "call cero cincuenta",
+                    "pagar uno veinticinco",
+                    "bote cuatro y col uno punto cinco",
+                    "rivales dos",
+                    "quedan tres",
+                    "queda un rival",
+                ]
+                for ph in phrases:
+                    em = client.post("/api/voice/emulate", json={"phrase": ph}).json()
+                    assert em["ok"] is True and em["matched"] is True, f"Windows grammar failed on: {ph!r} -> {em}"
+        finally:
+            client.post("/api/voice/stop")
+
+
+def test_v28_one_click_pokercraft_zip_downloads_and_session_date_contrast(tmp_path: Path) -> None:
+    """Verify PokerCraft .zip in-memory extraction, ~/Downloads scanner, and latest-session date contrast filtering."""
+    import base64
+    import io
+    import zipfile
+
+    from fastapi.testclient import TestClient
+    from app import app, scan_ggpoker_downloads
+    from core.history_analyzer import analyze_hand_histories
+    from core.history_store import HistoryStore
+
+    sample_gg = """Poker Hand #HD900001: Hold'em No Limit ($0.02/$0.05) - 2026/12/30 22:15:00
+Table 'NLHYellow1' 6-max Seat #1 is the button
+Seat 1: Hero ($5.00 in chips)
+Seat 2: v1 ($5.00 in chips)
+Seat 3: v2 ($5.00 in chips)
+v1: posts small blind $0.02
+v2: posts big blind $0.05
+*** HOLE CARDS ***
+Dealt to Hero [As Ks]
+Hero: raises $0.10 to $0.15
+v1: folds
+v2: folds
+Uncalled bet ($0.10) returned to Hero
+*** SHOWDOWN ***
+Hero collected $0.12 from pot
+*** SUMMARY ***
+Total pot $0.12 | Rake $0
+"""
+
+    # 1. Build a simulated Downloads directory with an unrelated .txt/.zip and a PokerCraft .zip
+    dl_dir = tmp_path / "Downloads"
+    dl_dir.mkdir()
+    (dl_dir / "notes.txt").write_text("unrelated file", encoding="utf-8")
+    unrelated_zip = dl_dir / "photos.zip"
+    with zipfile.ZipFile(unrelated_zip, "w") as zf:
+        zf.writestr("readme.txt", "no poker hands here")
+
+    pc_zip = dl_dir / "000001a2-test.zip"
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("GG20261230-2215 - NLHYellow1.txt", sample_gg)
+    zip_bytes = buf.getvalue()
+    pc_zip.write_bytes(zip_bytes)
+
+    sources, raw_texts = scan_ggpoker_downloads(dl_dir)
+    assert len(sources) == 1 and "000001a2-test.zip" in sources[0]
+    assert len(raw_texts) == 1 and "HD900001" in raw_texts[0]
+
+    # 2. Direct .zip Base64 upload on /api/analyze-history (save_to_db=False so live DB stays untouched)
+    client = TestClient(app)
+    res = client.post(
+        "/api/analyze-history",
+        json={
+            "files": [],
+            "zips": [{"name": "000001a2-test.zip", "content_b64": base64.b64encode(zip_bytes).decode("ascii")}],
+            "save_to_db": False,
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["hands_count"] == 1
+
+    # 3. Latest-session date isolation in HistoryStore.contrast_recorded_with_history
+    store = HistoryStore(tmp_path / "contrast_dates.db")
+    store.save_report(analyze_hand_histories([sample_gg], iterations=150))
+    store.save_recorded_spots(
+        [
+            {
+                "id": "old_day",
+                "recorded_at": "2026-12-27 20:00:00",
+                "source": "mobile",
+                "street": "PREFLOP",
+                "position": "BTN",
+                "big_blind": 0.05,
+                "hero_cards": ["7s", "2d"],
+                "board_cards": [],
+                "pot": 0.07,
+                "bet_to_call": 0.0,
+                "recommended_action": "FOLD",
+            },
+            {
+                "id": "today_spot",
+                "recorded_at": "2026-12-30 22:15:02",
+                "source": "pc",
+                "street": "PREFLOP",
+                "position": "BTN",
+                "big_blind": 0.05,
+                "hero_cards": ["As", "Ks"],
+                "board_cards": [],
+                "pot": 0.07,
+                "bet_to_call": 0.0,
+                "recommended_action": "RAISE",
+            },
+        ]
+    )
+    ct_latest = store.contrast_recorded_with_history(recorded_date="latest")
+    assert ct_latest["active_date"] == "2026-12-30"
+    assert len(ct_latest["available_dates"]) == 2
+    assert ct_latest["summary"]["total_recorded"] == 1
+    assert ct_latest["summary"]["matched_exact"] == 1
+    assert ct_latest["summary"]["followed_count"] == 1
+
+    ct_all = store.contrast_recorded_with_history(recorded_date="all")
+    assert ct_all["summary"]["total_recorded"] == 2
+
+
+
+
 
 
 
