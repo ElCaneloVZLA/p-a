@@ -56,10 +56,10 @@ A **100% local, zero-LLM, sub-200 ms** Texas Hold'em No-Limit (NLHE) study engin
 - **1:1 Button Orders + Pre-Computed `Plan B` (`< 0.05 ms`):** Verdict headlines match on-screen table buttons directly (`PULSA 2.5 BB`, `SUBE 3x`, `PULSA 25% / 50% / 75% / 100%`, `VE ALL-IN`, `PAGA`, `PASA GRATIS`, `RETÍRATE`) and pre-display **`↪ Si te resuben → [FOLD / SOLO PAGA / RESUBE]`** before you bet.
 - **Anti-Misclick Rank→Suit Picker & Spanish Voice Dictation (`🎙️ Voz`):** Big `7×2` Rank pad → 4 oversized colored Suit keys (`♠ ♥ ♦ ♣`) + `⌫` undo, continuous Spanish `SpeechRecognition` (`"As picas"`, `"par de reyes pica diamante"`, `"cinco jugadores"`, `"me resubieron"`, `"nueva"`), Screen Wake Lock, optional `🔊` 2-word readout, and auto-resetting discreet Rival override.
 - Full JavaScript port of the evaluator, Board-Aware Monte Carlo, 4-profile GGPoker ranges, 3-Layer Bayesian engine, **River CFR+ Node Locking solver**, Stack/SPR logic, Coherence Auditor, Exact Outs, Offline Training Gym (with *Lectura de Rivales*), **Manual Session Recorder**, **`.txt` Contrast Engine & Rival Radar**, and dynamic **2–9 player Dealer rotation** (`2j` to `9j`).
-- **Obsidian Champagne Liquid Glass UI (`v25`):** dark smoked glass panels, warm champagne membership accents, thin `Satoshi` typography (`SF Pro` offline fallback), tabular numerals, and preserved 4-color deck + semantic action colors across both PC and iPhone.
+- **Obsidian Champagne Liquid Glass UI (`v26`):** dark smoked glass panels, warm champagne membership accents, thin `Satoshi` typography (`SF Pro` offline fallback), tabular numerals, and preserved 4-color deck + semantic action colors across both PC and iPhone.
 - **100% client-side cumulative offline `.txt` analyzer (`📂 .txt`):** upload GGPoker / PokerCraft `.txt` files directly on iPhone without a server; new files merge and deduplicate automatically by `hand_id` with previous sessions, showing net USD, `BB/100`, **Errors vs. Clean Variance**, fees, street accuracy, top leaks, Rival Radar, side-by-side contrast, and **1-tap Bayesian pool calibration** directly on the phone.
 - **Session / Date Period Filter (PC):** switch the Financial X-Ray & KPIs between **All-Time Cumulative**, **Latest Session**, or any specific session date, with **Errors vs. Clean Variance** decomposition.
-- Works 100% offline in Airplane Mode via Service Worker (`v26`).
+- Works 100% offline in Airplane Mode via Service Worker (`v28`).
 - Try it live: **[elcanelovzla.github.io/poker-advisor](https://elcanelovzla.github.io/poker-advisor/)**
 
 ---
@@ -81,17 +81,19 @@ poker-advisor/
 │   ├── river_solver.py        # Pure-Python O(N) exact card-removal River CFR+ Nash solver + Node Locking
 │   ├── gtopen_bridge.py       # Optional local HTTP bridge to GTOpen CPU solver (127.0.0.1:3737)
 │   ├── history_analyzer.py    # GGPoker / PokerCraft .txt parser, Rival Radar & leak/strength coach
-│   └── history_store.py       # Local SQLite persistence, recorded sessions, rival stats, bankroll sync & Loss X-Ray
+│   ├── history_store.py       # Local SQLite persistence, recorded sessions, rival stats, bankroll sync & Loss X-Ray
+│   └── voice_listener.py      # Offline Windows Spanish System.Speech voice input & TTS bridge
 ├── static/
-│   └── index.html             # PC single-file UI (Obsidian Champagne Liquid Glass v23)
+│   └── index.html             # PC single-file UI (Obsidian Champagne Liquid Glass v26)
 ├── docs/                      # Standalone offline iPhone PWA (GitHub Pages)
-│   ├── index.html             # Mobile UI (Obsidian Champagne Liquid Glass v23)
+│   ├── index.html             # Mobile UI (Obsidian Champagne Liquid Glass v26 + X/OG card metadata)
 │   ├── engine.js              # Full client-side JS engine + River CFR+ + .txt parser + Rival Radar + contrast
 │   ├── ranges.js              # Synced 4-profile GGPoker preflop ranges
-│   ├── sw.js                  # Offline Service Worker cache (v23)
+│   ├── sw.js                  # Offline Service Worker cache (v28)
+│   ├── icons/og-preview.png   # 1200x630 Open Graph / X large-card preview image
 │   └── manifest.webmanifest
 └── tests/
-    └── test_engine.py         # 23 unit & integration tests (4 profiles, CFR+ Node Locking, Rival Radar, GTOpen bridge, etc.)
+    └── test_engine.py         # 25 unit & integration tests (4 profiles, CFR+ Node Locking, Rival Radar, Plan B, offline voice, etc.)
 ```
 
 ---
