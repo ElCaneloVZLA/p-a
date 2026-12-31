@@ -1680,6 +1680,236 @@ def test_v22_rival_radar_trainer_reads_and_gtopen_bridge(tmp_path: Path) -> None
     assert "online" in g_st.json()
 
 
+def test_v25_live_button_orders_plan_b_voice_and_mobile_pwa() -> None:
+    """Verify 1:1 GGPoker button orders, pre-computed Plan B vs re-raises, /mobile/ PWA mount,
+    and Node.js parity for docs/engine.js (including Spanish voice command parsing)."""
+    import shutil
+    import subprocess
+
+    # 1. Preflop RFI open -> PULSA 2.5 BB + Plan B vs 3-Bet
+    aa_rfi = advise(
+        hero_cards=["As", "Ah"],
+        board_cards=[],
+        position="BTN",
+        pot=0.15,
+        bet_to_call=0.10,
+        big_blind=0.10,
+        preflop_scenario="rfi",
+        seed=42,
+    )
+    assert aa_rfi.action == "RAISE"
+    assert aa_rfi.button_order["headline_es"] == "PULSA 2.5 BB"
+    assert aa_rfi.plan_b is not None
+    assert aa_rfi.plan_b["normal_action"] == "RAISE"
+    assert aa_rfi.plan_b["allin_action"] == "RAISE"
+    assert "RESUBE" in aa_rfi.plan_b["summary_es"]
+
+    aqs_rfi = advise(
+        hero_cards=["As", "Qs"],
+        board_cards=[],
+        position="BTN",
+        pot=0.15,
+        bet_to_call=0.10,
+        big_blind=0.10,
+        preflop_scenario="rfi",
+        seed=42,
+    )
+    assert aqs_rfi.action == "RAISE"
+    assert aqs_rfi.plan_b is not None
+    assert aqs_rfi.plan_b["normal_action"] == "CALL"
+    assert aqs_rfi.plan_b["allin_action"] == "FOLD"
+    assert "SOLO PAGA" in aqs_rfi.plan_b["summary_es"]
+
+    # Preflop 3-Bet -> SUBE 3x
+    aks_3bet = advise(
+        hero_cards=["As", "Ks"],
+        board_cards=[],
+        position="BTN",
+        pot=0.40,
+        bet_to_call=0.25,
+        big_blind=0.10,
+        preflop_scenario="vs_raise",
+        seed=42,
+    )
+    assert aks_3bet.action == "RAISE"
+    assert aks_3bet.button_order["headline_es"] == "SUBE 3x"
+    assert aks_3bet.plan_b is not None
+
+    # 2. Postflop c-bet button buckets (25% / 50% / 75% / 100%) + Plan B discipline (Baluga)
+    overpair_flop = advise(
+        hero_cards=["Ks", "Kh"],
+        board_cards=["9c", "5d", "2s"],
+        position="BTN",
+        pot=0.65,
+        bet_to_call=0.0,
+        big_blind=0.10,
+        seed=42,
+    )
+    assert overpair_flop.action == "RAISE"
+    assert overpair_flop.button_order["headline_es"] in {"PULSA 50%", "PULSA 75%"}
+    assert overpair_flop.button_order["pot_pct_bucket"] in {50, 75}
+    assert overpair_flop.plan_b is not None
+    assert overpair_flop.plan_b["normal_action"] == "CALL"
+    assert overpair_flop.plan_b["allin_action"] == "FOLD"
+
+    set_flop = advise(
+        hero_cards=["9s", "9h"],
+        board_cards=["9c", "5d", "2s"],
+        position="BTN",
+        pot=0.65,
+        bet_to_call=0.0,
+        big_blind=0.10,
+        seed=42,
+    )
+    assert set_flop.action == "RAISE"
+    assert set_flop.plan_b is not None
+    assert set_flop.plan_b["normal_action"] == "RAISE"
+    assert set_flop.plan_b["allin_action"] == "CALL"
+
+    # 3. FastAPI /api/advise includes button_order & plan_b, and /mobile/ serves docs/index.html
+    api_res = client.post(
+        "/api/advise",
+        json={
+            "hero_cards": ["As", "Qs"],
+            "board_cards": ["Ac", "8c", "8s"],
+            "position": "BTN",
+            "pot": 0.55,
+            "bet_to_call": 0.0,
+            "big_blind": 0.10,
+            "num_opponents": 1,
+        },
+    )
+    assert api_res.status_code == 200
+    body = api_res.json()
+    assert body["button_order"]["headline_es"].startswith("PULSA ")
+    assert body["plan_b"] is not None
+    assert body["elapsed_ms"] < 200.0
+
+    mob_res = client.get("/mobile/")
+    assert mob_res.status_code == 200
+    assert "planBBox" in mob_res.text
+    assert "btnVoiceToggle" in mob_res.text
+
+    # 4. Full JS engine parity (button_order, plan_b, parseVoiceCommand)
+    node_bin = shutil.which("node")
+    if node_bin:
+        repo_dir = Path(__file__).resolve().parent.parent
+        js_check = (
+            "global.window = global;"
+            "require('./docs/ranges.js');"
+            "const PE = require('./docs/engine.js');"
+            "const adv = PE.createAdvisor(global.PREFLOP_RANGES);"
+            "const r1 = adv.advise({hero_cards:['As','Qs'],board_cards:[],position:'BTN',pot:0.15,bet_to_call:0.10,big_blind:0.10,preflop_scenario:'rfi',seed:42});"
+            "const r2 = adv.advise({hero_cards:['Ks','Kh'],board_cards:['9c','5d','2s'],position:'BTN',pot:0.65,bet_to_call:0,big_blind:0.10,seed:42});"
+            "const v1 = PE.parseVoiceCommand('nueva cinco jugadores boton diez ocho de diamantes subieron');"
+            "const v2 = PE.parseVoiceCommand('dos rivales par de reyes pica diamante setenta y cinco por ciento');"
+            "const v3 = PE.parseVoiceCommand('me resubieron borrar ultima rival pagador');"
+            "console.log(JSON.stringify({r1_bo:r1.button_order,r1_pb:r1.plan_b,r2_bo:r2.button_order,r2_pb:r2.plan_b,v1,v2,v3}));"
+        )
+        proc = subprocess.run(
+            [node_bin, "-e", js_check],
+            cwd=str(repo_dir),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        js_out = json.loads(proc.stdout.strip())
+        assert js_out["r1_bo"]["headline_es"] == "PULSA 2.5 BB"
+        assert js_out["r1_pb"]["normal_action"] == "CALL"
+        assert js_out["r2_bo"]["pot_pct_bucket"] in {50, 75}
+        assert js_out["r2_pb"]["normal_action"] == "CALL" and js_out["r2_pb"]["allin_action"] == "FOLD"
+        assert js_out["v1"]["resetHand"] is True
+        assert js_out["v1"]["seats"] == 5
+        assert js_out["v1"]["position"] == "BTN"
+        assert js_out["v1"]["cards"] == ["Td", "8d"]
+        assert js_out["v1"]["actionIntent"] == "raise"
+        assert js_out["v2"]["opponents"] == 2
+        assert js_out["v2"]["cards"] == ["Ks", "Kd"]
+        assert js_out["v2"]["actionIntent"] == "p75"
+        assert js_out["v3"]["actionIntent"] == "reraise"
+        assert js_out["v3"]["undoCard"] is True
+        assert js_out["v3"]["profile"] == "recreational"
+
+
+def test_v26_native_windows_voice_and_plain_spanish_odds_meter() -> None:
+    """Verify offline Windows System.Speech voice endpoints, suitless pair/combo voice parsing, and plain-Spanish odds meter UI."""
+    import json
+    import shutil
+    import subprocess
+    import sys
+
+    from fastapi.testclient import TestClient
+    from app import app
+
+    client = TestClient(app)
+
+    # 1. Verify plain-Spanish visual comparison meter in PC & Mobile UI
+    pc_html = client.get("/").text
+    mob_html = client.get("/mobile/").text
+    assert "Chance que te Exige" in pc_html
+    assert "potOddsFlag" in pc_html
+    assert "shortfallBar" in pc_html
+    assert "/api/voice/start" in pc_html
+    assert "Tu chance" in mob_html
+    assert "Te exige" in mob_html
+    assert "potOddsFlag" in mob_html
+
+    # 2. Verify suitless pocket pair & suited/offsuit combo voice parsing in engine.js
+    node_bin = shutil.which("node")
+    if node_bin:
+        repo_dir = Path(__file__).resolve().parent.parent
+        js_check = (
+            "const PE = require('./docs/engine.js');"
+            "const p1 = PE.parseVoiceCommand('par de ochos');"
+            "const p2 = PE.parseVoiceCommand('as dama mismo palo');"
+            "const p3 = PE.parseVoiceCommand('as rey distinto palo');"
+            "const p4 = PE.parseVoiceCommand('borrar');"
+            "const p5 = PE.parseVoiceCommand('borrar mesa');"
+            "console.log(JSON.stringify({p1,p2,p3,p4,p5}));"
+        )
+        proc = subprocess.run(
+            [node_bin, "-e", js_check],
+            cwd=str(repo_dir),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        parsed = json.loads(proc.stdout.strip())
+        assert parsed["p1"]["autoPairRank"] == "8"
+        assert parsed["p2"]["autoCombo"] == {"r1": "A", "r2": "Q", "suited": True}
+        assert parsed["p3"]["autoCombo"] == {"r1": "A", "r2": "K", "suited": False}
+        assert parsed["p4"]["undoCard"] is True and parsed["p4"]["clearBoard"] is False
+        assert parsed["p5"]["clearBoard"] is True and parsed["p5"]["undoCard"] is False
+
+    # 3. Verify offline Windows SpeechRecognitionEngine grammar pipeline via FastAPI endpoints
+    if sys.platform == "win32":
+        st_res = client.post("/api/voice/start", json={"use_mic": False})
+        assert st_res.status_code == 200
+        st = st_res.json()
+        try:
+            if st.get("ok"):
+                e1 = client.post("/api/voice/emulate", json={"phrase": "as de picas dama de corazones"}).json()
+                assert e1["ok"] is True and e1["matched"] is True
+                assert e1["event"]["text"] == "as de picas dama de corazones"
+
+                e2 = client.post("/api/voice/emulate", json={"phrase": "par de ochos"}).json()
+                assert e2["ok"] is True and e2["matched"] is True
+                assert e2["event"]["text"] == "par de ochos"
+
+                e3 = client.post("/api/voice/emulate", json={"phrase": "as trebol ocho trebol dos picas"}).json()
+                assert e3["ok"] is True and e3["matched"] is True
+                assert e3["event"]["text"] == "as trebol ocho trebol dos picas"
+
+                polled = client.get("/api/voice/events?after=0").json()
+                assert len(polled["events"]) >= 3
+        finally:
+            stop_res = client.post("/api/voice/stop")
+            assert stop_res.status_code == 200
+            assert stop_res.json()["running"] is False
+
+
+
+
 
 
 

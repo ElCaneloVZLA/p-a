@@ -17,9 +17,11 @@ from core.history_analyzer import analyze_hand_histories
 from core.history_store import HistoryStore
 from core.river_solver import solve_river_cfr
 from core.trainer import TRAINER_MODES, generate_trainer_spot, grade_trainer_decision
+from core.voice_listener import VOICE_LISTENER
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
+DOCS_DIR = BASE_DIR / "docs"
 _HISTORY_STORE = HistoryStore()
 
 app = FastAPI(
@@ -29,6 +31,8 @@ app = FastAPI(
 )
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+if DOCS_DIR.exists():
+    app.mount("/mobile", StaticFiles(directory=str(DOCS_DIR), html=True), name="mobile")
 
 
 class EquityRequest(BaseModel):
@@ -494,3 +498,42 @@ def get_advice(payload: AdviseRequest) -> dict:
         return data
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+class VoiceStartRequest(BaseModel):
+    use_mic: bool = True
+
+
+class VoiceSpeakRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=240)
+
+
+class VoiceEmulateRequest(BaseModel):
+    phrase: str = Field(..., min_length=1, max_length=240)
+
+
+@app.post("/api/voice/start")
+def start_local_voice(payload: VoiceStartRequest | None = None) -> dict:
+    use_mic = True if payload is None else payload.use_mic
+    return VOICE_LISTENER.start(use_mic=use_mic)
+
+
+@app.post("/api/voice/stop")
+def stop_local_voice() -> dict:
+    return VOICE_LISTENER.stop()
+
+
+@app.get("/api/voice/events")
+def get_local_voice_events(after: int = 0) -> dict:
+    return VOICE_LISTENER.poll_events(after_seq=after)
+
+
+@app.post("/api/voice/speak")
+def speak_local_voice(payload: VoiceSpeakRequest) -> dict:
+    return VOICE_LISTENER.speak(payload.text)
+
+
+@app.post("/api/voice/emulate")
+def emulate_local_voice(payload: VoiceEmulateRequest) -> dict:
+    return VOICE_LISTENER.emulate(payload.phrase)
+

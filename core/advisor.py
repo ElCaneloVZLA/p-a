@@ -213,9 +213,289 @@ class AdviceResult:
     outs_detail: dict[str, Any] | None = None
     audit: dict[str, Any] | None = None
     read_confidence: float = 1.0
+    button_order: dict[str, Any] | None = None
+    plan_b: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+def _build_button_order(
+    *,
+    street: str,
+    action: str,
+    suggested_size: float | None,
+    suggested_label: str | None,
+    pot: float,
+    bet_to_call: float,
+    big_blind: float,
+    is_rfi: bool = False,
+    is_vs_3bet: bool = False,
+) -> dict[str, Any]:
+    """Map an engine verdict directly to the exact GGPoker-style button on screen (zero mental math)."""
+    is_allin = bool(suggested_label and suggested_label.startswith("All-in"))
+    if action == "FOLD":
+        return {
+            "headline_es": "RETÍRATE",
+            "button_label_es": "FOLD",
+            "pot_pct_bucket": None,
+            "bb_mult": None,
+            "spoken_short_es": "Retírate",
+        }
+    if action == "CHECK":
+        return {
+            "headline_es": "PASA GRATIS",
+            "button_label_es": "CHECK",
+            "pot_pct_bucket": None,
+            "bb_mult": None,
+            "spoken_short_es": "Pasa gratis",
+        }
+    if action == "CALL":
+        return {
+            "headline_es": "PAGA ALL-IN" if is_allin else "PAGA",
+            "button_label_es": "CALL ALL-IN" if is_allin else "CALL",
+            "pot_pct_bucket": None,
+            "bb_mult": None,
+            "spoken_short_es": "Paga todo" if is_allin else "Paga",
+        }
+
+    # action == "RAISE"
+    if is_allin:
+        return {
+            "headline_es": "VE ALL-IN",
+            "button_label_es": "ALL-IN",
+            "pot_pct_bucket": 100,
+            "bb_mult": None,
+            "spoken_short_es": "Ve all in",
+        }
+
+    if street == "PREFLOP":
+        if is_rfi or bet_to_call <= 0:
+            raw_bb = (suggested_size or (2.5 * big_blind)) / max(big_blind, 1e-6)
+            snapped_bb = round(raw_bb * 2.0) / 2.0
+            bb_txt = f"{int(snapped_bb)}" if abs(snapped_bb - round(snapped_bb)) < 1e-6 else f"{snapped_bb:.1f}"
+            spoken_bb = bb_txt.replace(".5", " y medio")
+            return {
+                "headline_es": f"PULSA {bb_txt} BB",
+                "button_label_es": f"{bb_txt} BB",
+                "pot_pct_bucket": None,
+                "bb_mult": snapped_bb,
+                "spoken_short_es": f"Pulsa {spoken_bb} ciegas",
+            }
+        mult_txt = "2.5x" if is_vs_3bet else "3x"
+        spoken_m = "dos y medio equis" if is_vs_3bet else "tres equis"
+        return {
+            "headline_es": f"SUBE {mult_txt}",
+            "button_label_es": f"SUBE {mult_txt}",
+            "pot_pct_bucket": None,
+            "bb_mult": 2.5 if is_vs_3bet else 3.0,
+            "spoken_short_es": f"Sube {spoken_m}",
+        }
+
+    # Postflop RAISE / BET
+    if bet_to_call <= 0:
+        base_pot = max(pot, big_blind, 1e-6)
+        ratio = (suggested_size or (0.5 * base_pot)) / base_pot
+        if ratio < 0.36:
+            bucket = 25
+        elif ratio < 0.62:
+            bucket = 50
+        elif ratio < 0.88:
+            bucket = 75
+        else:
+            bucket = 100
+        return {
+            "headline_es": f"PULSA {bucket}%",
+            "button_label_es": f"{bucket}% BOTE",
+            "pot_pct_bucket": bucket,
+            "bb_mult": None,
+            "spoken_short_es": f"Pulsa {bucket}",
+        }
+
+    return {
+        "headline_es": "SUBE 3x",
+        "button_label_es": "SUBE 3x",
+        "pot_pct_bucket": 100,
+        "bb_mult": 3.0,
+        "spoken_short_es": "Sube tres equis",
+    }
+
+
+def _format_plan_b_payload(
+    *,
+    normal_action: str,
+    normal_es: str,
+    allin_action: str,
+    allin_es: str,
+    memory_event: str,
+) -> dict[str, Any]:
+    if normal_action == "FOLD" and allin_action == "FOLD":
+        summary_es = "Si te resuben → FOLD"
+        spoken_es = "Si resuben, retírate"
+        tone = "fold"
+    elif normal_es == allin_es:
+        summary_es = f"Si te resuben → {normal_es}"
+        spoken_es = "Si resuben, all in" if "ALL-IN" in normal_es or normal_action == "RAISE" else "Si resuben, paga"
+        tone = "raise" if normal_action == "RAISE" else "call"
+    else:
+        summary_es = f"Si te resuben → {normal_es} · (All-in: {allin_es})"
+        spoken_es = (
+            "Si resuben, resube"
+            if normal_action == "RAISE"
+            else ("Si resuben, solo paga" if normal_action == "CALL" else "Si resuben, retírate")
+        )
+        tone = "raise" if normal_action == "RAISE" else ("call" if normal_action == "CALL" else "fold")
+    return {
+        "normal_action": normal_action,
+        "normal_es": normal_es,
+        "allin_action": allin_action,
+        "allin_es": allin_es,
+        "summary_es": summary_es,
+        "spoken_es": spoken_es,
+        "tone": tone,
+        "memory_event": memory_event,
+    }
+
+
+def _build_preflop_plan_b(
+    *,
+    action: str,
+    suggested_label: str | None,
+    canonical: str,
+    pos: str,
+    profile: str,
+    low_conf: bool,
+    stack_bb: float,
+    is_rfi: bool,
+    is_vs_3bet: bool,
+    is_vs_5bet: bool,
+) -> dict[str, Any] | None:
+    """Pre-compute Hero's instant Plan B if re-raised after a Preflop open or 3-Bet (<0.05 ms)."""
+    is_allin = bool(suggested_label and suggested_label.startswith("All-in"))
+    if action != "RAISE" or is_allin or is_vs_5bet:
+        return None
+
+    # All-in response (vs 5-Bet shove)
+    if canonical in _FIVE_BET_SHOVE:
+        allin_action, allin_es = "RAISE", "PAGA ALL-IN"
+    elif (
+        (canonical in _FIVE_BET_CALL_STD and profile == "standard")
+        or (canonical in _FIVE_BET_CALL_MANIAC and profile == "maniac" and not low_conf)
+        or (profile == "recreational" and canonical in _FIVE_BET_CALL_STD)
+    ):
+        allin_action, allin_es = "CALL", "PAGA ALL-IN"
+    else:
+        allin_action, allin_es = "FOLD", "FOLD"
+
+    if is_vs_3bet or not is_rfi:
+        # Hero already 3-bet or 4-bet; next re-raise IS a 4-bet/5-bet jam spot
+        norm_act = "FOLD" if allin_action == "FOLD" else allin_action
+        norm_es = "VE ALL-IN" if canonical in _FIVE_BET_SHOVE else allin_es
+        return _format_plan_b_payload(
+            normal_action=norm_act,
+            normal_es=norm_es,
+            allin_action=allin_action,
+            allin_es=allin_es,
+            memory_event="pf_5bet",
+        )
+
+    # Hero opened (RFI) -> what if opponent 3-Bets?
+    is_ip = pos in {"CO", "BTN"}
+    if profile == "nit" and not low_conf:
+        four_bet_set = _FOUR_BET_NIT
+        call_3bet_set = _CALL_3BET_NIT
+    elif profile == "maniac" and not low_conf:
+        four_bet_set = _FOUR_BET_MANIAC
+        call_3bet_set = _CALL_3BET_MANIAC
+    elif profile == "recreational":
+        four_bet_set = _FOUR_BET_RECREATIONAL
+        call_3bet_set = _CALL_3BET_RECREATIONAL
+    else:
+        four_bet_set = _FOUR_BET_STANDARD_LATE if pos in {"CO", "BTN", "SB"} else _FOUR_BET_STANDARD_EARLY
+        call_3bet_set = _CALL_3BET_STANDARD_IP if is_ip else _CALL_3BET_STANDARD_OOP
+
+    if canonical in four_bet_set:
+        normal_action = "RAISE"
+        normal_es = "VE ALL-IN" if stack_bb <= 28.0 else "RESUBE (4-Bet)"
+    elif stack_bb <= 24.0 and not is_ip and canonical not in {"JJ", "TT", "AQs"}:
+        normal_action = "FOLD"
+        normal_es = "FOLD"
+    elif canonical in call_3bet_set:
+        normal_action = "CALL"
+        normal_es = "SOLO PAGA"
+    else:
+        normal_action = "FOLD"
+        normal_es = "FOLD"
+
+    return _format_plan_b_payload(
+        normal_action=normal_action,
+        normal_es=normal_es,
+        allin_action=allin_action,
+        allin_es=allin_es,
+        memory_event="pf_3bet",
+    )
+
+
+def _build_postflop_plan_b(
+    *,
+    street: str,
+    action: str,
+    suggested_label: str | None,
+    analysis: PostflopHandAnalysis,
+    is_unpaired_air: bool,
+    equity: float,
+    profile: str,
+    conf: float,
+    raise_level: int,
+) -> dict[str, Any] | None:
+    """Pre-compute Hero's instant Plan B if raised / check-raised after betting postflop (<0.05 ms)."""
+    is_allin = bool(suggested_label and suggested_label.startswith("All-in"))
+    if action != "RAISE" or is_allin or raise_level >= 2:
+        return None
+
+    # 1. Response vs All-in shove back (single pairs fold per Baluga / 4-bet discipline)
+    if analysis.rank_class <= 6:
+        allin_action, allin_es = "CALL", "PAGA ALL-IN"
+    elif analysis.rank_class == 7 and (profile != "nit" or equity >= 0.76) and equity >= 0.68:
+        allin_action, allin_es = "CALL", "PAGA ALL-IN"
+    elif street == "FLOP" and analysis.draw_outs >= 12 and equity >= 0.50:
+        allin_action, allin_es = "CALL", "PAGA ALL-IN"
+    else:
+        allin_action, allin_es = "FOLD", "FOLD"
+
+    # 2. Response vs normal ~3x Raise / Check-Raise
+    if is_unpaired_air and not analysis.has_strong_draw:
+        normal_action, normal_es = "FOLD", "FOLD"
+    elif analysis.rank_class <= 6:
+        normal_action, normal_es = "RAISE", "VE ALL-IN"
+    elif analysis.rank_class == 7:
+        if profile == "nit" and conf >= 0.70 and equity < 0.78:
+            normal_action, normal_es = "CALL", "SOLO PAGA"
+        elif equity >= 0.74:
+            normal_action, normal_es = "RAISE", "RESUBE / ALL-IN"
+        else:
+            normal_action, normal_es = "CALL", "SOLO PAGA"
+    elif street == "FLOP" and analysis.draw_outs >= 12 and equity >= 0.48:
+        normal_action, normal_es = "RAISE", "VE ALL-IN"
+    elif analysis.has_strong_draw and street in {"FLOP", "TURN"} and equity >= 0.35:
+        normal_action, normal_es = "CALL", "SOLO PAGA"
+    elif analysis.is_top_or_overpair:
+        if profile == "nit" and conf >= 0.70:
+            normal_action, normal_es = "FOLD", "FOLD"
+        elif equity >= 0.55:
+            normal_action, normal_es = "CALL", "SOLO PAGA"
+        else:
+            normal_action, normal_es = "FOLD", "FOLD"
+    else:
+        normal_action, normal_es = "FOLD", "FOLD"
+
+    return _format_plan_b_payload(
+        normal_action=normal_action,
+        normal_es=normal_es,
+        allin_action=allin_action,
+        allin_es=allin_es,
+        memory_event=f"{street.lower()}_raise",
+    )
 
 
 def describe_canonical_hand(canonical: str) -> str:
@@ -1062,6 +1342,30 @@ class PokerAdvisor:
             explanation=explanation,
         )
 
+        button_order = _build_button_order(
+            street="PREFLOP",
+            action=action,
+            suggested_size=suggested_size,
+            suggested_label=suggested_label,
+            pot=pot,
+            bet_to_call=bet_to_call,
+            big_blind=big_blind,
+            is_rfi=is_rfi,
+            is_vs_3bet=is_vs_3bet,
+        )
+        plan_b = _build_preflop_plan_b(
+            action=action,
+            suggested_label=suggested_label,
+            canonical=canonical,
+            pos=pos,
+            profile=profile,
+            low_conf=low_conf,
+            stack_bb=stack_bb,
+            is_rfi=is_rfi,
+            is_vs_3bet=is_vs_3bet,
+            is_vs_5bet=is_vs_5bet,
+        )
+
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         return AdviceResult(
             action=action,
@@ -1093,6 +1397,8 @@ class PokerAdvisor:
             outs_detail=None,
             audit=verdict_audit,
             read_confidence=round(read_confidence, 2),
+            button_order=button_order,
+            plan_b=plan_b,
         )
 
     def _advise_postflop(
@@ -1589,6 +1895,27 @@ class PokerAdvisor:
             explanation=explanation,
         )
 
+        button_order = _build_button_order(
+            street=street,
+            action=action,
+            suggested_size=suggested_size,
+            suggested_label=suggested_label,
+            pot=pot,
+            bet_to_call=bet_to_call,
+            big_blind=big_blind,
+        )
+        plan_b = _build_postflop_plan_b(
+            street=street,
+            action=action,
+            suggested_label=suggested_label,
+            analysis=analysis,
+            is_unpaired_air=is_unpaired_air,
+            equity=equity,
+            profile=profile,
+            conf=conf,
+            raise_level=raise_level,
+        )
+
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         return AdviceResult(
             action=action,
@@ -1620,6 +1947,8 @@ class PokerAdvisor:
             outs_detail=outs_detail,
             audit=verdict_audit,
             read_confidence=round(conf, 2),
+            button_order=button_order,
+            plan_b=plan_b,
         )
 
 

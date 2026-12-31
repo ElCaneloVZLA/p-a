@@ -2,7 +2,7 @@
 
 [![Live Demo PWA](https://img.shields.io/badge/Live_Demo-iPhone_%26_Web_PWA-10b981?style=for-the-badge)](https://elcanelovzla.github.io/poker-advisor/)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3b82f6?style=for-the-badge)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/Tests-23%2F23_Passing-22c55e?style=for-the-badge)](#running-tests)
+[![Tests](https://img.shields.io/badge/Tests-25%2F25_Passing-22c55e?style=for-the-badge)](#running-tests)
 [![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/License-PolyForm_Shield_1.0.0-f59e0b?style=for-the-badge)](./LICENSE)
 
 A **100% local, zero-LLM, sub-200 ms** Texas Hold'em No-Limit (NLHE) study engine, offline iPhone PWA, and post-session hand-history auditor. Built for rapid decision training, leak detection, and mathematical calibration — with **zero external APIs** and **zero screen scraping**.
@@ -51,12 +51,15 @@ A **100% local, zero-LLM, sub-200 ms** Texas Hold'em No-Limit (NLHE) study engin
 - Auto-captures each street snapshot on street advance or `Nueva Mano`, plus manual quick-save with optional study notes (preserved across auto-saves), always-visible exact `Pot ($)` / `Bet ($)` inputs, and automatic `Rivales en el bote → 1` reset when entering the Flop.
 - **Side-by-side `.txt` contrast:** matches recorded spots against real GGPoker / PokerCraft `.txt` histories (order-independent card matching) with filter pills (`Todas` / `Con diferencias` / `Pendientes` / `Limpias`), measuring **plan adherence %**, **postflop opponent mismatches**, **input accuracy** (without false preflop `$0 vs 1 BB` noise), and **verdict-change detection**.
 
-### 7. One-Glance Offline iPhone PWA & Obsidian Champagne Liquid Glass UI (`docs/`)
+### 7. Two-Stage Live Flow, 1:1 Button Orders, Plan B & Hands-Free Spanish Voice (`docs/` & `static/`)
+- **2-Stage Chronological Order (`v25`):** Preflop shows only **Seat (`4j / 5j / 6j` + `Auto D`) + 2 Cards + Action** (zero opponent/pot clutter); Postflop automatically locks Hero's cards & seat (`🔒`), unlocks **Table Cards + Active Opponents (`1 / 2 / 3+`) + GGPoker `%` Action Buttons** (`Nadie $0 · 25% · 50% · 75% · 100%` + `⚡ Me resubieron` + `🔥 All-in rival`), and tracks a **Smart Auto-Pot** across streets.
+- **1:1 Button Orders + Pre-Computed `Plan B` (`< 0.05 ms`):** Verdict headlines match on-screen table buttons directly (`PULSA 2.5 BB`, `SUBE 3x`, `PULSA 25% / 50% / 75% / 100%`, `VE ALL-IN`, `PAGA`, `PASA GRATIS`, `RETÍRATE`) and pre-display **`↪ Si te resuben → [FOLD / SOLO PAGA / RESUBE]`** before you bet.
+- **Anti-Misclick Rank→Suit Picker & Spanish Voice Dictation (`🎙️ Voz`):** Big `7×2` Rank pad → 4 oversized colored Suit keys (`♠ ♥ ♦ ♣`) + `⌫` undo, continuous Spanish `SpeechRecognition` (`"As picas"`, `"par de reyes pica diamante"`, `"cinco jugadores"`, `"me resubieron"`, `"nueva"`), Screen Wake Lock, optional `🔊` 2-word readout, and auto-resetting discreet Rival override.
 - Full JavaScript port of the evaluator, Board-Aware Monte Carlo, 4-profile GGPoker ranges, 3-Layer Bayesian engine, **River CFR+ Node Locking solver**, Stack/SPR logic, Coherence Auditor, Exact Outs, Offline Training Gym (with *Lectura de Rivales*), **Manual Session Recorder**, **`.txt` Contrast Engine & Rival Radar**, and dynamic **2–9 player Dealer rotation** (`2j` to `9j`).
-- **Obsidian Champagne Liquid Glass UI (`v23`):** dark smoked glass panels, warm champagne membership accents, thin `Satoshi` typography (`SF Pro` offline fallback), tabular numerals, and preserved 4-color deck + semantic action colors across both PC and iPhone.
+- **Obsidian Champagne Liquid Glass UI (`v25`):** dark smoked glass panels, warm champagne membership accents, thin `Satoshi` typography (`SF Pro` offline fallback), tabular numerals, and preserved 4-color deck + semantic action colors across both PC and iPhone.
 - **100% client-side cumulative offline `.txt` analyzer (`📂 .txt`):** upload GGPoker / PokerCraft `.txt` files directly on iPhone without a server; new files merge and deduplicate automatically by `hand_id` with previous sessions, showing net USD, `BB/100`, **Errors vs. Clean Variance**, fees, street accuracy, top leaks, Rival Radar, side-by-side contrast, and **1-tap Bayesian pool calibration** directly on the phone.
 - **Session / Date Period Filter (PC):** switch the Financial X-Ray & KPIs between **All-Time Cumulative**, **Latest Session**, or any specific session date, with **Errors vs. Clean Variance** decomposition.
-- Works 100% offline in Airplane Mode via Service Worker (`v23`).
+- Works 100% offline in Airplane Mode via Service Worker (`v26`).
 - Try it live: **[elcanelovzla.github.io/poker-advisor](https://elcanelovzla.github.io/poker-advisor/)**
 
 ---

@@ -3242,13 +3242,389 @@
       outline: 1.5px solid var(--accent);
       outline-offset: 2px;
     }
+
+    /* === v25 LIVE SPEED, 2-STAGE ORDER, PLAN-B & HANDS-FREE VOICE (PC PARITY) === */
+    .voice-btn,
+    .speak-btn,
+    .undo-btn,
+    .picker-mode-btn {
+      padding: 4px 9px;
+      font-size: 0.74rem;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-weight: 600;
+    }
+    .voice-btn {
+      border-color: rgba(16, 185, 129, 0.42);
+      background: rgba(16, 185, 129, 0.12);
+      color: #a7f3d0;
+    }
+    .voice-btn.listening {
+      border-color: #34d399;
+      background: rgba(16, 185, 129, 0.3);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(16, 185, 129, 0.35);
+    }
+    .speak-btn.on {
+      border-color: var(--accent);
+      background: rgba(214, 185, 134, 0.24);
+      color: #ffffff;
+    }
+    .voice-status-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px;
+      margin-bottom: 8px;
+      border-radius: 10px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(52, 211, 153, 0.38);
+      font-size: 0.75rem;
+      color: #d1fae5;
+    }
+    .voice-status-bar.show { display: flex; }
+    .voice-mic-meter {
+      width: 34px;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(52, 211, 153, 0.4);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .voice-mic-fill {
+      height: 100%;
+      width: 8%;
+      background: linear-gradient(90deg, #34d399, #a7f3d0);
+      border-radius: 999px;
+      transition: width 0.1s ease;
+    }
+    .voice-heard {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: #faf7f2;
+      font-weight: 500;
+    }
+
+    /* Clear Visual Comparison Meter (Tu Chance vs Chance Exigida) */
+    .cmp-head {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--accent-soft);
+      text-align: center;
+    }
+    .compare-nums {
+      grid-template-columns: 1fr auto 1fr !important;
+      align-items: center;
+      gap: 7px !important;
+    }
+    .num-pill .sub-lbl {
+      font-size: 0.66rem;
+      color: var(--subtle);
+      margin-top: 2px;
+      font-weight: 500;
+    }
+    .num-pill.eq.is-good {
+      border-color: rgba(52, 211, 153, 0.45);
+      background: rgba(16, 185, 129, 0.08);
+    }
+    .num-pill.eq.is-good .val { color: #34d399; }
+    .num-pill.eq.is-bad {
+      border-color: rgba(248, 113, 113, 0.48);
+      background: rgba(239, 68, 68, 0.09);
+    }
+    .num-pill.eq.is-bad .val { color: #f87171; }
+    .num-pill.eq.is-free {
+      border-color: rgba(96, 165, 250, 0.4);
+    }
+    .num-pill.eq.is-free .val { color: #60a5fa; }
+    .cmp-sign {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.96rem;
+      font-weight: 900;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+    .cmp-sign.is-good {
+      background: rgba(16, 185, 129, 0.2);
+      border-color: rgba(52, 211, 153, 0.55);
+      color: #6ee7b7;
+    }
+    .cmp-sign.is-bad {
+      background: rgba(239, 68, 68, 0.2);
+      border-color: rgba(248, 113, 113, 0.55);
+      color: #fca5a5;
+    }
+    .cmp-sign.is-free {
+      background: rgba(59, 130, 246, 0.18);
+      border-color: rgba(96, 165, 250, 0.5);
+      color: #93c5fd;
+      font-size: 0.72rem;
+    }
+    .bar-meter-wrap {
+      display: grid;
+      gap: 3px;
+    }
+    .bar-flag-wrap {
+      position: relative;
+      height: 15px;
+      display: none;
+    }
+    .bar-flag-wrap.show { display: block; }
+    .bar-goal-flag {
+      position: absolute;
+      top: 0;
+      transform: translateX(-50%);
+      font-size: 0.64rem;
+      font-weight: 800;
+      color: #fde68a;
+      background: rgba(245, 158, 11, 0.18);
+      border: 1px solid rgba(251, 191, 36, 0.5);
+      border-radius: 999px;
+      padding: 0 6px;
+      line-height: 14px;
+      white-space: nowrap;
+      transition: left 0.16s ease;
+    }
+    .bar-fill.is-bad {
+      background: linear-gradient(90deg, #b91c1c, #f87171) !important;
+    }
+    .bar-fill.is-free {
+      background: linear-gradient(90deg, #2563eb, #60a5fa) !important;
+    }
+    .bar-shortfall {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      display: none;
+      background: repeating-linear-gradient(
+        -45deg,
+        rgba(248, 113, 113, 0.28),
+        rgba(248, 113, 113, 0.28) 4px,
+        rgba(248, 113, 113, 0.08) 4px,
+        rgba(248, 113, 113, 0.08) 8px
+      );
+      pointer-events: none;
+    }
+
+    .card-slot.locked-hero {
+      border-color: rgba(214, 185, 134, 0.58);
+      position: relative;
+    }
+    .slot-lock-tag {
+      position: absolute;
+      top: 2px;
+      right: 3px;
+      font-size: 0.56rem;
+      line-height: 1;
+      opacity: 0.76;
+    }
+
+    .pc-rank-picker {
+      display: grid;
+      gap: 6px;
+    }
+    .pc-rank-pad {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 5px;
+    }
+    .pc-rank-key {
+      height: 44px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.042);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .pc-rank-key .rk-r { font-size: 1.04rem; font-weight: 700; color: #faf7f2; line-height: 1; }
+    .pc-rank-key .rk-dots { display: flex; gap: 2px; margin-top: 2px; font-size: 0.58rem; line-height: 1; min-height: 9px; }
+    .pc-rank-key.pending-rank {
+      background: rgba(214, 185, 134, 0.28);
+      border-color: #f5d799;
+      box-shadow: 0 0 0 1.5px rgba(214, 185, 134, 0.65);
+    }
+    .pc-rank-key.all-used { opacity: 0.25; pointer-events: none; }
+    .pc-rank-key.clear-board-key { border-style: dashed; color: var(--muted); }
+    .pc-rank-key.clear-board-key .rk-r { font-size: 0.74rem; font-weight: 600; color: var(--muted); }
+
+    .pc-suit-chooser {
+      display: none;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      padding: 6px;
+      border-radius: 11px;
+      background: rgba(14, 14, 19, 0.92);
+      border: 1px solid rgba(214, 185, 134, 0.45);
+    }
+    .pc-suit-chooser.open { display: grid; }
+    .pc-suit-big {
+      height: 50px;
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      font-weight: 700;
+      border: 1.5px solid transparent;
+    }
+    .pc-suit-big .sb-card { font-size: 1.15rem; line-height: 1.05; }
+    .pc-suit-big .sb-name { font-size: 0.64rem; font-weight: 600; opacity: 0.9; }
+    .pc-suit-big.sb-s { background: rgba(237, 234, 227, 0.14); border-color: rgba(237, 234, 227, 0.55); color: #f8fafc; }
+    .pc-suit-big.sb-h { background: rgba(244, 63, 94, 0.22); border-color: rgba(251, 113, 133, 0.72); color: #ffe4e6; }
+    .pc-suit-big.sb-d { background: rgba(14, 165, 233, 0.22); border-color: rgba(56, 189, 248, 0.72); color: #e0f2fe; }
+    .pc-suit-big.sb-c { background: rgba(16, 185, 129, 0.22); border-color: rgba(52, 211, 153, 0.72); color: #d1fae5; }
+    .pc-suit-big:disabled { opacity: 0.2; pointer-events: none; }
+
+    .seat-quick-pills {
+      display: inline-flex;
+      gap: 3px;
+      background: var(--glass-inset);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 2px 3px;
+    }
+    .seat-q-btn {
+      padding: 2px 8px;
+      font-size: 0.71rem;
+      font-weight: 700;
+      border-radius: 999px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+    }
+    .seat-q-btn.active {
+      background: rgba(214, 185, 134, 0.24);
+      color: var(--accent-soft);
+      box-shadow: inset 0 0 0 1px rgba(214, 185, 134, 0.5);
+    }
+
+    .postflop-lock-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: rgba(214, 185, 134, 0.08);
+      border: 1px solid rgba(214, 185, 134, 0.26);
+      font-size: 0.75rem;
+      color: var(--accent-soft);
+    }
+    .postflop-lock-bar.show { display: flex; }
+    .unlock-link {
+      padding: 2px 8px;
+      font-size: 0.68rem;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .postflop-action-stack {
+      display: none;
+      gap: 6px;
+    }
+    .postflop-action-stack.show { display: grid; }
+    .raise-esc-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .pill.bet-reraise {
+      border-color: rgba(248, 113, 113, 0.42);
+      background: rgba(220, 38, 38, 0.12);
+      color: #fecaca;
+    }
+    .pill.bet-reraise.active {
+      background: rgba(220, 38, 38, 0.38);
+      border-color: #f87171;
+      color: #ffffff;
+    }
+    .pill.bet-allin {
+      border-color: rgba(192, 132, 252, 0.42);
+      background: rgba(147, 51, 234, 0.12);
+      color: #e9d5ff;
+    }
+    .pill.bet-allin.active {
+      background: linear-gradient(135deg, #9333ea, #e11d48);
+      border-color: #fbbf24;
+      color: #ffffff;
+    }
+
+    .plan-b-pill {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+      margin-top: 8px;
+      text-align: left;
+      padding: 7px 11px;
+      border-radius: 10px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+    .plan-b-pill.show { display: flex; }
+    .plan-b-pill.tone-fold { background: rgba(239, 68, 68, 0.15); border-color: rgba(248, 113, 113, 0.48); color: #fecaca; }
+    .plan-b-pill.tone-call { background: rgba(245, 158, 11, 0.16); border-color: rgba(251, 191, 36, 0.52); color: #fde68a; }
+    .plan-b-pill.tone-raise { background: rgba(16, 185, 129, 0.16); border-color: rgba(52, 211, 153, 0.52); color: #a7f3d0; }
+    .plan-b-pill .pb-tag {
+      font-size: 0.66rem;
+      font-weight: 600;
+      opacity: 0.85;
+      white-space: nowrap;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.28);
+    }
+
+    .rival-discreet-wrap { display: flex; flex-direction: column; gap: 5px; }
+    .rival-chip-toggle {
+      align-self: flex-start;
+      padding: 4px 10px;
+      font-size: 0.71rem;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .rival-chip-toggle.non-std {
+      border-color: var(--accent);
+      background: rgba(214, 185, 134, 0.18);
+      color: var(--accent-soft);
+    }
+    .rival-discreet-drawer { display: none; gap: 5px; }
+    .rival-discreet-drawer.open { display: flex; }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
       <div class="brand">
-        <div class="brand-badge">CLUB Nº 23</div>
+        <div class="brand-badge">CLUB Nº 25</div>
         <h1>Poker Advisor <span>Membresía Privada • Modo Claro</span></h1>
       </div>
       <div class="nav-tabs">
@@ -3299,19 +3675,30 @@
     </div>
 
     <div class="main-grid" id="calcView">
-      <!-- LEFT: Cards + 3 Simple Click Rows -->
+      <!-- LEFT: Cards + 2-Stage Live Chronological Controls -->
       <section class="card-panel">
         <div class="felt-header">
-          <span class="step-title">1. Cartas (clic para poner o quitar)</span>
+          <span class="step-title" id="stageStepTitle">1. Cartas (número → palo)</span>
           <div class="felt-tools">
-            <button type="button" id="btnClearBoard">Limpiar Mesa</button>
-            <button type="button" id="btnResetAll" class="btn-reset">Nueva Mano</button>
+            <button type="button" id="btnVoiceToggle" class="voice-btn" title="Dictado continuo por voz manos libres">🎙️ <span id="voiceBtnLbl">Voz</span></button>
+            <button type="button" id="btnSpeakToggle" class="speak-btn" title="Leer la orden en voz alta en 2 palabras">🔇</button>
+            <button type="button" id="btnTogglePcPicker" class="picker-mode-btn" title="Alternar entre Teclado Número→Palo y Cuadrícula de 52 cartas">Vista 52</button>
+            <button type="button" id="btnUndoCard" class="undo-btn" title="Borrar última carta puesta (Backspace)">⌫</button>
+            <button type="button" id="btnResetAll" class="btn-reset" title="Nueva mano (avanza Dealer y vuelve Rival a Normal)">Nueva Mano</button>
           </div>
+        </div>
+
+        <div class="voice-status-bar" id="voiceStatusBar">
+          <span style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0;">
+            🟢 <b id="voiceStateLbl">Escuchando</b>
+            <span class="voice-mic-meter" title="Nivel de tu micrófono en vivo"><span class="voice-mic-fill" id="voiceMicMeterFill"></span></span>
+          </span>
+          <span class="voice-heard" id="voiceHeardTxt">Di tus cartas: «As picas, Dama corazones» o «Par de ochos»…</span>
         </div>
 
         <div class="table-felt">
           <div class="slot-group">
-            <span class="slot-group-label">Tu Mano (2)</span>
+            <span class="slot-group-label" id="heroSlotsLabel">Tu Mano (2)</span>
             <div class="slots-row" id="heroSlots"></div>
           </div>
 
@@ -3321,173 +3708,135 @@
           </div>
         </div>
 
-        <div class="deck-grid" id="deckGrid"></div>
+        <div class="pc-rank-picker" id="pcRankPicker">
+          <div class="pc-rank-pad" id="pcRankPad"></div>
+          <div class="pc-suit-chooser" id="pcSuitChooser"></div>
+        </div>
 
-        <!-- 3 Simple Click Rows -->
+        <div class="deck-grid" id="deckGrid" style="display:none;"></div>
+
+        <!-- 2-Stage Live Controls -->
         <div class="quick-controls">
-          <!-- Row 1: Position -->
-          <div class="q-row">
+          <!-- STAGE 2 LOCK BAR (Visible on Flop / Turn / River) -->
+          <div class="postflop-lock-bar" id="postflopLockBar">
+            <span style="display:inline-flex;align-items:center;gap:6px;">
+              🔒 <b id="lockedPosText">BTN · 6j</b>
+              <button type="button" id="btnUnlockSeat" class="unlock-link">Cambiar asiento</button>
+            </span>
+            <div class="pot-est-ctrl visible" id="potEstCtrl" title="Toca una ficha solo si el bote en tu pantalla creció distinto">
+              <span class="pot-est-prefix">Bote:</span>
+              <button type="button" class="pot-pill" data-potbb="5">$0.5</button>
+              <button type="button" class="pot-pill active" data-potbb="10">$1</button>
+              <button type="button" class="pot-pill" data-potbb="20">$2</button>
+              <button type="button" class="pot-pill" data-potbb="40">$4</button>
+              <button type="button" class="pot-pill" data-potbb="80">$8</button>
+            </div>
+          </div>
+
+          <!-- STAGE 1 ROW A: Position + Direct 4j / 5j / 6j + Auto-Dealer -->
+          <div class="q-row" id="preflopSeatRow">
             <div class="q-label">
-              <span>2. Tu posición <small id="posShortNote" style="margin-left:5px;">(D en ti — Botón)</small></span>
+              <span>2. Tu asiento <small id="posShortNote" style="margin-left:5px;">(D en ti — Botón)</small></span>
               <div class="dealer-controls">
-                <span class="seats-ctrl" id="seatsCtrl" title="Jugadores sentados ahora en tu mesa (ajusta con −/+ si entra o sale gente)">
-                  <button type="button" id="btnSeatsDown" title="Salió un jugador de la mesa">−</button>
-                  <span id="seatsLabel">6j</span>
-                  <button type="button" id="btnSeatsUp" title="Entró un jugador a la mesa">+</button>
-                </span>
+                <div class="seat-quick-pills" id="seatQuickGroup" title="Personas sentadas ahora en tu mesa">
+                  <button type="button" class="seat-q-btn" data-seats="4">4j</button>
+                  <button type="button" class="seat-q-btn" data-seats="5">5j</button>
+                  <button type="button" class="seat-q-btn active" data-seats="6">6j</button>
+                </div>
                 <button type="button" id="btnAutoDealer" class="dealer-auto on" title="Al pulsar Nueva Mano, el Dealer avanza 1 asiento automáticamente">Auto D: ON</button>
-                <button type="button" id="btnMoveDealer" class="dealer-btn" title="Mover el botón del Dealer 1 asiento en sentido horario">Mover Dealer D →</button>
+                <button type="button" id="btnMoveDealer" class="dealer-btn" title="Avanzar el botón del Dealer 1 asiento (tecla D)">D →</button>
               </div>
             </div>
             <div class="pill-group" id="positionGroup">
               <button type="button" class="pill" data-val="UTG"><span>UTG</span><span class="sub">1º</span></button>
               <button type="button" class="pill" data-val="MP"><span>MP</span><span class="sub">Medio</span></button>
-              <button type="button" class="pill" data-val="CO"><span>CO</span><span class="sub">Penúlt.</span></button>
-              <button type="button" class="pill active" data-val="BTN"><span>BTN</span><span class="sub">Botón</span></button>
+              <button type="button" class="pill" data-val="CO"><span>CO</span><span class="sub">Antes D</span></button>
+              <button type="button" class="pill active" data-val="BTN"><span>BTN</span><span class="sub">Botón D</span></button>
               <button type="button" class="pill" data-val="SB"><span>SB</span><span class="sub">Ciega P.</span></button>
               <button type="button" class="pill" data-val="BB"><span>BB</span><span class="sub">Ciega G.</span></button>
             </div>
           </div>
 
-          <!-- Row 2: Rival Action (Auto-adapts to Preflop vs Postflop!) -->
-          <div class="q-row">
-            <div class="q-label">
-              <span id="actionRowTitle">3. Situación de apuestas</span>
-              <div class="pot-est-ctrl" id="potEstCtrl" title="Haz clic en el Bote Total que ves arriba en la mesa (sin restar nada)">
-                <span class="pot-est-prefix">Bote total:</span>
-                <button type="button" id="btnPotDown" class="pot-nudge" title="Reducir bote total (tecla -)">−</button>
-                <button type="button" class="pot-pill" data-potbb="3.5">$3.5</button>
-                <button type="button" class="pot-pill active" data-potbb="6">$6</button>
-                <button type="button" class="pot-pill" data-potbb="11">$11</button>
-                <button type="button" class="pot-pill" data-potbb="20">$20</button>
-                <button type="button" id="btnPotUp" class="pot-nudge" title="Aumentar bote total (tecla +)">+</button>
-              </div>
-              <button type="button" id="btnFacingRaise" class="raise-toggle" title="Atajo: tecla Q">¿Me subieron?</button>
-              <small id="actionRowHint">Sin escribir números: 1 solo clic</small>
-            </div>
-
-            <!-- Preflop mode (0 board cards) -->
-            <div class="pill-group" id="preflopActionGroup">
-              <button type="button" class="pill bet-zero active" data-preset="pf_open" title="Atajo: tecla 1">
-                <span>Nadie subió</span>
-                <span class="sub" id="pfOpenSub">Abrir ~$2.50</span>
-              </button>
-              <button type="button" class="pill bet-danger" data-preset="pf_raise" title="Atajo: tecla 2">
-                <span>Rival subió</span>
-                <span class="sub" id="pfRaiseSub">~$2.50 (2.5 BB)</span>
-              </button>
-              <button type="button" class="pill bet-3bet" id="btnPfReraise" data-preset="pf_3bet" title="Atajo: tecla 3 (2º→All-in)">
-                <span id="pfReraiseMain">Me resubieron</span>
-                <span class="sub" id="pfReraiseSub">Otra subida ~$9</span>
-              </button>
-            </div>
-
-            <!-- Postflop mode (3, 4, or 5 board cards) — calibrated 1:1 to real $0.50/$1 GGPoker bet sizes -->
-            <div class="pill-group" id="postflopActionGroup" style="display:none;">
-              <button type="button" class="pill bet-zero active" data-preset="post_check" title="Atajo: tecla 1 (nadie apostó todavía)">
-                <span>Nadie apostó</span>
-                <span class="sub">$0 • Pasar/Apostar</span>
-              </button>
-              <button type="button" class="pill bet-danger" data-preset="post_mini" title="Atajo: tecla 2 (¼–⅓ bote, pide 18%)">
-                <span>Chica</span>
-                <span class="sub" id="postMiniSub">~$1.70 • ¼–⅓</span>
-              </button>
-              <button type="button" class="pill bet-danger" data-preset="post_small" title="Atajo: tecla 3 (½ bote, pide 25%)">
-                <span>Media</span>
-                <span class="sub" id="postSmallSub">~$3 • ½</span>
-              </button>
-              <button type="button" class="pill bet-danger" data-preset="post_half" title="Atajo: tecla 4 (¾ bote, pide 30%)">
-                <span>Fuerte</span>
-                <span class="sub" id="postHalfSub">~$4.50 • ¾</span>
-              </button>
-              <button type="button" class="pill bet-danger" id="btnPostBig" data-preset="post_big" title="Atajo: tecla 5 (Bote 1x / 2º→All-in)">
-                <span id="postBigMain">Bote+</span>
-                <span class="sub" id="postBigSub">~$6 • 1x</span>
-              </button>
-            </div>
-
-            <div class="quick-exact-row" title="Escribe el bote o apuesta exacta de tu mesa en cualquier momento (sin abrir menús)">
-              <label class="qe-field"><span>Bote exacto $</span><input type="number" id="quickPotInput" inputmode="decimal" min="0" step="0.01" value="1.5" /></label>
-              <label class="qe-field"><span>Te apuestan $</span><input type="number" id="quickBetInput" inputmode="decimal" min="0" step="0.01" value="0" /></label>
-              <span class="qe-hint" id="quickExactBadge">Auto</span>
+          <!-- STAGE 2 ROW A: Active Opponents in Pot at Your Turn (Hidden in Preflop!) -->
+          <div class="q-row" id="postflopOppsRow" style="display:none;">
+            <div class="q-label"><span id="opponentsLabel">2. Rivales vivos en tu turno</span><small>Foto cuando te toca</small></div>
+            <div class="pill-group" id="opponentsGroup">
+              <button type="button" class="pill active" data-val="1"><span>1 rival</span><span class="sub">Mano a mano</span></button>
+              <button type="button" class="pill" data-val="2"><span>2 rivales</span><span class="sub">Bote de 3</span></button>
+              <button type="button" class="pill" data-val="3"><span>3+ rivales</span><span class="sub">Multibote</span></button>
             </div>
           </div>
 
-          <!-- Row 3: Opponents + Table Style side-by-side -->
-          <div class="q-row-split">
-            <div class="q-row">
-              <div class="q-label"><span id="opponentsLabel">Rivales en el bote (Auto → 1 en Flop)</span></div>
-              <div class="pill-group" id="opponentsGroup">
-                <button type="button" class="pill active" data-val="1">1</button>
-                <button type="button" class="pill" data-val="2">2</button>
-                <button type="button" class="pill" data-val="3">3</button>
-                <button type="button" class="pill" data-val="4">4</button>
-                <button type="button" class="pill" data-val="5" id="oppBtn5">5</button>
-                <button type="button" class="pill" data-val="6" id="oppBtn6">6+</button>
-              </div>
+          <!-- ROW B: Betting Action (1:1 Software Buttons + Direct Check-Raise) -->
+          <div class="q-row">
+            <div class="q-label">
+              <span id="actionRowTitle">3. ¿Qué hicieron antes de ti?</span>
+              <small id="actionRowHint">1 solo clic</small>
             </div>
 
-            <div class="q-row">
-              <div class="q-label">
-                <span>Tipo de rival</span>
-                <button type="button" id="btnToggleRivalWizard" style="padding:2px 8px;font-size:0.68rem;border-radius:999px;background:rgba(214,185,134,0.12);border:1px solid rgba(214,185,134,0.38);color:#ead8b8;cursor:pointer;">¿Cómo es?</button>
-              </div>
-              <div class="pill-group" id="profileGroup">
-                <button type="button" class="pill active" data-val="standard">
-                  <span>Normal</span>
-                  <span class="sub">GGPoker</span>
+            <div class="pill-group" id="preflopActionGroup">
+              <button type="button" class="pill bet-zero active" data-preset="pf_open" title="Atajo: tecla 1">
+                <span>Nadie subió</span>
+                <span class="sub" id="pfOpenSub">Abrir 2.5 BB</span>
+              </button>
+              <button type="button" class="pill bet-danger" data-preset="pf_raise" title="Atajo: tecla 2">
+                <span>Subieron</span>
+                <span class="sub" id="pfRaiseSub">1 subida</span>
+              </button>
+              <button type="button" class="pill bet-reraise" data-preset="pf_3bet" title="Atajo: tecla 3">
+                <span>Resubieron</span>
+                <span class="sub">3-Bet</span>
+              </button>
+              <button type="button" class="pill bet-allin" data-preset="pf_5bet" title="Atajo: tecla 4">
+                <span>All-in</span>
+                <span class="sub">Todo</span>
+              </button>
+            </div>
+
+            <div class="postflop-action-stack" id="postflopActionGroup">
+              <div class="pill-group">
+                <button type="button" class="pill bet-zero active" data-preset="post_check" title="Atajo: tecla 1">
+                  <span>Nadie</span>
+                  <span class="sub">$0</span>
                 </button>
-                <button type="button" class="pill" data-val="recreational">
-                  <span>Pagador</span>
-                  <span class="sub">No se tira</span>
+                <button type="button" class="pill bet-danger" data-preset="post_25" title="Atajo: tecla 2">
+                  <span>25%</span>
+                  <span class="sub">Chica</span>
                 </button>
-                <button type="button" class="pill" data-val="nit">
-                  <span>Cerrado</span>
-                  <span class="sub">Nit / Roca</span>
+                <button type="button" class="pill bet-danger" data-preset="post_50" title="Atajo: tecla 3">
+                  <span>50%</span>
+                  <span class="sub">Media</span>
                 </button>
-                <button type="button" class="pill" data-val="maniac">
-                  <span>Maníaco</span>
-                  <span class="sub">Sube todo</span>
+                <button type="button" class="pill bet-danger" data-preset="post_75" title="Atajo: tecla 4">
+                  <span>75%</span>
+                  <span class="sub">Fuerte</span>
+                </button>
+                <button type="button" class="pill bet-danger" data-preset="post_100" title="Atajo: tecla 5">
+                  <span>100%</span>
+                  <span class="sub">Bote</span>
                 </button>
               </div>
-              <div class="conf-row" id="confidenceRow">
-                <span>🎯 Confianza en tu lectura:</span>
-                <div class="conf-pills" id="confidenceGroup">
-                  <button type="button" class="conf-pill" data-conf="0.5">50% Nuevo</button>
-                  <button type="button" class="conf-pill" data-conf="0.75">75% Probable</button>
-                  <button type="button" class="conf-pill active" data-conf="1">100% Seguro</button>
-                </div>
+              <div class="raise-esc-row">
+                <button type="button" class="pill bet-reraise" data-preset="post_raise" title="Atajo: tecla Q">
+                  <span>⚡ Me resubieron</span>
+                  <span class="sub">Check-Raise / Subida</span>
+                </button>
+                <button type="button" class="pill bet-allin" data-preset="post_allin" title="Atajo: tecla A">
+                  <span>🔥 All-in rival</span>
+                  <span class="sub">Toda la caja</span>
+                </button>
               </div>
-              <div class="wizard-box" id="rivalWizardBox">
-                <div class="wiz-q">
-                  <strong>1. ¿En cuántas manos entra por vuelta?</strong>
-                  <div class="wiz-opts" data-wq="freq">
-                    <button type="button" class="wiz-opt" data-v="low">Casi ninguna (&lt;1 de 7)</button>
-                    <button type="button" class="wiz-opt active" data-v="mid">Normal (~1 de 5)</button>
-                    <button type="button" class="wiz-opt" data-v="high">Muchas (1 de 3 o más)</button>
-                  </div>
-                </div>
-                <div class="wiz-q">
-                  <strong>2. Cuando entra, ¿qué suele hacer?</strong>
-                  <div class="wiz-opts" data-wq="entry">
-                    <button type="button" class="wiz-opt" data-v="limp">Solo iguala / Limpea seguido</button>
-                    <button type="button" class="wiz-opt active" data-v="balanced">Sube selectivo</button>
-                    <button type="button" class="wiz-opt" data-v="agg">Sube y resube casi todo</button>
-                  </div>
-                </div>
-                <div class="wiz-q" style="margin-bottom:6px;">
-                  <strong>3. ¿Hace cuántas manos lo observas?</strong>
-                  <div class="wiz-opts" data-wq="sample">
-                    <button type="button" class="wiz-opt active" data-v="0.5">Recién llegó (&lt;15 manos)</button>
-                    <button type="button" class="wiz-opt" data-v="0.75">Un rato (15–30 manos)</button>
-                    <button type="button" class="wiz-opt" data-v="1">Ya lo conozco (30+)</button>
-                  </div>
-                </div>
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;">
-                  <span id="wizResultHint" style="color:#ead8b8;font-weight:500;">Sugerencia: Normal</span>
-                  <button type="button" id="btnApplyWizard" class="btn-primary" style="padding:4px 10px;font-size:0.72rem;">Aplicar perfil</button>
-                </div>
-              </div>
+            </div>
+          </div>
+
+          <!-- Discreet Rival Override (Resets to Normal on every Nueva Mano) -->
+          <div class="rival-discreet-wrap">
+            <button type="button" id="btnToggleDiscreetRival" class="rival-chip-toggle">Rival: Normal (Auto Bayes) ▾</button>
+            <div class="pill-group rival-discreet-drawer" id="profileGroup">
+              <button type="button" class="pill active" data-val="standard"><span>Normal</span><span class="sub">Auto</span></button>
+              <button type="button" class="pill" data-val="recreational"><span>Pagador</span><span class="sub">No foldea</span></button>
+              <button type="button" class="pill" data-val="nit"><span>Cerrado</span><span class="sub">Nit</span></button>
+              <button type="button" class="pill" data-val="maniac"><span>Maníaco</span><span class="sub">Loco</span></button>
             </div>
           </div>
 
@@ -3499,18 +3848,18 @@
             </summary>
             <div class="adv-grid">
               <div class="adv-field">
-                <label for="potInput">Bote exacto en mesa</label>
+                <label for="potInput">Bote total en mesa ($)</label>
                 <input type="number" id="potInput" min="0" step="0.5" value="1.5" />
               </div>
               <div class="adv-field">
-                <label for="betInput">Apuesta exacta a pagar</label>
+                <label for="betInput">Te piden pagar ($)</label>
                 <input type="number" id="betInput" min="0" step="0.5" value="0" />
               </div>
               <div class="adv-field">
                 <label for="tableSizeSelect">Tamaño de mesa</label>
                 <select id="tableSizeSelect">
-                  <option value="6-max" selected>6-Max (6 jugadores)</option>
-                  <option value="9-max">9-Max (9 jugadores)</option>
+                  <option value="6-max" selected>6-Max (4–6 jugadores)</option>
+                  <option value="9-max">9-Max (7–9 jugadores)</option>
                 </select>
               </div>
               <div class="adv-field">
@@ -3530,10 +3879,10 @@
             <span>Atajos PC:</span>
             <span><kbd>1</kbd>–<kbd>5</kbd> Apuesta</span>
             <span><kbd>Q</kbd> Resubida</span>
+            <span><kbd>A</kbd> All-in</span>
+            <span><kbd>⌫</kbd> Borrar carta</span>
             <span><kbd>D</kbd> Dealer</span>
             <span><kbd>R</kbd> Nueva Mano</span>
-            <span><kbd>C</kbd> Limpiar Mesa</span>
-            <span><kbd>−</kbd>/<kbd>+</kbd> Bote</span>
           </div>
         </div>
       </section>
@@ -3541,7 +3890,7 @@
       <!-- RIGHT: Essential Summary Only -->
       <section class="card-panel verdict-panel">
         <div id="statusBanner" class="hint-banner">
-          Haz clic en tus 2 cartas privadas para ver qué hacer al instante.
+          Elige tus 2 cartas (número → palo) o activa 🎙️ Voz para empezar.
         </div>
 
         <div id="verdictHero" class="verdict-hero">
@@ -3551,30 +3900,44 @@
           <div class="verdict-size-pill" id="sizeLabel"></div>
           <div class="hand-summary-badge" id="handCatLabel"></div>
           <div class="plain-order-box" id="plainOrderBox">
-            <b>👉 Paso 1:</b> Toca tus 2 cartas a la izquierda para ver la jugada recomendada paso a paso.
+            <b>👉 Paso 1:</b> Elige tus 2 cartas a la izquierda (o dicta con 🎙️ Voz) para ver qué botón pulsar.
           </div>
+          <button type="button" class="plan-b-pill" id="planBBox" title="Si te resubieron y pagaste, haz clic aquí con calma mientras sale la siguiente carta para actualizar bote y memoria">
+            <span id="planBText"></span>
+            <span class="pb-tag" id="planBTag">Clic si pasó</span>
+          </button>
           <div class="outs-pill" id="outsBox"></div>
         </div>
 
         <div class="compare-card">
+          <div class="cmp-head" id="cmpTitle">¿CONVIENE IGUALAR SU APUESTA?</div>
           <div class="compare-nums">
-            <div class="num-pill eq">
-              <div class="lbl">Tu % de Ganar</div>
+            <div class="num-pill eq" id="eqPillBox">
+              <div class="lbl" id="equityLbl">Tu Chance de Ganar</div>
               <div class="val" id="equityVal">—</div>
+              <div class="sub-lbl" id="equitySub">con tus cartas hoy</div>
             </div>
-            <div class="num-pill po">
-              <div class="lbl" id="potOddsLbl">Mínimo para Pagar</div>
+            <div class="cmp-sign" id="cmpSignBadge">vs</div>
+            <div class="num-pill po" id="poPillBox">
+              <div class="lbl" id="potOddsLbl">Chance que te Exige</div>
               <div class="val" id="potOddsVal">—</div>
+              <div class="sub-lbl" id="potOddsSub">para igualar su apuesta</div>
             </div>
           </div>
 
-          <div class="bar-track">
-            <div class="bar-fill" id="equityBar"></div>
-            <div class="bar-marker" id="potOddsMarker"></div>
+          <div class="bar-meter-wrap">
+            <div class="bar-flag-wrap" id="potOddsFlagWrap">
+              <span class="bar-goal-flag" id="potOddsFlag">Meta 25% ▼</span>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill" id="equityBar"></div>
+              <div class="bar-shortfall" id="shortfallBar"></div>
+              <div class="bar-marker" id="potOddsMarker"></div>
+            </div>
           </div>
 
           <div class="verdict-chip" id="barSummary">
-            Si tu % de ganar es mayor al mínimo, pagar gana dinero.
+            Si tu chance de ganar supera lo que exige su apuesta, igualar gana dinero.
           </div>
         </div>
 
@@ -4157,26 +4520,25 @@
       RAISE: "SUBIR"
     };
 
-    // Total-Pot 1:1 GGPoker mode: pot pills match the EXACT Total Pot displayed at top of table (including rival bet!),
-    // and bet buttons match the Call button $ directly (zero mental subtraction!):
-    // callFrac = f/(1+f): Chica(0.219)->18% PO, Media(0.333)->25% PO, Fuerte(0.429)->30% PO, Bote+(0.50)->33% PO, All-in(0.667)->40% PO
-    const POT_ANCHORS_BB = [3.5, 6, 11, 20];
+    // 1:1 GGPoker-aligned presets: 2.5 BB preflop, 25% / 50% / 75% / 100% + direct Check-Raise & All-in postflop.
+    const POT_ANCHORS_BB = [5, 10, 20, 40, 80];
 
     const ACTION_PRESETS = {
-      pf_open:    { potBB: 1.5,  betBB: 0,    scenario: "rfi" },
-      pf_raise:   { potBB: 4.0,  betBB: 2.5,  scenario: "vs_raise" },
-      pf_3bet:    { potBB: 12.5, betBB: 6.0,  scenario: "vs_3bet" },
-      pf_5bet:    { potBB: 45.0, betBB: 30.0, scenario: "vs_5bet" },
-      post_check: { callFrac: 0,      scenario: "auto" },
-      post_mini:  { callFrac: 0.219,  scenario: "auto" },
-      post_small: { callFrac: 0.3333, scenario: "auto" },
-      post_half:  { callFrac: 0.4286, scenario: "auto" },
-      post_big:   { callFrac: 0.50,   scenario: "auto" },
-      post_allin: { callFrac: 0.6667, scenario: "auto" }
+      pf_open:    { potBB: 1.5,  betBB: 0,    raiseLvl: 0, scenario: "rfi" },
+      pf_raise:   { potBB: 4.0,  betBB: 2.5,  raiseLvl: 0, scenario: "vs_raise" },
+      pf_3bet:    { potBB: 12.5, betBB: 6.0,  raiseLvl: 0, scenario: "vs_3bet" },
+      pf_5bet:    { potBB: 45.0, betBB: 30.0, raiseLvl: 0, scenario: "vs_5bet" },
+      post_check: { betFrac: 0,    raiseLvl: 0, scenario: "auto" },
+      post_25:    { betFrac: 0.25, raiseLvl: 0, scenario: "auto" },
+      post_50:    { betFrac: 0.50, raiseLvl: 0, scenario: "auto" },
+      post_75:    { betFrac: 0.75, raiseLvl: 0, scenario: "auto" },
+      post_100:   { betFrac: 1.00, raiseLvl: 0, scenario: "auto" },
+      post_raise: { betFrac: 1.00, raiseLvl: 1, isReraise: true, scenario: "auto" },
+      post_allin: { betFrac: 2.00, raiseLvl: 2, isAllin: true,   scenario: "auto" }
     };
 
     const savedBBVal = localStorage.getItem("pa_session_bb");
-    const initialSessionBB = savedBBVal !== null && !Number.isNaN(parseFloat(savedBBVal)) ? parseFloat(savedBBVal) : 1;
+    const initialSessionBB = savedBBVal !== null && !Number.isNaN(parseFloat(savedBBVal)) ? parseFloat(savedBBVal) : 0.1;
     const initialCoachOn = localStorage.getItem("pa_coach_on") !== "0";
 
     const DEFAULT_COACH_PROFILE = {
@@ -4200,10 +4562,14 @@
     const state = {
       slots: [null, null, null, null, null, null, null],
       activeSlot: 0,
+      pendingRank: null,
+      pcPickerMode: localStorage.getItem("pa_pc_picker") === "grid" ? "grid" : "rank",
       position: "BTN",
       dealerOffset: 0,
       autoDealer: true,
       seatedPlayers: initialSeatedPlayers,
+      seatUnlockedPostflop: false,
+      heroUnlockedPostflop: false,
       numOpponents: 1,
       tableProfile: "standard",
       readConfidence: 1.0,
@@ -4220,26 +4586,31 @@
       streetMemory: { PREFLOP: null, FLOP: null, TURN: null, RIVER: null },
       streetBetRatio: { FLOP: 0, TURN: 0, RIVER: 0 },
       streetRaiseMult: { FLOP: 1, TURN: 1, RIVER: 1 },
+      heroSuggestedPf: null,
+      heroSuggestedBetFrac: { FLOP: 0, TURN: 0, RIVER: 0 },
+      planBConfirmedStreet: null,
+      lastPlanB: null,
       customChips: false,
       lastStreetCount: 0,
-      reqCounter: 0
+      reqCounter: 0,
+      voiceOn: false,
+      speakOn: localStorage.getItem("pa_speak_on") === "1",
+      lastSpokenSig: "",
+      ttsMutedUntil: 0
     };
 
     const heroSlotsEl = document.getElementById("heroSlots");
     const boardSlotsEl = document.getElementById("boardSlots");
+    const pcRankPickerEl = document.getElementById("pcRankPicker");
+    const pcRankPadEl = document.getElementById("pcRankPad");
+    const pcSuitChooserEl = document.getElementById("pcSuitChooser");
     const deckGridEl = document.getElementById("deckGrid");
+    const btnTogglePcPicker = document.getElementById("btnTogglePcPicker");
     const potInput = document.getElementById("potInput");
     const betInput = document.getElementById("betInput");
     const tableSizeSelect = document.getElementById("tableSizeSelect");
     const rangeSelect = document.getElementById("rangeSelect");
     const bbSelect = document.getElementById("bbSelect");
-    const btnFacingRaise = document.getElementById("btnFacingRaise");
-    const btnPfReraise = document.getElementById("btnPfReraise");
-    const pfReraiseMain = document.getElementById("pfReraiseMain");
-    const pfReraiseSub = document.getElementById("pfReraiseSub");
-    const btnPostBig = document.getElementById("btnPostBig");
-    const postBigMain = document.getElementById("postBigMain");
-    const postBigSub = document.getElementById("postBigSub");
     const potEstCtrl = document.getElementById("potEstCtrl");
     const potPillBtns = Array.from(document.querySelectorAll("#potEstCtrl .pot-pill"));
     const memBar = document.getElementById("memBar");
@@ -4250,6 +4621,16 @@
     const btnRiverCfrCalc = document.getElementById("btnRiverCfrCalc");
     const btnGtopenCalc = document.getElementById("btnGtopenCalc");
     const stackSelect = document.getElementById("stackSelect");
+    const planBBox = document.getElementById("planBBox");
+    const planBText = document.getElementById("planBText");
+    const planBTag = document.getElementById("planBTag");
+    const preflopSeatRow = document.getElementById("preflopSeatRow");
+    const postflopLockBar = document.getElementById("postflopLockBar");
+    const postflopOppsRow = document.getElementById("postflopOppsRow");
+    const lockedPosText = document.getElementById("lockedPosText");
+    const btnToggleDiscreetRival = document.getElementById("btnToggleDiscreetRival");
+    const profileGroupEl = document.getElementById("profileGroup");
+
     state.useBayesianPool = localStorage.getItem("pa_bayes_on") !== "0";
     const savedStackBB = parseFloat(localStorage.getItem("pa_stack_bb") || "100");
     state.stackBB = Number.isNaN(savedStackBB) ? 100 : savedStackBB;
@@ -4334,7 +4715,6 @@
     function evaluateCoachCue(data) {
       if (!state.coachEnabled || !state.coachProfile) return null;
       const leaks = state.coachProfile.leaks || {};
-      const strengths = state.coachProfile.strengths || {};
       const pfProf = state.coachProfile.postflop_profile || {};
       const eq = data.equity || 0;
       const po = data.pot_odds || 0;
@@ -4342,32 +4722,19 @@
 
       if (data.street !== "PREFLOP") {
         if (po > 0 && (data.action === "CALL" || data.action === "RAISE") && effEq >= po + 0.02 && (pfProf.fold_to_bet_pct || 0) >= 55) {
-          return { type: "danger", text: `🛡️ ¡NO te retires aquí! Tu ${Math.round(eq * 100)}% gana al ${Math.round(po * 100)}% que pide el bote — pulsa ${data.action === "RAISE" ? "SUBIR" : "PAGAR"}.` };
+          return { type: "danger", text: `🛡️ ¡NO te retires aquí! Tu ${Math.round(eq * 100)}% gana al ${Math.round(po * 100)}% que pide el bote.` };
         }
         if (po === 0 && data.action === "RAISE" && (pfProf.bet_pct || 100) <= 35 && eq >= 0.42) {
-          const sizeTxt = state.sessionBB > 0 && data.suggested_size != null ? ` ${formatMoney(data.suggested_size)}` : "";
-          return { type: "leak", text: `🔥 ¡NO pases gratis! Nadie apostó y tienes ventaja — pulsa APOSTAR${sizeTxt} ahora.` };
+          return { type: "leak", text: `🔥 ¡NO pases gratis! Usa el botón de % del bote sugerido.` };
         }
         if (po === 0 && data.action === "RAISE" && eq >= 0.55 && (leaks.missed_value || 0) > 0) {
-          const sizeTxt = state.sessionBB > 0 && data.suggested_size != null ? ` ${formatMoney(data.suggested_size)}` : "";
-          return { type: "leak", text: `⚡ Tienes buena mano y nadie apostó: NO hagas Check — pulsa APOSTAR${sizeTxt} para cobrar.` };
-        }
-        if (po > 0 && data.action === "RAISE" && eq >= 0.70 && (leaks.passive_call || 0) > 0) {
-          return { type: "leak", text: `⚡ Mano muy fuerte: NO solo pagues — pulsa SUBIR para cobrar el bote grande.` };
-        }
-        if (po > 0 && data.action === "CALL" && effEq >= po + 0.03 && (leaks.tight_fold || 0) > 0) {
-          return { type: "leak", text: `⚡ Apuesta barata para tu mano (${Math.round(eq * 100)}% vs ${Math.round(po * 100)}%) — pulsa PAGAR, no te retires.` };
+          return { type: "leak", text: `⚡ Tienes buena mano: cobra completo con el % sugerido (no centavitos).` };
         }
         if (po > 0 && data.action === "FOLD" && (leaks.post_bad_call || 0) > 0) {
           return { type: "danger", text: `🛑 Apuesta muy cara para tu ${Math.round(eq * 100)}% — pulsa FOLD y ahorra esas fichas.` };
         }
-      } else {
-        if (po > 0 && data.action === "FOLD" && (leaks.pf_bad_call || 0) > 0) {
-          return { type: "danger", text: `🛑 Mano débil ante subida rival — pulsa FOLD y guarda tus fichas.` };
-        }
-        if (po === 0 && (data.position === "UTG" || data.position === "MP") && data.action === "FOLD" && (leaks.pf_bad_raise || 0) > 0) {
-          return { type: "danger", text: `🛑 Mano muy floja para hablar primero — pulsa FOLD.` };
-        }
+      } else if (po > 0 && data.action === "FOLD" && (leaks.pf_bad_call || 0) > 0) {
+        return { type: "danger", text: `🛑 Mano débil ante subida rival — pulsa FOLD y guarda tus fichas.` };
       }
       return null;
     }
@@ -4393,35 +4760,66 @@
       const bb = state.sessionBB;
       if (bb <= 0) return `${Math.round(bbVal * 10) / 10} BB`;
       const v = bbVal * bb;
-      if (v < 1) return "$" + v.toFixed(2);
+      if (v < 1) return "$" + (Math.abs(v * 10 - Math.round(v * 10)) < 0.01 ? v.toFixed(1) : v.toFixed(2));
       if (v < 10) return Math.abs(v - Math.round(v)) < 0.05 ? "$" + Math.round(v) : "$" + v.toFixed(1);
       return "$" + Math.round(v);
     }
 
-    function estimatePotBeforeBetBB(bc) {
-      if (state.manualPotBB != null) {
-        return Math.max(1.0, state.manualPotBB * state.potScale);
-      }
+    function estimateStreetEntryPotBB(bc) {
       const opps = Math.max(1, state.numOpponents || 1);
       const pf = state.streetMemory.PREFLOP;
       let potBB;
-      if (pf === "pf_5bet") potBB = 30.0 * (1 + opps);
-      else if (pf === "pf_3bet") potBB = 9.0 * (1 + opps) + 1.0;
-      else if (pf === "pf_raise") potBB = 3.0 * (1 + opps) + 1.0;
-      else if (state.position === "BB") potBB = 1.5 + opps; // Limped pot checked in BB ($2.5 HU)
-      else potBB = 2.5 * (1 + opps) + 1.0;
+      if (pf === "pf_5bet" || state.heroSuggestedPf === "4bet") {
+        potBB = 24.0 * (1 + opps);
+      } else if (pf === "pf_3bet" || state.heroSuggestedPf === "3bet") {
+        potBB = 8.5 * (1 + opps) + 0.5;
+      } else if (pf === "pf_raise") {
+        potBB = 3.0 * (1 + opps) + 0.5;
+      } else if (state.heroSuggestedPf === "open") {
+        potBB = 2.5 * (1 + opps) + 0.5;
+      } else if (state.position === "BB") {
+        potBB = 1.5 + opps;
+      } else {
+        potBB = 2.5 * (1 + opps) + 0.5;
+      }
 
       if (bc >= 4) {
-        const rF = state.streetBetRatio.FLOP || 0;
+        const effFlopFrac = state.streetBetRatio.FLOP > 0
+          ? state.streetBetRatio.FLOP
+          : (state.heroSuggestedBetFrac.FLOP || 0);
         const mF = state.streetRaiseMult.FLOP || 1;
-        if (rF > 0) potBB *= 1 + (1 + opps) * rF * mF;
+        if (effFlopFrac > 0) potBB *= 1 + (1 + opps) * effFlopFrac * mF;
       }
       if (bc >= 5) {
-        const rT = state.streetBetRatio.TURN || 0;
+        const effTurnFrac = state.streetBetRatio.TURN > 0
+          ? state.streetBetRatio.TURN
+          : (state.heroSuggestedBetFrac.TURN || 0);
         const mT = state.streetRaiseMult.TURN || 1;
-        if (rT > 0) potBB *= 1 + (1 + opps) * rT * mT;
+        if (effTurnFrac > 0) potBB *= 1 + (1 + opps) * effTurnFrac * mT;
       }
-      return Math.max(1.0, potBB * state.potScale);
+      return Math.max(1.5, potBB * state.potScale);
+    }
+
+    function computeLivePostflopChipsBB(cfg) {
+      const f = cfg.betFrac || 0;
+      if (state.manualPotBB != null) {
+        const totalOnScreenBB = Math.max(1.5, state.manualPotBB * state.potScale);
+        if (f <= 0) return { potBB: totalOnScreenBB, betBB: 0 };
+        if (cfg.isAllin) return { potBB: totalOnScreenBB, betBB: roundChip(totalOnScreenBB * 0.6667) };
+        const betBB = totalOnScreenBB * (f / (1 + f));
+        return { potBB: totalOnScreenBB, betBB };
+      }
+      const entryPotBB = estimateStreetEntryPotBB(Math.max(3, getBoardCount()));
+      if (f <= 0) return { potBB: entryPotBB, betBB: 0 };
+      if (cfg.isAllin) {
+        const shoveBB = Math.min(state.stackBB, Math.max(entryPotBB * 1.6, 14));
+        return { potBB: entryPotBB + shoveBB, betBB: shoveBB };
+      }
+      if (cfg.isReraise) {
+        return { potBB: entryPotBB * 3.0, betBB: entryPotBB * 1.0 };
+      }
+      const betBB = entryPotBB * f;
+      return { potBB: entryPotBB + betBB, betBB };
     }
 
     function updateBetLabels() {
@@ -4429,65 +4827,27 @@
       const isMoney = bb > 0;
       document.getElementById("pfOpenSub").textContent =
         state.position === "BB"
-          ? "Pasar gratis (0)"
-          : (isMoney ? `Abrir ~${formatMoney(2.5 * bb)}` : "¿Abro el bote?");
-      document.getElementById("pfRaiseSub").textContent = isMoney ? `~${formatMoney(2.5 * bb)} (2.5 BB)` : "1ª subida";
+          ? "Gratis (Check)"
+          : (isMoney ? `Abrir 2.5 BB (${formatMoney(2.5 * bb)})` : "Abrir 2.5 BB");
+      document.getElementById("pfRaiseSub").textContent = isMoney ? `~${formatMoney(2.5 * bb)}` : "1 subida";
 
-      const potBB = estimatePotBeforeBetBB(Math.max(3, getBoardCount()));
+      const livePotBB = state.manualPotBB != null
+        ? state.manualPotBB
+        : (parseFloat(potInput.value) || 0) / getEffectiveBB();
       let nearestIdx = 0;
       let bestDist = Infinity;
       POT_ANCHORS_BB.forEach((a, i) => {
-        const d = Math.abs(Math.log(potBB / a));
+        const d = Math.abs(Math.log(Math.max(1, livePotBB) / a));
         if (d < bestDist) { bestDist = d; nearestIdx = i; }
       });
       potPillBtns.forEach((btn, i) => {
         const anchor = POT_ANCHORS_BB[i];
-        const isAct = i === nearestIdx;
+        const isManualThis = state.manualPotBB != null && Math.abs(state.manualPotBB - anchor) < 0.01;
+        const isAct = state.manualPotBB != null ? isManualThis : i === nearestIdx;
         btn.classList.toggle("active", isAct);
-        const showLive = isAct && Math.abs(potBB - anchor) / anchor > 0.22;
-        btn.textContent = formatPotShort(showLive ? potBB : anchor);
+        const showLive = state.manualPotBB == null && isAct && Math.abs(livePotBB - anchor) / anchor > 0.24;
+        btn.textContent = formatPotShort(showLive ? livePotBB : anchor);
       });
-
-      document.getElementById("postMiniSub").textContent = isMoney
-        ? `Pagar ~${formatMoney(potBB * 0.219 * bb)}`
-        : "¼–⅓ • Pide 18%";
-      document.getElementById("postSmallSub").textContent = isMoney
-        ? `Pagar ~${formatMoney(potBB * 0.3333 * bb)}`
-        : "½ • Pide 25%";
-      document.getElementById("postHalfSub").textContent = isMoney
-        ? `Pagar ~${formatMoney(potBB * 0.4286 * bb)}`
-        : "¾ • Pide 30%";
-
-      const isAllin = state.preset === "post_allin";
-      btnPostBig.classList.toggle("level-5bet", isAllin);
-      btnPostBig.classList.toggle("active", state.preset === "post_big" || isAllin);
-      if (isAllin) {
-        postBigMain.textContent = "All-in / 2x";
-        postBigSub.textContent = isMoney ? `Pagar ~${formatMoney(potBB * 0.6667 * bb)}+` : "2x+ • Pide 40%";
-      } else {
-        postBigMain.textContent = "Bote+";
-        postBigSub.textContent = isMoney ? `Pagar ~${formatMoney(potBB * 0.50 * bb)}` : "1x • Pide 33%";
-      }
-      updatePfReraiseBtn();
-    }
-
-    function updatePfReraiseBtn() {
-      const bb = state.sessionBB;
-      const isMoney = bb > 0;
-      const is5 = state.preset === "pf_5bet";
-      const is3 = state.preset === "pf_3bet";
-      btnPfReraise.classList.toggle("level-5bet", is5);
-      btnPfReraise.classList.toggle("active", is3 || is5);
-      if (is5) {
-        pfReraiseMain.textContent = "All-in rival";
-        pfReraiseSub.textContent = "Solo manos top";
-      } else if (is3) {
-        pfReraiseMain.textContent = "Me resubieron";
-        pfReraiseSub.textContent = "Otra subida (2º→All-in)";
-      } else {
-        pfReraiseMain.textContent = "Me resubieron";
-        pfReraiseSub.textContent = isMoney ? `Otra subida ~${formatMoney(9 * bb)}` : "Resubida / All-in";
-      }
     }
 
     function recordCurrentStreetAction() {
@@ -4506,18 +4866,18 @@
         const pot = parseFloat(potInput.value) || 0;
         const bet = parseFloat(betInput.value) || 0;
         const cfg = ACTION_PRESETS[state.preset];
-        state.streetBetRatio[key] = !state.customChips && cfg && cfg.callFrac != null
-          ? (cfg.callFrac / Math.max(0.05, 1 - cfg.callFrac))
+        state.streetBetRatio[key] = !state.customChips && cfg && cfg.betFrac != null
+          ? cfg.betFrac
           : (pot > bet && bet > 0 ? Math.min(2.0, bet / Math.max(0.01, pot - bet)) : 0);
-        state.streetRaiseMult[key] = state.raiseLevel >= 2 ? 2.2 : state.raiseLevel === 1 ? 1.5 : 1;
+        state.streetRaiseMult[key] = state.raiseLevel >= 2 ? 2.2 : state.raiseLevel === 1 ? 1.6 : 1;
 
         if (state.raiseLevel >= 2 && bet > 0) {
           state.streetMemory[key] = pfx + "_4bet";
         } else if (state.raiseLevel === 1 && bet > 0) {
           state.streetMemory[key] = pfx + "_raise";
         } else if (
-          ["post_half", "post_big", "post_allin"].includes(state.preset) ||
-          (state.customChips && pot > 0 && bet >= 0.7 * pot)
+          ["post_75", "post_100", "post_allin"].includes(state.preset) ||
+          (state.customChips && pot > 0 && bet >= 0.4 * pot)
         ) {
           state.streetMemory[key] = pfx + "_big_bet";
         } else {
@@ -4539,6 +4899,9 @@
       state.streetMemory = { PREFLOP: null, FLOP: null, TURN: null, RIVER: null };
       state.streetBetRatio = { FLOP: 0, TURN: 0, RIVER: 0 };
       state.streetRaiseMult = { FLOP: 1, TURN: 1, RIVER: 1 };
+      state.heroSuggestedPf = null;
+      state.heroSuggestedBetFrac = { FLOP: 0, TURN: 0, RIVER: 0 };
+      state.planBConfirmedStreet = null;
       state.manualPotBB = null;
       state.potScale = 1.0;
     }
@@ -4549,28 +4912,8 @@
       else { updateBetLabels(); triggerAdvise(); }
     });
 
-    function updateFacingRaiseBtn() {
-      btnFacingRaise.classList.toggle("active", state.raiseLevel === 1);
-      btnFacingRaise.classList.toggle("level-2", state.raiseLevel >= 2);
-      if (state.raiseLevel >= 2) btnFacingRaise.textContent = "All-in rival";
-      else if (state.raiseLevel === 1) btnFacingRaise.textContent = "✓ Me subieron (2º→All-in)";
-      else btnFacingRaise.textContent = "¿Me subieron?";
-    }
-
-    btnFacingRaise.addEventListener("click", () => {
-      state.raiseLevel = (state.raiseLevel + 1) % 3;
-      updateFacingRaiseBtn();
-      if (state.raiseLevel === 1 && (parseFloat(betInput.value) || 0) <= 0) {
-        applyPreset("post_big", true);
-        return;
-      }
-      if (state.raiseLevel === 2) {
-        applyPreset("post_allin", true);
-        return;
-      }
-      recordCurrentStreetAction();
-      triggerAdvise();
-    });
+    function updateFacingRaiseBtn() {}
+    function syncQuickExactInputs() {}
 
     function getBoardCount() {
       return state.slots.slice(2).filter(Boolean).length;
@@ -4583,49 +4926,83 @@
       state.customChips = false;
       state.overrideBB = null;
       state.forcedPreflopScenario = null;
-      if (presetKey === "post_check" || presetKey.startsWith("pf_")) {
-        state.raiseLevel = 0;
-        updateFacingRaiseBtn();
+      state.raiseLevel = cfg.raiseLvl || 0;
+      if (presetKey === "post_raise" && state.numOpponents > 1) {
+        setOpponentsCount(1);
       }
       const bb = getEffectiveBB();
       if (cfg.potBB != null) {
         potInput.value = roundChip(cfg.potBB * bb);
         betInput.value = roundChip(cfg.betBB * bb);
       } else {
-        const potTotalBB = estimatePotBeforeBetBB(Math.max(3, getBoardCount()));
-        const betBB = potTotalBB * (cfg.callFrac || 0);
-        potInput.value = roundChip(potTotalBB * bb);
-        betInput.value = roundChip(betBB * bb);
+        const chips = computeLivePostflopChipsBB(cfg);
+        potInput.value = roundChip(chips.potBB * bb);
+        betInput.value = roundChip(chips.betBB * bb);
       }
-      syncQuickExactInputs(false);
       document.getElementById("advStatus").textContent = "Modo rápido";
-
       document.querySelectorAll("#preflopActionGroup .pill, #postflopActionGroup .pill").forEach((b) => {
-        const isMatch = b.dataset.preset === presetKey || (presetKey === "post_allin" && b.dataset.preset === "post_big");
-        b.classList.toggle("active", isMatch);
+        b.classList.toggle("active", b.dataset.preset === presetKey);
       });
-
       recordCurrentStreetAction();
       updateBetLabels();
       if (shouldAdvise) triggerAdvise();
     }
 
+    function updateStageVisibility() {
+      const bc = getBoardCount();
+      const isPostflop = bc >= 3;
+      document.getElementById("preflopActionGroup").style.display = isPostflop ? "none" : "flex";
+      document.getElementById("postflopActionGroup").classList.toggle("show", isPostflop);
+      postflopLockBar.classList.toggle("show", isPostflop);
+      preflopSeatRow.style.display = (!isPostflop || state.seatUnlockedPostflop) ? "grid" : "none";
+      postflopOppsRow.style.display = isPostflop ? "grid" : "none";
+      lockedPosText.textContent = `${state.position} · ${state.seatedPlayers}j`;
+      document.getElementById("heroSlotsLabel").textContent = isPostflop ? "Tu Mano 🔒" : "Tu Mano (2)";
+      document.getElementById("stageStepTitle").textContent = isPostflop
+        ? `1. Mesa (${bc}/5 cartas)`
+        : (state.pcPickerMode === "rank" ? "1. Cartas (número → palo)" : "1. Cartas (cuadrícula 52)");
+      document.getElementById("actionRowTitle").textContent = isPostflop
+        ? "3. ¿Qué enfrentas ahorita?"
+        : "3. ¿Qué hicieron antes de ti?";
+    }
+
+    document.getElementById("btnUnlockSeat").addEventListener("click", () => {
+      state.seatUnlockedPostflop = !state.seatUnlockedPostflop;
+      updateStageVisibility();
+    });
+
+    function syncPcPickerModeUI() {
+      const isRank = state.pcPickerMode === "rank";
+      pcRankPickerEl.style.display = isRank ? "grid" : "none";
+      deckGridEl.style.display = isRank ? "none" : "grid";
+      btnTogglePcPicker.textContent = isRank ? "Vista 52" : "Núm→Palo";
+    }
+    syncPcPickerModeUI();
+    btnTogglePcPicker.addEventListener("click", () => {
+      state.pcPickerMode = state.pcPickerMode === "rank" ? "grid" : "rank";
+      localStorage.setItem("pa_pc_picker", state.pcPickerMode);
+      syncPcPickerModeUI();
+      updateStageVisibility();
+      renderDeck();
+    });
+
     function syncActionRowForStreet() {
       const bc = getBoardCount();
       const prev = state.lastStreetCount;
       const isPostflop = bc >= 3;
-      document.getElementById("preflopActionGroup").style.display = isPostflop ? "none" : "flex";
-      document.getElementById("postflopActionGroup").style.display = isPostflop ? "flex" : "none";
-      btnFacingRaise.classList.toggle("visible", isPostflop);
-      potEstCtrl.classList.toggle("visible", isPostflop);
-      document.getElementById("actionRowHint").style.display = isPostflop ? "none" : "inline";
-      document.getElementById("actionRowTitle").textContent = isPostflop
-        ? "3. ¿Alguien apostó ya?"
-        : "3. ¿Qué hicieron antes que tú?";
 
-      if (bc < 5) { state.streetMemory.RIVER = null; state.streetBetRatio.RIVER = 0; state.streetRaiseMult.RIVER = 1; }
-      if (bc < 4) { state.streetMemory.TURN = null; state.streetBetRatio.TURN = 0; state.streetRaiseMult.TURN = 1; }
-      if (bc < 3) { state.streetMemory.FLOP = null; state.streetBetRatio.FLOP = 0; state.streetRaiseMult.FLOP = 1; state.manualPotBB = null; state.potScale = 1.0; }
+      if (bc < 5) { state.streetMemory.RIVER = null; state.streetBetRatio.RIVER = 0; state.streetRaiseMult.RIVER = 1; state.heroSuggestedBetFrac.RIVER = 0; }
+      if (bc < 4) { state.streetMemory.TURN = null; state.streetBetRatio.TURN = 0; state.streetRaiseMult.TURN = 1; state.heroSuggestedBetFrac.TURN = 0; }
+      if (bc < 3) {
+        state.streetMemory.FLOP = null;
+        state.streetBetRatio.FLOP = 0;
+        state.streetRaiseMult.FLOP = 1;
+        state.heroSuggestedBetFrac.FLOP = 0;
+        state.manualPotBB = null;
+        state.potScale = 1.0;
+        state.seatUnlockedPostflop = false;
+        state.heroUnlockedPostflop = false;
+      }
 
       if (!state.customChips) {
         const enteredNewPostStreet =
@@ -4634,15 +5011,16 @@
           (prev === 4 && bc === 5);
         if (enteredNewPostStreet) {
           if (typeof autoRecordPendingSpot === "function") autoRecordPendingSpot();
-          // Entering Flop: auto-reset rivals in pot to 1 (most real pots are heads-up; prevents 5-rival equity bug!)
-          if (prev < 3 && bc >= 3 && state.numOpponents > 1) {
+          state.planBConfirmedStreet = null;
+          if (prev < 3 && bc >= 3) {
             setOpponentsCount(1);
           }
           if (state.manualPotBB != null && prev >= 3) {
             const prevKey = prev === 3 ? "FLOP" : "TURN";
-            const rPrev = state.streetBetRatio[prevKey] || 0;
-            const callFracPrev = rPrev / (1 + rPrev);
-            if (callFracPrev > 0) state.manualPotBB *= 1 + callFracPrev;
+            const effPrev = state.streetBetRatio[prevKey] > 0
+              ? state.streetBetRatio[prevKey]
+              : (state.heroSuggestedBetFrac[prevKey] || 0);
+            if (effPrev > 0) state.manualPotBB *= 1 + (1 + state.numOpponents) * effPrev;
           }
           applyPreset("post_check", false);
         } else if (!isPostflop && prev >= 3) {
@@ -4654,15 +5032,15 @@
         updateBetLabels();
       }
       state.lastStreetCount = bc;
+      updateStageVisibility();
     }
 
     function nextEmptySlot(fromIdx = 0) {
-      for (let i = fromIdx; i < state.slots.length; i++) {
-        if (!state.slots[i]) return i;
-      }
-      for (let i = 0; i < fromIdx; i++) {
-        if (!state.slots[i]) return i;
-      }
+      const bc = getBoardCount();
+      const minIdx = (bc >= 3 && state.slots[0] && state.slots[1] && !state.heroUnlockedPostflop) ? 2 : 0;
+      const start = Math.max(minIdx, fromIdx);
+      for (let i = start; i < state.slots.length; i++) if (!state.slots[i]) return i;
+      for (let i = minIdx; i < start; i++) if (!state.slots[i]) return i;
       return 6;
     }
 
@@ -4676,9 +5054,10 @@
     function renderSlots() {
       heroSlotsEl.innerHTML = "";
       boardSlotsEl.innerHTML = "";
+      const isPostLocked = getBoardCount() >= 3 && !state.heroUnlockedPostflop;
 
       for (let i = 0; i < 2; i++) {
-        heroSlotsEl.appendChild(createSlotElement(i, `Carta ${i + 1}`));
+        heroSlotsEl.appendChild(createSlotElement(i, `Carta ${i + 1}`, isPostLocked));
       }
       for (let i = 2; i < 7; i++) {
         if (i === 5 || i === 6) {
@@ -4686,18 +5065,24 @@
           div.className = "street-divider";
           boardSlotsEl.appendChild(div);
         }
-        boardSlotsEl.appendChild(createSlotElement(i, BOARD_LABELS[i - 2]));
+        boardSlotsEl.appendChild(createSlotElement(i, BOARD_LABELS[i - 2], false));
       }
     }
 
-    function createSlotElement(index, placeholder) {
+    function createSlotElement(index, placeholder, isLockedHero) {
       const card = state.slots[index];
       const el = document.createElement("div");
-      el.className = "card-slot" + (card ? " filled" : "") + (state.activeSlot === index ? " active-target" : "");
+      el.className =
+        "card-slot" +
+        (card ? " filled" : "") +
+        (state.activeSlot === index ? " active-target" : "") +
+        (isLockedHero && card ? " locked-hero" : "");
       if (card) {
         const rank = card[0];
         const suit = card[1];
+        const lockTag = isLockedHero ? `<span class="slot-lock-tag">🔒</span>` : "";
         el.innerHTML = `
+          ${lockTag}
           <span class="slot-rank suit-${suit}">${RANK_DISPLAY[rank]}</span>
           <span class="slot-suit suit-${suit}">${SUIT_SVG[suit]}</span>
         `;
@@ -4706,10 +5091,17 @@
       }
 
       el.addEventListener("click", () => {
+        if (index < 2 && getBoardCount() >= 3 && !state.heroUnlockedPostflop) {
+          state.heroUnlockedPostflop = true;
+          state.activeSlot = index;
+          renderSlots();
+          return;
+        }
         if (state.slots[index]) {
           state.slots[index] = null;
           if (index >= 2) compactBoardSlots();
           state.activeSlot = index >= 2 ? nextEmptySlot(2) : index;
+          state.pendingRank = null;
           refreshAll();
         } else {
           state.activeSlot = index;
@@ -4719,7 +5111,94 @@
       return el;
     }
 
+    function clearBoardOnly() {
+      if (typeof autoRecordPendingSpot === "function") autoRecordPendingSpot();
+      for (let i = 2; i < 7; i++) state.slots[i] = null;
+      state.pendingRank = null;
+      state.activeSlot = state.slots[0] && state.slots[1] ? 2 : nextEmptySlot(0);
+      clearAllMemory();
+      applyPreset("pf_open", false);
+      refreshAll();
+    }
+
+    function undoLastCard() {
+      if (state.pendingRank) {
+        state.pendingRank = null;
+        renderDeck();
+        return;
+      }
+      const bc = getBoardCount();
+      if (bc > 0) {
+        state.slots[2 + bc - 1] = null;
+        compactBoardSlots();
+        state.activeSlot = nextEmptySlot(2);
+        refreshAll();
+        return;
+      }
+      if (state.slots[1]) {
+        state.slots[1] = null;
+        state.activeSlot = 1;
+        refreshAll();
+      } else if (state.slots[0]) {
+        state.slots[0] = null;
+        state.activeSlot = 0;
+        refreshAll();
+      }
+    }
+    document.getElementById("btnUndoCard").addEventListener("click", undoLastCard);
+
+    const SUIT_SYMBOLS_PLAIN = { s: "♠", h: "♥", d: "♦", c: "♣" };
+
     function renderDeck() {
+      pcRankPadEl.innerHTML = "";
+      for (const rank of RANKS) {
+        const usedSuits = SUITS.filter((s) => state.slots.includes(`${rank}${s.code}`));
+        const key = document.createElement("button");
+        key.type = "button";
+        let cls = "pc-rank-key";
+        if (state.pendingRank === rank) cls += " pending-rank";
+        if (usedSuits.length === 4) cls += " all-used";
+        key.className = cls;
+        const dotsHtml = usedSuits
+          .map((s) => `<span class="deck-${s.code}">${SUIT_SYMBOLS_PLAIN[s.code]}</span>`)
+          .join("");
+        key.innerHTML = `<span class="rk-r">${RANK_DISPLAY[rank]}</span><span class="rk-dots">${dotsHtml}</span>`;
+        key.addEventListener("click", () => {
+          state.pendingRank = state.pendingRank === rank ? null : rank;
+          renderDeck();
+        });
+        pcRankPadEl.appendChild(key);
+      }
+      const clrKey = document.createElement("button");
+      clrKey.type = "button";
+      clrKey.id = "btnClearBoard";
+      clrKey.className = "pc-rank-key clear-board-key";
+      clrKey.title = "Limpiar solo las cartas de la mesa (tecla C)";
+      clrKey.innerHTML = `<span class="rk-r">Mesa✕</span>`;
+      clrKey.addEventListener("click", clearBoardOnly);
+      pcRankPadEl.appendChild(clrKey);
+
+      pcSuitChooserEl.innerHTML = "";
+      if (state.pendingRank) {
+        pcSuitChooserEl.classList.add("open");
+        for (const s of SUITS) {
+          const code = `${state.pendingRank}${s.code}`;
+          const used = state.slots.includes(code);
+          const sBtn = document.createElement("button");
+          sBtn.type = "button";
+          sBtn.className = `pc-suit-big sb-${s.code}`;
+          sBtn.disabled = used;
+          sBtn.innerHTML = `<span class="sb-card">${RANK_DISPLAY[state.pendingRank]}${SUIT_SYMBOLS_PLAIN[s.code]}</span><span class="sb-name">${s.name}</span>`;
+          sBtn.addEventListener("click", () => {
+            state.pendingRank = null;
+            onDeckCardClick(code);
+          });
+          pcSuitChooserEl.appendChild(sBtn);
+        }
+      } else {
+        pcSuitChooserEl.classList.remove("open");
+      }
+
       deckGridEl.innerHTML = "";
       for (const suit of SUITS) {
         const rowHeader = document.createElement("div");
@@ -4757,6 +5236,7 @@
     function onDeckCardClick(code) {
       const existingIdx = state.slots.indexOf(code);
       if (existingIdx !== -1) {
+        if (existingIdx < 2 && getBoardCount() >= 3 && !state.heroUnlockedPostflop) return;
         state.slots[existingIdx] = null;
         if (existingIdx >= 2) compactBoardSlots();
         state.activeSlot = existingIdx < 2 ? existingIdx : nextEmptySlot(2);
@@ -4765,11 +5245,22 @@
       }
 
       let target = state.activeSlot;
+      if (target < 2 && getBoardCount() >= 3 && !state.heroUnlockedPostflop) {
+        target = nextEmptySlot(2);
+      }
       if (state.slots[target]) {
-        const emptyIdx = state.slots.indexOf(null);
+        const minSlot = (getBoardCount() >= 3 && !state.heroUnlockedPostflop) ? 2 : 0;
+        let emptyIdx = -1;
+        for (let i = minSlot; i < state.slots.length; i++) {
+          if (!state.slots[i]) { emptyIdx = i; break; }
+        }
         if (emptyIdx !== -1) target = emptyIdx;
+        else return;
       }
       state.slots[target] = code;
+      if (target < 2 && state.heroUnlockedPostflop && state.slots[0] && state.slots[1]) {
+        state.heroUnlockedPostflop = false;
+      }
       if (target >= 2) compactBoardSlots();
       state.activeSlot = nextEmptySlot(target < 2 ? 0 : 2);
       refreshAll();
@@ -4777,8 +5268,6 @@
 
     const btnAutoDealer = document.getElementById("btnAutoDealer");
     const btnMoveDealer = document.getElementById("btnMoveDealer");
-    const seatsCtrl = document.getElementById("seatsCtrl");
-    const seatsLabel = document.getElementById("seatsLabel");
 
     function getDealerRing() {
       const n = Math.max(2, Math.min(9, state.seatedPlayers || 6));
@@ -4792,6 +5281,10 @@
       localStorage.setItem("pa_seated_players", String(clamped));
       state.tableSize = clamped >= 7 ? "9-max" : "6-max";
       tableSizeSelect.value = state.tableSize;
+
+      document.querySelectorAll("#seatQuickGroup .seat-q-btn").forEach((b) => {
+        b.classList.toggle("active", Number(b.dataset.seats) === clamped);
+      });
 
       const ring = getDealerRing();
       const fallbacks = {
@@ -4810,23 +5303,19 @@
       }
       state.dealerOffset = idx !== -1 ? idx : 0;
 
-      // Clamp active opponents so it never exceeds players available at the table (excluding Hero)
-      const totalRivalsAtTable = clamped - 1;
-      const maxOpps = Math.min(6, totalRivalsAtTable);
-      if (state.numOpponents > maxOpps) state.numOpponents = maxOpps;
-      const oppLbl = document.getElementById("opponentsLabel");
-      if (oppLbl) oppLbl.textContent = `Rivales en el bote (Auto → 1 en Flop · máx. ${totalRivalsAtTable})`;
-      const btn6 = document.getElementById("oppBtn6");
-      if (btn6) btn6.textContent = clamped >= 8 ? "6+" : "6";
-      document.querySelectorAll("#opponentsGroup .pill").forEach((b) => {
-        const val = Number(b.dataset.val);
-        const ok = val <= maxOpps;
-        b.disabled = !ok;
-        b.classList.toggle("pos-off", !ok);
-        b.classList.toggle("active", val === state.numOpponents);
-      });
+      const maxOpps = Math.min(3, Math.max(1, clamped - 1));
+      if (state.numOpponents > maxOpps) setOpponentsCount(maxOpps);
 
       syncPositionFromDealer(shouldAdvise);
+    }
+
+    function setPositionDirect(posCode, shouldAdvise = true) {
+      const ring = getDealerRing();
+      const idx = ring.findIndex((r) => r.pos === posCode);
+      if (idx !== -1) {
+        state.dealerOffset = idx;
+        syncPositionFromDealer(shouldAdvise);
+      }
     }
 
     function syncPositionFromDealer(shouldAdvise = true) {
@@ -4841,10 +5330,9 @@
         b.classList.toggle("pos-off", !valid);
         b.classList.toggle("active", b.dataset.val === state.position);
       });
-      seatsLabel.textContent = `${state.seatedPlayers}j`;
-      seatsCtrl.classList.toggle("shorthanded", state.seatedPlayers <= 4);
       const warn = state.seatedPlayers <= 4 ? " ⚠️ mesa corta" : "";
       document.getElementById("posShortNote").textContent = `(${seat.note}${warn})`;
+      lockedPosText.textContent = `${state.position} · ${state.seatedPlayers}j`;
       if (!state.customChips && getBoardCount() >= 3) {
         applyPreset(state.preset, shouldAdvise);
         return;
@@ -4860,8 +5348,9 @@
     }
 
     btnMoveDealer.addEventListener("click", () => advanceDealer(true));
-    document.getElementById("btnSeatsDown").addEventListener("click", () => setSeatedPlayers(state.seatedPlayers - 1, true));
-    document.getElementById("btnSeatsUp").addEventListener("click", () => setSeatedPlayers(state.seatedPlayers + 1, true));
+    document.querySelectorAll("#seatQuickGroup .seat-q-btn").forEach((btn) => {
+      btn.addEventListener("click", () => setSeatedPlayers(Number(btn.dataset.seats), true));
+    });
 
     btnAutoDealer.addEventListener("click", () => {
       state.autoDealer = !state.autoDealer;
@@ -4869,14 +5358,8 @@
       btnAutoDealer.textContent = state.autoDealer ? "Auto D: ON" : "Auto D: OFF";
     });
 
-    // Bind position, opponents, profile
     document.querySelectorAll("#positionGroup .pill").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const ring = getDealerRing();
-        const idx = ring.findIndex((r) => r.pos === btn.dataset.val);
-        if (idx !== -1) state.dealerOffset = idx;
-        syncPositionFromDealer(true);
-      });
+      btn.addEventListener("click", () => setPositionDirect(btn.dataset.val, true));
     });
 
     bbSelect.addEventListener("change", () => {
@@ -4893,153 +5376,68 @@
 
     potPillBtns.forEach((btn) => {
       btn.addEventListener("click", () => {
-        state.manualPotBB = parseFloat(btn.dataset.potbb);
+        const clickedBB = parseFloat(btn.dataset.potbb);
+        if (state.manualPotBB != null && Math.abs(state.manualPotBB - clickedBB) < 0.01) {
+          state.manualPotBB = null;
+        } else {
+          state.manualPotBB = clickedBB;
+        }
         state.potScale = 1.0;
         if (!state.customChips) applyPreset(state.preset, true);
         else updateBetLabels();
       });
     });
 
-    document.getElementById("btnPotDown").addEventListener("click", () => {
-      state.potScale = Math.max(0.15, state.potScale / 1.45);
-      if (!state.customChips) applyPreset(state.preset, true);
-      else updateBetLabels();
-    });
-
-    document.getElementById("btnPotUp").addEventListener("click", () => {
-      state.potScale = Math.min(10.0, state.potScale * 1.45);
-      if (!state.customChips) applyPreset(state.preset, true);
-      else updateBetLabels();
-    });
-
-    document.querySelectorAll("#opponentsGroup .pill").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll("#opponentsGroup .pill").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        state.numOpponents = Number(btn.dataset.val);
-        if (!state.customChips) applyPreset(state.preset, true);
-        else { updateBetLabels(); triggerAdvise(); }
-      });
-    });
-
-    const confidenceRow = document.getElementById("confidenceRow");
-    const rivalWizardBox = document.getElementById("rivalWizardBox");
-    const wizState = { freq: "mid", entry: "balanced", sample: 0.5 };
-
-    function setTableProfileUI(val) {
-      state.tableProfile = val;
-      document.querySelectorAll("#profileGroup .pill").forEach((b) => b.classList.toggle("active", b.dataset.val === val));
-      confidenceRow.classList.toggle("show", val !== "standard");
-    }
-
-    function setConfidenceUI(val) {
-      state.readConfidence = val;
-      document.querySelectorAll("#confidenceGroup .conf-pill").forEach((b) => {
-        b.classList.toggle("active", Math.abs(parseFloat(b.dataset.conf) - val) < 0.01);
-      });
-    }
-
-    function computeWizardRecommendation() {
-      let profile = "standard";
-      let label = "Normal (GGPoker)";
-      if (wizState.freq === "low" && wizState.entry !== "limp") {
-        profile = "nit";
-        label = "Cerrado (Nit)";
-      } else if (wizState.freq === "high" && wizState.entry === "agg") {
-        profile = "maniac";
-        label = "Maníaco (Sube todo)";
-      } else if (wizState.entry === "limp" || (wizState.freq === "high" && wizState.entry !== "agg")) {
-        profile = "recreational";
-        label = "Pagador (Calling Station)";
-      } else if (wizState.entry === "agg") {
-        profile = "maniac";
-        label = "Maníaco (Agresivo)";
-      }
-      const conf = profile === "standard" ? 1.0 : wizState.sample;
-      document.getElementById("wizResultHint").textContent =
-        `Sugerencia: ${label}` + (profile !== "standard" ? ` · Confianza ${Math.round(conf * 100)}%` : "");
-      return { profile, conf };
-    }
-
-    document.getElementById("btnToggleRivalWizard").addEventListener("click", () => {
-      rivalWizardBox.classList.toggle("open");
-      computeWizardRecommendation();
-    });
-
-    document.querySelectorAll("#rivalWizardBox .wiz-opts").forEach((group) => {
-      const key = group.dataset.wq;
-      group.querySelectorAll(".wiz-opt").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          group.querySelectorAll(".wiz-opt").forEach((b) => b.classList.remove("active"));
-          btn.classList.add("active");
-          wizState[key] = key === "sample" ? parseFloat(btn.dataset.v) : btn.dataset.v;
-          computeWizardRecommendation();
-        });
-      });
-    });
-
-    document.getElementById("btnApplyWizard").addEventListener("click", () => {
-      const rec = computeWizardRecommendation();
-      setTableProfileUI(rec.profile);
-      setConfidenceUI(rec.conf);
-      rivalWizardBox.classList.remove("open");
-      triggerAdvise();
-    });
-
-    document.querySelectorAll("#profileGroup .pill").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        setTableProfileUI(btn.dataset.val);
-        triggerAdvise();
-      });
-    });
-
-    document.querySelectorAll("#confidenceGroup .conf-pill").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        setConfidenceUI(parseFloat(btn.dataset.conf) || 1.0);
-        triggerAdvise();
-      });
-    });
-
-    document.querySelectorAll("#preflopActionGroup .pill, #postflopActionGroup .pill").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        if (btn.id === "btnPfReraise") {
-          const next = state.preset === "pf_3bet" ? "pf_5bet" : "pf_3bet";
-          applyPreset(next, true);
-        } else if (btn.id === "btnPostBig") {
-          const next = state.preset === "post_big" ? "post_allin" : "post_big";
-          applyPreset(next, true);
-        } else {
-          applyPreset(btn.dataset.preset, true);
-        }
-      });
-    });
-
-    const quickPotInput = document.getElementById("quickPotInput");
-    const quickBetInput = document.getElementById("quickBetInput");
-    const quickExactBadge = document.getElementById("quickExactBadge");
-
-    function syncQuickExactInputs(isManual) {
-      if (quickPotInput && document.activeElement !== quickPotInput) quickPotInput.value = potInput.value;
-      if (quickBetInput && document.activeElement !== quickBetInput) quickBetInput.value = betInput.value;
-      if (quickExactBadge) {
-        quickExactBadge.textContent = isManual ? "Exacto ✓" : "Auto";
-        quickExactBadge.style.color = isManual ? "#34d399" : "var(--subtle)";
-      }
-    }
-
     function setOpponentsCount(n) {
-      const maxOpps = Math.min(6, Math.max(1, state.seatedPlayers - 1));
+      const maxOpps = Math.min(3, Math.max(1, state.seatedPlayers - 1));
       state.numOpponents = Math.max(1, Math.min(maxOpps, Number(n) || 1));
       document.querySelectorAll("#opponentsGroup .pill").forEach((b) => {
         b.classList.toggle("active", Number(b.dataset.val) === state.numOpponents);
       });
     }
 
-    // Advanced & quick manual inputs
+    document.querySelectorAll("#opponentsGroup .pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        setOpponentsCount(Number(btn.dataset.val));
+        if (!state.customChips) applyPreset(state.preset, true);
+        else { updateBetLabels(); triggerAdvise(); }
+      });
+    });
+
+    const PROFILE_BADGE_ES = {
+      standard: "Rival: Normal (Auto Bayes) ▾",
+      recreational: "⚡ Rival en esta mano: Pagador ▾",
+      nit: "⚡ Rival en esta mano: Cerrado (Nit) ▾",
+      maniac: "⚡ Rival en esta mano: Maníaco (Loco) ▾"
+    };
+
+    function setTableProfileUI(val) {
+      state.tableProfile = val || "standard";
+      state.readConfidence = 1.0;
+      document.querySelectorAll("#profileGroup .pill").forEach((b) => b.classList.toggle("active", b.dataset.val === state.tableProfile));
+      btnToggleDiscreetRival.textContent = PROFILE_BADGE_ES[state.tableProfile] || PROFILE_BADGE_ES.standard;
+      btnToggleDiscreetRival.classList.toggle("non-std", state.tableProfile !== "standard");
+    }
+
+    btnToggleDiscreetRival.addEventListener("click", () => {
+      profileGroupEl.classList.toggle("open");
+    });
+
+    document.querySelectorAll("#profileGroup .pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        setTableProfileUI(btn.dataset.val);
+        profileGroupEl.classList.remove("open");
+        triggerAdvise();
+      });
+    });
+
+    document.querySelectorAll("#preflopActionGroup .pill, #postflopActionGroup .pill").forEach((btn) => {
+      btn.addEventListener("click", () => applyPreset(btn.dataset.preset, true));
+    });
+
     function onCustomChipChange() {
       state.customChips = true;
       document.getElementById("advStatus").textContent = "Bote exacto";
-      syncQuickExactInputs(true);
       document.querySelectorAll("#preflopActionGroup .pill, #postflopActionGroup .pill").forEach((b) => {
         b.classList.remove("active");
       });
@@ -5049,14 +5447,6 @@
 
     potInput.addEventListener("input", onCustomChipChange);
     betInput.addEventListener("input", onCustomChipChange);
-    quickPotInput.addEventListener("input", () => {
-      potInput.value = quickPotInput.value;
-      onCustomChipChange();
-    });
-    quickBetInput.addEventListener("input", () => {
-      betInput.value = quickBetInput.value;
-      onCustomChipChange();
-    });
     tableSizeSelect.addEventListener("change", () => {
       const nextSeats = tableSizeSelect.value === "9-max"
         ? Math.max(7, state.seatedPlayers)
@@ -5066,27 +5456,42 @@
     rangeSelect.addEventListener("change", () => triggerAdvise());
     document.getElementById("btnRecalc").addEventListener("click", () => triggerAdvise());
 
-    document.getElementById("btnClearBoard").addEventListener("click", () => {
-      if (typeof autoRecordPendingSpot === "function") autoRecordPendingSpot();
-      for (let i = 2; i < 7; i++) state.slots[i] = null;
-      state.activeSlot = state.slots[0] && state.slots[1] ? 2 : nextEmptySlot(0);
-      clearAllMemory();
-      applyPreset("pf_open", false);
-      refreshAll();
-    });
-
-    document.getElementById("btnResetAll").addEventListener("click", () => {
+    function resetHand(advanceSeat = true) {
       if (typeof autoRecordPendingSpot === "function") autoRecordPendingSpot(true);
-      const hadCards = state.slots.some(Boolean);
       state.slots = [null, null, null, null, null, null, null];
       state.activeSlot = 0;
+      state.pendingRank = null;
+      state.seatUnlockedPostflop = false;
+      state.heroUnlockedPostflop = false;
+      state.lastSpokenSig = "";
       clearAllMemory();
       setOpponentsCount(1);
-      if (state.autoDealer && hadCards) {
+      setTableProfileUI("standard");
+      profileGroupEl.classList.remove("open");
+      if (advanceSeat && state.autoDealer) {
         advanceDealer(false);
       }
       applyPreset("pf_open", false);
       refreshAll();
+    }
+
+    document.getElementById("btnResetAll").addEventListener("click", () => resetHand(true));
+
+    planBBox.addEventListener("click", () => {
+      if (!state.lastPlanB) return;
+      const ev = state.lastPlanB.memory_event || "";
+      const bc = getBoardCount();
+      if (bc < 3) {
+        state.streetMemory.PREFLOP = ev || "pf_3bet";
+        state.heroSuggestedPf = ev === "pf_5bet" ? "4bet" : "3bet";
+      } else {
+        const key = bc === 3 ? "FLOP" : bc === 4 ? "TURN" : "RIVER";
+        state.streetMemory[key] = ev || `${key.toLowerCase()}_raise`;
+        state.streetRaiseMult[key] = 2.4;
+        if (state.heroSuggestedBetFrac[key] <= 0) state.heroSuggestedBetFrac[key] = 0.50;
+      }
+      state.planBConfirmedStreet = bc;
+      planBTag.textContent = "✓ Guardado p/ sig. carta";
     });
 
     // Glossary modal
@@ -5099,6 +5504,7 @@
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         glossaryModal.classList.remove("open");
+        if (state.pendingRank) { state.pendingRank = null; renderDeck(); }
         return;
       }
       if (e.ctrlKey || e.altKey || e.metaKey) return;
@@ -5108,6 +5514,11 @@
       const calcVisible = document.getElementById("calcView").style.display !== "none";
       if (!calcVisible) return;
 
+      if (e.key === "Backspace") {
+        e.preventDefault();
+        undoLastCard();
+        return;
+      }
       const k = e.key.toLowerCase();
       const isPostflop = getBoardCount() >= 3;
       if (k === "1") {
@@ -5115,35 +5526,31 @@
         applyPreset(isPostflop ? "post_check" : "pf_open", true);
       } else if (k === "2") {
         e.preventDefault();
-        applyPreset(isPostflop ? "post_mini" : "pf_raise", true);
+        applyPreset(isPostflop ? "post_25" : "pf_raise", true);
       } else if (k === "3") {
         e.preventDefault();
-        if (isPostflop) applyPreset("post_small", true);
-        else btnPfReraise.click();
-      } else if (k === "4" && isPostflop) {
+        applyPreset(isPostflop ? "post_50" : "pf_3bet", true);
+      } else if (k === "4") {
         e.preventDefault();
-        applyPreset("post_half", true);
+        applyPreset(isPostflop ? "post_75" : "pf_5bet", true);
       } else if (k === "5" && isPostflop) {
         e.preventDefault();
-        btnPostBig.click();
-      } else if (k === "q" && isPostflop) {
+        applyPreset("post_100", true);
+      } else if (k === "q") {
         e.preventDefault();
-        btnFacingRaise.click();
+        applyPreset(isPostflop ? "post_raise" : "pf_3bet", true);
+      } else if (k === "a") {
+        e.preventDefault();
+        applyPreset(isPostflop ? "post_allin" : "pf_5bet", true);
       } else if (k === "d") {
         e.preventDefault();
         advanceDealer(true);
       } else if (k === "r") {
         e.preventDefault();
-        document.getElementById("btnResetAll").click();
+        resetHand(true);
       } else if (k === "c") {
         e.preventDefault();
-        document.getElementById("btnClearBoard").click();
-      } else if (k === "-" && isPostflop) {
-        e.preventDefault();
-        document.getElementById("btnPotDown").click();
-      } else if ((k === "+" || k === "=") && isPostflop) {
-        e.preventDefault();
-        document.getElementById("btnPotUp").click();
+        clearBoardOnly();
       }
     });
 
@@ -5151,6 +5558,10 @@
       const banner = document.getElementById("statusBanner");
       banner.style.display = msg ? "block" : "none";
       if (msg) banner.textContent = msg;
+      if (msg) {
+        planBBox.className = "plan-b-pill";
+        state.lastPlanB = null;
+      }
     }
 
     async function triggerAdvise() {
@@ -5158,11 +5569,11 @@
       const boardCards = state.slots.slice(2).filter(Boolean);
 
       if (heroCards.length < 2) {
-        setBanner(`Elige ${2 - heroCards.length} carta(s) más en la cuadrícula.`);
+        setBanner(`Asiento ${state.position} (${state.seatedPlayers}j) · Elige ${2 - heroCards.length} carta(s) más o usa 🎙️ Voz.`);
         return;
       }
       if (boardCards.length === 1 || boardCards.length === 2) {
-        setBanner(`El Flop son 3 cartas: faltan ${3 - boardCards.length} (o pulsa "Limpiar Mesa").`);
+        setBanner(`El Flop son 3 cartas: faltan ${3 - boardCards.length} (o pulsa "Mesa✕").`);
         return;
       }
 
@@ -5185,7 +5596,7 @@
             bet_to_call: betToCall,
             table_profile: state.tableProfile,
             table_size: state.tableSize,
-            num_opponents: state.numOpponents,
+            num_opponents: boardCards.length >= 3 ? state.numOpponents : 1,
             villain_range: rangeSelect.value || null,
             big_blind: getEffectiveBB(),
             preflop_scenario: state.forcedPreflopScenario || (state.customChips ? "auto" : presetCfg.scenario),
@@ -5211,27 +5622,12 @@
     }
 
     function formatQuickSize(data) {
-      if (data.action !== "RAISE" || !data.suggested_size_label) return "";
-      if (state.customChips) return `→ ${data.suggested_size_label}`;
-      if (data.suggested_size_label.startsWith("All-in")) return "→ All-in (máximo valor)";
-
-      const matchParen = data.suggested_size_label.match(/\(([^)]+)\)/);
-      const rel = (matchParen ? matchParen[1] : data.suggested_size_label)
-        .replace("ciegas grandes / BB", "BB")
-        .replace("la subida rival", "subida")
-        .replace("apuesta rival", "apuesta")
-        .replace(" del bote", "");
-
+      if (data.action !== "RAISE") return "";
+      if (state.customChips && data.suggested_size_label) return `→ ${data.suggested_size_label}`;
       if (state.sessionBB > 0 && data.suggested_size != null) {
-        const money = formatMoney(data.suggested_size);
-        if (data.street === "PREFLOP") return `→ Sube a ~${money} (${rel})`;
-        return data.pot_odds === 0 ? `→ Apuesta ~${money} (${rel})` : `→ Sube a ~${money} (${rel})`;
+        return `~${formatMoney(data.suggested_size)}`;
       }
-
-      if (data.street === "PREFLOP") {
-        return `→ Sube a ${rel}`;
-      }
-      return data.pot_odds === 0 ? `→ Apuesta ${rel}` : `→ Sube a ${rel}`;
+      return data.button_order ? data.button_order.button_label_es : "";
     }
 
     function cleanHandLabelEs(raw) {
@@ -5258,80 +5654,100 @@
       const money = state.sessionBB > 0 && data.suggested_size != null ? formatMoney(data.suggested_size) : "";
       const callMoney = state.sessionBB > 0 && betToCall > 0 ? formatMoney(betToCall) : "";
       const hand = cleanHandLabelEs(data.hand_category) || data.canonical_hand_es || data.canonical_hand;
+      const bo = data.button_order || {};
 
-      let mainWord = ACTION_MAIN_ES[data.action] || data.action;
+      let mainWord = bo.headline_es || ACTION_MAIN_ES[data.action] || data.action;
       let btnSub = "";
       let orderHtml = "";
-      let nextStep = "";
 
       if (data.action === "FOLD") {
-        mainWord = "RETÍRATE";
         btnSub = "Pulsa FOLD en tu mesa";
-        if (isPf) {
-          orderHtml = `<b>👉 Pulsa FOLD (Retirarse).</b> Tu mano no es suficiente desde este asiento: guarda tus fichas para una mejor.`;
-        } else if (/Carta alta|Solo pareja común/i.test(data.hand_category || "")) {
-          orderHtml = `<b>👉 Pulsa FOLD (Retirarse).</b> No ligaste pareja ni proyecto frente a su apuesta: no regales más fichas.`;
-        } else {
-          orderHtml = `<b>👉 Pulsa FOLD (Retirarse).</b> Tienes <b>${eq}%</b> de ganar y el bote exige <b>${po}%</b>: pagar aquí pierde dinero.`;
-        }
+        if (isPf) orderHtml = `<b>👉 Pulsa FOLD (Retirarse).</b> Mano débil para ${data.position}: guarda tus fichas.`;
+        else if (/Carta alta|Solo pareja común/i.test(data.hand_category || "")) orderHtml = `<b>👉 Pulsa FOLD (Retirarse).</b> Sin pareja ni proyecto frente a su apuesta.`;
+        else orderHtml = `<b>👉 Pulsa FOLD (Retirarse).</b> Tu <b>${eq}%</b> no alcanza el <b>${po}%</b> que exige el bote.`;
       } else if (data.action === "CHECK") {
-        mainWord = "PASA GRATIS";
         btnSub = "Pulsa CHECK en tu mesa";
         orderHtml = isPf
-          ? `<b>👉 Pulsa CHECK (Pasar gratis).</b> Nadie subió: mira el Flop gratis sin poner más fichas.`
-          : `<b>👉 Pulsa CHECK (Pasar gratis).</b> Nadie apostó todavía y llevas mano media/débil (${hand}): mira la siguiente carta gratis.`;
-        nextStep = isPf ? "" : "Si alguien apuesta después de ti, toca el tamaño de su apuesta abajo.";
+          ? `<b>👉 Pulsa CHECK (Pasar gratis).</b> Mira el Flop gratis sin poner más fichas.`
+          : `<b>👉 Pulsa CHECK (Pasar gratis).</b> Llevas ${hand}: mira la siguiente carta gratis.`;
       } else if (data.action === "CALL") {
-        mainWord = isAllin ? "PAGA ALL-IN" : "PAGA";
         btnSub = callMoney ? `Pulsa CALL (${callMoney}) en tu mesa` : "Pulsa CALL en tu mesa";
-        if (isAllin) {
-          orderHtml = `<b>👉 Pulsa CALL (All-in).</b> Vas con ventaja (<b>${eq}%</b> vs <b>${po}%</b> mínimo): iguala con el resto de tus fichas.`;
-        } else if (isPf) {
-          orderHtml = `<b>👉 Pulsa CALL${callMoney ? " (" + callMoney + ")" : ""}.</b> Buena mano para ver el Flop sin inflar el bote antes de tiempo.`;
-        } else if (/Proyecto/i.test(data.hand_category || "")) {
-          orderHtml = `<b>👉 Pulsa CALL${callMoney ? " (" + callMoney + ")" : ""} — ¡NO te retires!</b> Llevas <b>${hand}</b> (<b>${eq}%</b>) y el rival cobra barato (pide <b>${po}%</b>).`;
-        } else {
-          orderHtml = `<b>👉 Pulsa CALL${callMoney ? " (" + callMoney + ")" : ""} — ¡NO te retires!</b> Llevas <b>${hand}</b>: tu <b>${eq}%</b> supera al <b>${po}%</b> mínimo del bote.`;
-        }
+        if (isAllin) orderHtml = `<b>👉 Pulsa CALL (All-in).</b> Vas con ventaja (<b>${eq}%</b> vs <b>${po}%</b> mínimo).`;
+        else if (isPf) orderHtml = `<b>👉 Pulsa CALL${callMoney ? " (" + callMoney + ")" : ""}.</b> Buena mano para ver el Flop sin inflar el bote.`;
+        else orderHtml = `<b>👉 Pulsa CALL — ¡NO te retires!</b> Llevas <b>${hand}</b> (<b>${eq}%</b> vs <b>${po}%</b> mínimo).`;
       } else if (data.action === "RAISE") {
-        const isPostBet = !isPf && isFree;
+        const btnTxt = bo.button_label_es || "SUBIR";
+        btnSub = `Botón en tu sala: ${btnTxt}` + (money ? ` (~${money})` : "");
         if (isAllin) {
-          mainWord = "VE ALL-IN";
-          btnSub = money ? `Mete todas tus fichas (~${money})` : "Mete todas tus fichas";
-          orderHtml = `<b>👉 Mete ALL-IN${money ? " (" + money + ")" : ""}.</b> Llevas <b>${hand}</b> (<b>${eq}%</b> de ganar): ir con todo ahora es la jugada más rentable.`;
-        } else if (isPostBet) {
-          mainWord = "APUESTA";
-          btnSub = money ? `Pulsa APOSTAR / BET (~${money})` : "Pulsa APOSTAR / BET en tu mesa";
-          const l3 = data.three_layer && data.three_layer.layer3_exploit;
-          if (l3 && l3.armed && l3.diverges_from_gto) {
-            orderHtml = `<b>👉 Pulsa APOSTAR${money ? " " + money : ""}.</b> Nadie apostó y tus rivales se retiran seguido aquí: apuesta para llevarte el bote ahora.`;
-          } else {
-            orderHtml = `<b>👉 Pulsa APOSTAR${money ? " " + money : ""}.</b> Nadie apostó todavía y llevas <b>${hand}</b> (<b>${eq}%</b>): cobra ahora y no regales carta gratis.`;
-          }
-          nextStep = "Si el rival te sube después, toca «¿Me subieron?» abajo para recalcular.";
+          orderHtml = `<b>👉 Mete ALL-IN${money ? " (" + money + ")" : ""}.</b> Llevas <b>${hand}</b> (<b>${eq}%</b>): máximo valor.`;
+        } else if (!isPf && isFree) {
+          orderHtml = `<b>👉 Pulsa el botón ${escapeHtml(btnTxt)}${money ? " (~" + money + ")" : ""}.</b> Llevas <b>${hand}</b> (<b>${eq}%</b>): cobra completo sin regalar carta.`;
         } else if (isPf && isFree) {
-          mainWord = "SUBE";
-          btnSub = money ? `Pulsa SUBIR / RAISE a ~${money}` : "Pulsa SUBIR / RAISE en tu mesa";
-          orderHtml = `<b>👉 Pulsa SUBIR${money ? " a " + money : ""}.</b> Nadie subió antes que tú y llevas buena mano para tu asiento: entra mandando tú.`;
-          nextStep = "Si alguien te resube después, toca «Me resubieron» abajo.";
+          orderHtml = `<b>👉 Pulsa ${escapeHtml(btnTxt)}${money ? " (" + money + ")" : ""}.</b> Buena mano en ${data.position}: entra mandando tú.`;
         } else {
-          mainWord = "SUBE";
-          btnSub = money ? `Pulsa SUBIR / RAISE a ~${money}` : "Pulsa SUBIR / RAISE en tu mesa";
-          orderHtml = isPf
-            ? `<b>👉 Pulsa SUBIR${money ? " a " + money : ""}.</b> Tu mano es muy fuerte (<b>${eq}%</b>): resube al rival para aislarlo y jugar un bote grande.`
-            : `<b>👉 Pulsa SUBIR${money ? " a " + money : ""}.</b> Llevas <b>${hand}</b> dominante (<b>${eq}%</b>): sube su apuesta para sacar el máximo valor.`;
-          nextStep = isPf ? "Si vuelve a resubirte, toca «Me resubieron»." : "Si te resube fuerte, toca «¿Me subieron?» abajo.";
+          orderHtml = `<b>👉 Pulsa ${escapeHtml(btnTxt)}${money ? " (~" + money + ")" : ""}.</b> Mano fuerte (<b>${eq}%</b>): resube por valor.`;
         }
       }
 
-      return { mainWord, btnSub, orderHtml, nextStep };
+      return { mainWord, btnSub, orderHtml };
+    }
+
+    function recordHeroSuggestedForSmartPot(data) {
+      const bo = data.button_order || {};
+      if (data.street === "PREFLOP") {
+        if (data.action === "RAISE") {
+          if (state.preset === "pf_3bet" || state.preset === "pf_5bet") state.heroSuggestedPf = "4bet";
+          else if (state.preset === "pf_raise") state.heroSuggestedPf = "3bet";
+          else state.heroSuggestedPf = "open";
+        } else {
+          state.heroSuggestedPf = null;
+        }
+      } else if ((data.street === "FLOP" || data.street === "TURN") && (data.pot_odds || 0) === 0) {
+        state.heroSuggestedBetFrac[data.street] =
+          data.action === "RAISE" && bo.pot_pct_bucket ? bo.pot_pct_bucket / 100 : 0;
+      }
+    }
+
+    function speakPhraseOutLoud(phrase) {
+      if (!phrase) return;
+      state.ttsMutedUntil = Date.now() + 2100;
+      if (state.nativeVoiceActive) {
+        fetch("/api/voice/speak", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: phrase })
+        }).catch(() => {});
+        return;
+      }
+      if (typeof window.speechSynthesis !== "undefined") {
+        try {
+          window.speechSynthesis.cancel();
+          const utt = new SpeechSynthesisUtterance(phrase);
+          utt.lang = "es-MX";
+          utt.rate = 1.2;
+          utt.onend = () => { state.ttsMutedUntil = Date.now() + 350; };
+          window.speechSynthesis.speak(utt);
+        } catch (_) {}
+      }
+    }
+
+    function speakShortVerdict(data) {
+      if (!state.speakOn) return;
+      const bo = data.button_order || {};
+      const pb = data.plan_b;
+      const phrase = (bo.spoken_short_es || data.action) + (pb && pb.spoken_es ? `. ${pb.spoken_es}` : "");
+      const sig = `${data.street}|${data.position}|${state.slots.join(",")}|${state.preset}|${phrase}`;
+      if (sig === state.lastSpokenSig) return;
+      state.lastSpokenSig = sig;
+      speakPhraseOutLoud(phrase);
     }
 
     function renderVerdict(data) {
+      recordHeroSuggestedForSmartPot(data);
       const heroBox = document.getElementById("verdictHero");
       heroBox.className = `verdict-hero action-${data.action}`;
 
-      document.getElementById("streetLabel").textContent = `${data.street} • ${data.position}`;
+      document.getElementById("streetLabel").textContent = `${data.street} • ${data.position} (${state.seatedPlayers}j)`;
 
       const betVal = Math.max(0, parseFloat(betInput.value) || 0);
       const plain = buildPlainOrder(data, betVal);
@@ -5339,38 +5755,104 @@
       document.getElementById("actionEng").textContent = plain.btnSub;
       document.getElementById("sizeLabel").textContent = formatQuickSize(data);
       document.getElementById("handCatLabel").textContent = cleanHandLabelEs(data.hand_category);
-      document.getElementById("plainOrderBox").innerHTML =
-        plain.orderHtml + (plain.nextStep ? `<div class="plain-order-next">↪ ${escapeHtml(plain.nextStep)}</div>` : "");
+      document.getElementById("plainOrderBox").innerHTML = plain.orderHtml;
 
-      const eqPct = (data.equity * 100).toFixed(0);
-      const poPct = (data.pot_odds * 100).toFixed(0);
-      document.getElementById("equityVal").textContent = `${eqPct}%`;
-      if (data.pot_odds === 0) {
-        document.getElementById("potOddsLbl").textContent = "Apuesta del Rival";
-        document.getElementById("potOddsVal").textContent = "$0";
+      if (data.plan_b && data.plan_b.summary_es) {
+        state.lastPlanB = data.plan_b;
+        planBBox.className = `plan-b-pill show tone-${data.plan_b.tone || "call"}`;
+        planBText.textContent = `↪ ${data.plan_b.summary_es}`;
+        const bc = getBoardCount();
+        planBTag.textContent = state.planBConfirmedStreet === bc ? "✓ Guardado p/ sig. carta" : "Clic si pasó";
       } else {
-        document.getElementById("potOddsLbl").textContent = "Mínimo para Pagar";
-        document.getElementById("potOddsVal").textContent = `${poPct}%`;
+        state.lastPlanB = null;
+        planBBox.className = "plan-b-pill";
       }
 
-      document.getElementById("equityBar").style.width = `${Math.min(100, Math.max(0, data.equity * 100))}%`;
-      document.getElementById("potOddsMarker").style.left = `${Math.min(99.5, Math.max(0, data.pot_odds * 100))}%`;
+      const eqNum = Math.round(data.equity * 100);
+      const poNum = Math.round(data.pot_odds * 100);
+      const eqPct = String(eqNum);
+      const poPct = String(poNum);
+      const isFree = data.pot_odds === 0;
+      const isDirectGood = !isFree && data.equity >= data.pot_odds;
+      const isDrawGood = !isFree && !isDirectGood && (data.equity + (data.implied_odds_bonus || 0) >= data.pot_odds);
+      const isBad = !isFree && !isDirectGood && !isDrawGood;
+
+      const cmpTitle = document.getElementById("cmpTitle");
+      const eqPillBox = document.getElementById("eqPillBox");
+      const cmpSign = document.getElementById("cmpSignBadge");
+      const eqBar = document.getElementById("equityBar");
+      const shortfallBar = document.getElementById("shortfallBar");
+      const poMarker = document.getElementById("potOddsMarker");
+      const poFlagWrap = document.getElementById("potOddsFlagWrap");
+      const poFlag = document.getElementById("potOddsFlag");
+
+      document.getElementById("equityVal").textContent = `${eqPct}%`;
+      document.getElementById("equitySub").textContent = "con tus cartas hoy";
+
+      if (isFree) {
+        cmpTitle.textContent = "NADIE APOSTÓ — VER CARTA ES GRATIS";
+        eqPillBox.className = "num-pill eq is-free";
+        cmpSign.className = "cmp-sign is-free";
+        cmpSign.textContent = "$0";
+        document.getElementById("potOddsLbl").textContent = "Costo por Seguir";
+        document.getElementById("potOddsVal").textContent = "GRATIS";
+        document.getElementById("potOddsSub").textContent = "nadie apostó ($0)";
+        eqBar.className = "bar-fill is-free";
+        poFlagWrap.classList.remove("show");
+        poMarker.style.display = "none";
+        shortfallBar.style.display = "none";
+      } else {
+        cmpTitle.textContent = "¿CONVIENE IGUALAR SU APUESTA?";
+        document.getElementById("potOddsLbl").textContent = "Chance que te Exige";
+        document.getElementById("potOddsVal").textContent = `${poPct}%`;
+        document.getElementById("potOddsSub").textContent = "por lo que te cobran";
+        poFlagWrap.classList.add("show");
+        const clampedFlagLeft = Math.min(90, Math.max(10, data.pot_odds * 100));
+        poFlag.style.left = `${clampedFlagLeft}%`;
+        poFlag.textContent = `Meta ${poPct}% ▼`;
+        poMarker.style.display = "block";
+        poMarker.style.left = `${Math.min(99.5, Math.max(0, data.pot_odds * 100))}%`;
+
+        if (isBad) {
+          eqPillBox.className = "num-pill eq is-bad";
+          cmpSign.className = "cmp-sign is-bad";
+          cmpSign.textContent = "<";
+          eqBar.className = "bar-fill is-bad";
+          const eqW = Math.min(100, Math.max(0, data.equity * 100));
+          const poW = Math.min(100, Math.max(0, data.pot_odds * 100));
+          if (poW > eqW) {
+            shortfallBar.style.display = "block";
+            shortfallBar.style.left = `${eqW}%`;
+            shortfallBar.style.width = `${poW - eqW}%`;
+          } else {
+            shortfallBar.style.display = "none";
+          }
+        } else {
+          eqPillBox.className = "num-pill eq is-good";
+          cmpSign.className = "cmp-sign is-good";
+          cmpSign.textContent = eqNum >= poNum ? "≥" : "↗";
+          eqBar.className = "bar-fill";
+          shortfallBar.style.display = "none";
+        }
+      }
+
+      eqBar.style.width = `${Math.min(100, Math.max(0, data.equity * 100))}%`;
 
       const chip = document.getElementById("barSummary");
       chip.className = "verdict-chip";
-      if (data.pot_odds === 0) {
-        chip.textContent = `Nadie ha apostado todavía ($0) • Tienes ${eqPct}% de ganar`;
-      } else if (data.equity >= data.pot_odds) {
-        const diff = Math.round((data.equity - data.pot_odds) * 100);
+      if (isFree) {
+        chip.textContent = `🆓 Pasar es gratis ($0): nadie te exige mínimo para quedarte (tienes ${eqPct}% de chance)`;
+      } else if (isDirectGood) {
+        const diff = Math.max(0, eqNum - poNum);
         chip.classList.add("good");
-        chip.textContent = `✓ Pagar gana dinero: tu ${eqPct}% supera el ${poPct}% mínimo (+${diff}%)`;
-      } else if (data.equity + (data.implied_odds_bonus || 0) >= data.pot_odds) {
+        chip.textContent = `✓ Sí conviene igualar: tienes ${eqPct}% de chance y su apuesta solo te exige ${poPct}% (+${diff}% a tu favor)`;
+      } else if (isDrawGood) {
         chip.classList.add("good");
-        chip.textContent = `✓ Pagar conviene: si completas tu proyecto ganas mucho más`;
+        chip.textContent = `✓ Hoy tienes ${eqPct}% (exige ${poPct}%), pero conviene pagar: si pega tu proyecto ganas muchas más fichas`;
       } else {
-        const diff = Math.round((data.pot_odds - data.equity) * 100);
+        const diff = Math.max(1, poNum - eqNum);
         chip.classList.add("bad");
-        chip.textContent = `✗ Pagar pierde dinero: te falta ${diff}% (${eqPct}% vs ${poPct}% mínimo)`;
+        chip.textContent = `✗ No pagues: solo tienes ${eqPct}% de chance y su apuesta te exige ${poPct}% (te falta ${diff}%)`;
       }
 
       if (data.memory_summary && !rangeSelect.value) {
@@ -5409,11 +5891,9 @@
         outsEl.classList.remove("show");
       }
 
-      // Show offline River CFR+ button on River and selective GTOpen button on Flop/Turn/River when available
       btnRiverCfrCalc.style.display = data.street === "RIVER" ? "inline-flex" : "none";
       btnGtopenCalc.style.display = (data.street !== "PREFLOP" && gtopenOnline) ? "inline-flex" : "none";
 
-      // Render 3-Layer Dual-Line strip (GTO Equilibrium vs Bayesian Exploit)
       const tlStrip = document.getElementById("threeLayerStrip");
       if (data.three_layer) {
         const l1 = data.three_layer.layer1_gto;
@@ -5443,7 +5923,468 @@
       if (typeof updateLatestVerdictSnapshot === "function") {
         updateLatestVerdictSnapshot(data);
       }
+      speakShortVerdict(data);
     }
+
+    // --- Hands-Free Spanish Voice Dictation (Offline Windows Native + Browser Fallback) ---
+    const _PC_VOICE_RANK = {
+      as: "A", ases: "A", haz: "A", has: "A", ace: "A", a: "A",
+      rey: "K", reyes: "K", ka: "K", k: "K", king: "K",
+      dama: "Q", damas: "Q", reina: "Q", reinas: "Q", cu: "Q", q: "Q", queen: "Q",
+      jota: "J", jotas: "J", jack: "J", j: "J",
+      diez: "T", dieces: "T", dies: "T", "10": "T", t: "T",
+      nueve: "9", nueves: "9", "9": "9",
+      ocho: "8", ochos: "8", "8": "8",
+      siete: "7", sietes: "7", "7": "7",
+      seis: "6", seises: "6", "6": "6",
+      cinco: "5", cincos: "5", "5": "5",
+      cuatro: "4", cuatros: "4", "4": "4",
+      tres: "3", treses: "3", "3": "3",
+      dos: "2", doses: "2", "2": "2",
+    };
+    const _PC_VOICE_SUIT = {
+      pica: "s", picas: "s", espada: "s", espadas: "s", negra: "s", negro: "s",
+      corazon: "h", corazones: "h", roja: "h", rojo: "h",
+      diamante: "d", diamantes: "d", coco: "d", cocos: "d", rombo: "d", rombos: "d", azul: "d",
+      trebol: "c", treboles: "c", flor: "c", flores: "c", verde: "c",
+    };
+    const _PC_FILLERS = new Set(["de", "del", "con", "y", "el", "la", "los", "las"]);
+
+    function parsePcVoiceCommand(rawText) {
+      const clean = String(rawText || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9%]+/g, " ")
+        .trim();
+      const out = {
+        raw: rawText || "", clean,
+        resetHand: false, passHand: false, clearBoard: false, undoCard: false,
+        seats: null, position: null, opponents: null, actionIntent: null, profile: null,
+        autoPairRank: null, autoCombo: null, cards: []
+      };
+      if (!clean) return out;
+      if (/\b(nueva|otra mano|mano nueva|reiniciar)\b/.test(clean)) out.resetHand = true;
+      if (/\b(paso|pase|siguiente mano|foldee|me retire)\b/.test(clean)) out.passHand = true;
+      if (/\b(limpiar mesa|limpia mesa|borrar mesa)\b/.test(clean)) out.clearBoard = true;
+      if (!out.clearBoard && !/\bborrar memoria\b/.test(clean) && /\b(borrar ultima|borrar carta|quitar carta|borrar|atras|deshacer)\b/.test(clean)) {
+        out.undoCard = true;
+      }
+
+      const mSeats = clean.match(/\b(?:mesa de |somos |hay )?(4|5|6|cuatro|cinco|seis)\s+(?:jugadores|personas)\b/) ||
+                     clean.match(/\bmesa de\s+(4|5|6|cuatro|cinco|seis)\b/);
+      if (mSeats) {
+        const w = mSeats[1];
+        out.seats = w === "4" || w === "cuatro" ? 4 : w === "5" || w === "cinco" ? 5 : 6;
+      }
+      if (/\b(un rival|1 rival|mano a mano|uno contra uno)\b/.test(clean)) out.opponents = 1;
+      else if (/\b(dos rivales|2 rivales)\b/.test(clean)) out.opponents = 2;
+      else if (/\b(tres rivales|3 rivales|cuatro rivales|varios rivales|multibote)\b/.test(clean)) out.opponents = 3;
+
+      if (/\b(antes del boton|antes de d|corte|cutoff|\bco\b)\b/.test(clean)) out.position = "CO";
+      else if (/\b(boton|dealer|\bbtn\b)\b/.test(clean)) out.position = "BTN";
+      else if (/\b(ciega grande|\bbb\b)\b/.test(clean)) out.position = "BB";
+      else if (/\b(ciega chica|ciega pequena|\bsb\b)\b/.test(clean)) out.position = "SB";
+      else if (/\b(posicion media|asiento medio|\bmedio\b|\bmp\b)\b/.test(clean)) out.position = "MP";
+      else if (/\b(primero en hablar|\bprimero\b|\butg\b)\b/.test(clean)) out.position = "UTG";
+
+      if (/\b(rival pagador|pagador|fish)\b/.test(clean)) out.profile = "recreational";
+      else if (/\b(rival loco|maniaco|loco)\b/.test(clean)) out.profile = "maniac";
+      else if (/\b(rival cerrado|cerrado|nit)\b/.test(clean)) out.profile = "nit";
+      else if (/\b(rival normal)\b/.test(clean)) out.profile = "standard";
+
+      if (/\b(all in|allin|olin|todo adentro|fue all in)\b/.test(clean)) out.actionIntent = "allin";
+      else if (/\b(me resubieron|me subieron|resubieron|resubida|check raise|tres bet|3 bet)\b/.test(clean)) out.actionIntent = "reraise";
+      else if (/\b(veinticinco|25%|25 por ciento|apuesta chica)\b/.test(clean)) out.actionIntent = "p25";
+      else if (/\b(setenta y cinco|75%|75 por ciento|apuesta fuerte)\b/.test(clean)) out.actionIntent = "p75";
+      else if (/\b(cien por ciento|100%|bote entero)\b/.test(clean)) out.actionIntent = "p100";
+      else if (/\b(cincuenta|50%|50 por ciento|medio bote|apuesta media)\b/.test(clean)) out.actionIntent = "p50";
+      else if (/\b(nadie subio|nadie aposto|\bnadie\b|pasaron|gratis)\b/.test(clean)) out.actionIntent = "free";
+      else if (/\b(rival subio|subieron|una subida|aposto)\b/.test(clean)) out.actionIntent = "raise";
+
+      const tokens = clean.split(/\s+/).filter(Boolean);
+      const seen = new Set();
+      const pushCard = (r, s) => {
+        if (!r || !s) return;
+        const code = r + s;
+        if (!seen.has(code)) { seen.add(code); out.cards.push(code); }
+      };
+      let i = 0;
+      while (i < tokens.length) {
+        const tk = tokens[i];
+        if (tk === "par" || tk === "pareja") {
+          let j = i + 1;
+          if (tokens[j] === "de" || tokens[j] === "del") j++;
+          const r = _PC_VOICE_RANK[tokens[j]];
+          if (r) {
+            let k = j + 1;
+            while (k < tokens.length && _PC_FILLERS.has(tokens[k])) k++;
+            const s1 = _PC_VOICE_SUIT[tokens[k]];
+            if (s1) {
+              pushCard(r, s1);
+              let m = k + 1;
+              while (m < tokens.length && _PC_FILLERS.has(tokens[m])) m++;
+              const s2 = _PC_VOICE_SUIT[tokens[m]];
+              if (s2 && s2 !== s1) { pushCard(r, s2); i = m + 1; continue; }
+              i = k + 1; continue;
+            }
+            out.autoPairRank = r;
+            i = j + 1;
+            continue;
+          }
+        }
+        const r1 = _PC_VOICE_RANK[tk];
+        if (r1) {
+          const nextRaw = tokens[i + 1] || "";
+          if (["jugadores", "personas", "rivales", "rival", "por", "ciegas", "bb"].includes(nextRaw)) { i += 2; continue; }
+          let j = i + 1;
+          while (j < tokens.length && _PC_FILLERS.has(tokens[j])) j++;
+          const s1 = _PC_VOICE_SUIT[tokens[j]];
+          if (s1) { pushCard(r1, s1); i = j + 1; continue; }
+          const r2 = _PC_VOICE_RANK[tokens[j]];
+          if (r2 && r2 !== r1) {
+            let k = j + 1;
+            while (k < tokens.length && _PC_FILLERS.has(tokens[k])) k++;
+            const sShared = _PC_VOICE_SUIT[tokens[k]];
+            if (sShared) { pushCard(r1, sShared); pushCard(r2, sShared); i = k + 1; continue; }
+            if ((tokens[k] === "mismo" && tokens[k + 1] === "palo") || tokens[k] === "suited") {
+              out.autoCombo = { r1, r2, suited: true };
+              i = tokens[k] === "mismo" ? k + 2 : k + 1;
+              continue;
+            }
+            if (((tokens[k] === "distinto" || tokens[k] === "diferente") && tokens[k + 1] === "palo") || tokens[k] === "offsuit") {
+              out.autoCombo = { r1, r2, suited: false };
+              i = (tokens[k] === "distinto" || tokens[k] === "diferente") ? k + 2 : k + 1;
+              continue;
+            }
+          }
+        }
+        i++;
+      }
+      return out;
+    }
+
+    const btnVoiceToggle = document.getElementById("btnVoiceToggle");
+    const voiceBtnLbl = document.getElementById("voiceBtnLbl");
+    const btnSpeakToggle = document.getElementById("btnSpeakToggle");
+    const voiceStatusBar = document.getElementById("voiceStatusBar");
+    const voiceStateLbl = document.getElementById("voiceStateLbl");
+    const voiceHeardTxt = document.getElementById("voiceHeardTxt");
+    const voiceMicMeterFill = document.getElementById("voiceMicMeterFill");
+
+    state.autoSuitedHero = [false, false];
+    state.nativeVoiceActive = false;
+
+    function syncSpeakBtnUI() {
+      btnSpeakToggle.classList.toggle("on", state.speakOn);
+      btnSpeakToggle.textContent = state.speakOn ? "🔊" : "🔇";
+    }
+    syncSpeakBtnUI();
+    btnSpeakToggle.addEventListener("click", () => {
+      state.speakOn = !state.speakOn;
+      localStorage.setItem("pa_speak_on", state.speakOn ? "1" : "0");
+      localStorage.setItem("pa_speak_user_set", "1");
+      syncSpeakBtnUI();
+      if (state.speakOn) speakPhraseOutLoud("Voz activada");
+    });
+
+    function mapPcVoiceIntentToPreset(intent) {
+      const isPost = getBoardCount() >= 3;
+      if (!isPost) {
+        if (intent === "free") return "pf_open";
+        if (intent === "raise" || intent === "p25" || intent === "p50" || intent === "p75" || intent === "p100") return "pf_raise";
+        if (intent === "reraise") return "pf_3bet";
+        if (intent === "allin") return "pf_5bet";
+        return null;
+      }
+      if (intent === "free") return "post_check";
+      if (intent === "p25") return "post_25";
+      if (intent === "p50" || intent === "raise") return "post_50";
+      if (intent === "p75") return "post_75";
+      if (intent === "p100") return "post_100";
+      if (intent === "reraise") return "post_raise";
+      if (intent === "allin") return "post_allin";
+      return null;
+    }
+
+    function placeVoiceCardSmart(code, isAutoSuit = false) {
+      // If an earlier "par de ochos" auto-picked 8s in hero hand and now 8s comes out on the real board, swap hero's auto-suit cleanly
+      const existingIdx = state.slots.indexOf(code);
+      if (existingIdx !== -1) {
+        if ((existingIdx === 0 || existingIdx === 1) && state.autoSuitedHero[existingIdx] && state.slots[0] && state.slots[1]) {
+          const r = code[0];
+          const alt = ["s", "h", "d", "c"].map((s) => r + s).find((cand) => cand !== code && !state.slots.includes(cand));
+          if (alt) {
+            state.slots[existingIdx] = alt;
+          } else {
+            return false;
+          }
+        } else {
+          return false;
+        }
+      }
+      const before = state.slots.slice();
+      onDeckCardClick(code);
+      const placedAt = state.slots.findIndex((v, idx) => v === code && before[idx] !== code);
+      if (placedAt === 0 || placedAt === 1) {
+        state.autoSuitedHero[placedAt] = Boolean(isAutoSuit);
+      }
+      return placedAt !== -1;
+    }
+
+    function applyPcParsedVoice(cmd, tracker) {
+      const tr = tracker || {
+        resetDone: false, passDone: false, clearDone: false, undoDone: false,
+        seats: null, pos: null, opps: null, profile: null, intent: null,
+        autoPair: null, autoComboKey: null, cards: new Set()
+      };
+      const addedCards = [];
+
+      if (cmd.resetHand && !tr.resetDone) {
+        tr.resetDone = true;
+        state.autoSuitedHero = [false, false];
+        resetHand(true);
+      } else if (cmd.passHand && !tr.passDone) {
+        tr.passDone = true;
+        state.autoSuitedHero = [false, false];
+        resetHand(true);
+      }
+      if (cmd.clearBoard && !tr.clearDone) { tr.clearDone = true; clearBoardOnly(); }
+      if (cmd.undoCard && !tr.undoDone) { tr.undoDone = true; undoLastCard(); }
+      if (cmd.seats && cmd.seats !== tr.seats) { tr.seats = cmd.seats; setSeatedPlayers(cmd.seats, false); }
+      if (cmd.position && cmd.position !== tr.pos) { tr.pos = cmd.position; setPositionDirect(cmd.position, false); }
+      if (cmd.profile && cmd.profile !== tr.profile) { tr.profile = cmd.profile; setTableProfileUI(cmd.profile); }
+
+      if (cmd.autoPairRank && cmd.autoPairRank !== tr.autoPair) {
+        tr.autoPair = cmd.autoPairRank;
+        const r = cmd.autoPairRank;
+        const free = ["s", "h", "d", "c"].map((s) => r + s).filter((c) => !state.slots.includes(c));
+        for (const c of free.slice(0, 2)) {
+          if (placeVoiceCardSmart(c, true)) addedCards.push(c);
+        }
+      }
+      if (cmd.autoCombo) {
+        const key = `${cmd.autoCombo.r1}${cmd.autoCombo.r2}_${cmd.autoCombo.suited ? "s" : "o"}`;
+        if (key !== tr.autoComboKey) {
+          tr.autoComboKey = key;
+          const { r1, r2, suited } = cmd.autoCombo;
+          if (suited) {
+            const sh = ["s", "h", "d", "c"].find((s) => !state.slots.includes(r1 + s) && !state.slots.includes(r2 + s));
+            if (sh) {
+              if (placeVoiceCardSmart(r1 + sh, true)) addedCards.push(r1 + sh);
+              if (placeVoiceCardSmart(r2 + sh, true)) addedCards.push(r2 + sh);
+            }
+          } else {
+            const s1 = ["s", "h", "d", "c"].find((s) => !state.slots.includes(r1 + s));
+            const s2 = ["h", "d", "c", "s"].find((s) => s !== s1 && !state.slots.includes(r2 + s));
+            if (s1 && s2) {
+              if (placeVoiceCardSmart(r1 + s1, true)) addedCards.push(r1 + s1);
+              if (placeVoiceCardSmart(r2 + s2, true)) addedCards.push(r2 + s2);
+            }
+          }
+        }
+      }
+      for (const c of cmd.cards) {
+        if (!tr.cards.has(c)) {
+          tr.cards.add(c);
+          if (placeVoiceCardSmart(c, false)) addedCards.push(c);
+        }
+      }
+      if (cmd.opponents && cmd.opponents !== tr.opps) {
+        tr.opps = cmd.opponents;
+        setOpponentsCount(cmd.opponents);
+        if (!state.customChips) applyPreset(state.preset, false);
+      }
+      if (cmd.actionIntent && cmd.actionIntent !== tr.intent) {
+        tr.intent = cmd.actionIntent;
+        const p = mapPcVoiceIntentToPreset(cmd.actionIntent);
+        if (p) applyPreset(p, false);
+      }
+      refreshAll();
+      return { tr, addedCards };
+    }
+
+    function fmtVoiceCardsNice(codes) {
+      return (codes || []).map((c) => `${RANK_DISPLAY[c[0]] || c[0]}${SUIT_SYMBOLS_PLAIN[c[1]] || c[1]}`).join(" ");
+    }
+
+    window.applyVoiceTranscriptForTest = (transcript) => {
+      voiceStatusBar.classList.add("show");
+      const parsed = parsePcVoiceCommand(transcript);
+      const res = applyPcParsedVoice(parsed, null);
+      const badge = res.addedCards.length ? ` → Puse ${fmtVoiceCardsNice(res.addedCards)}` : "";
+      voiceHeardTxt.textContent = `✓ «${transcript}»${badge}`;
+      return parsed;
+    };
+
+    let pcSpeechRec = null;
+    let pcVoiceTrackers = {};
+    let nativePollTimer = null;
+    let nativeVoiceSeq = 0;
+
+    async function stopPcVoiceAll() {
+      state.voiceOn = false;
+      btnVoiceToggle.classList.remove("listening");
+      voiceBtnLbl.textContent = "Voz";
+      voiceStatusBar.classList.remove("show");
+      if (nativePollTimer) {
+        clearInterval(nativePollTimer);
+        nativePollTimer = null;
+      }
+      if (state.nativeVoiceActive) {
+        state.nativeVoiceActive = false;
+        fetch("/api/voice/stop", { method: "POST" }).catch(() => {});
+      }
+      if (pcSpeechRec) {
+        try { pcSpeechRec.stop(); } catch (_) {}
+      }
+    }
+
+    function startBrowserFallbackVoice() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        stopPcVoiceAll();
+        alert("No se encontró motor de voz local ni en este navegador.");
+        return;
+      }
+      pcVoiceTrackers = {};
+      if (!pcSpeechRec) {
+        pcSpeechRec = new SR();
+        pcSpeechRec.lang = "es-MX";
+        pcSpeechRec.continuous = true;
+        pcSpeechRec.interimResults = true;
+        pcSpeechRec.onresult = (ev) => {
+          if (Date.now() < state.ttsMutedUntil) return;
+          for (let idx = ev.resultIndex; idx < ev.results.length; idx++) {
+            const transcript = (ev.results[idx][0] && ev.results[idx][0].transcript) || "";
+            if (!transcript.trim()) continue;
+            if (!pcVoiceTrackers[idx]) {
+              pcVoiceTrackers[idx] = {
+                resetDone: false, passDone: false, clearDone: false, undoDone: false,
+                seats: null, pos: null, opps: null, profile: null, intent: null,
+                autoPair: null, autoComboKey: null, cards: new Set()
+              };
+            }
+            const res = applyPcParsedVoice(parsePcVoiceCommand(transcript), pcVoiceTrackers[idx]);
+            const badge = res.addedCards.length ? ` → ${fmtVoiceCardsNice(res.addedCards)}` : "";
+            voiceHeardTxt.textContent = `«${transcript.trim()}»${badge}`;
+          }
+        };
+        pcSpeechRec.onerror = (ev) => {
+          const errCode = (ev && ev.error) || "desconocido";
+          if (errCode === "not-allowed" || errCode === "service-not-allowed" || errCode === "network" || errCode === "audio-capture") {
+            voiceStateLbl.textContent = "Sin mic web";
+            voiceHeardTxt.textContent = `⚠ El navegador bloqueó el dictado (${errCode}). Usa la app de escritorio o activa el micrófono.`;
+          }
+        };
+        pcSpeechRec.onend = () => {
+          pcVoiceTrackers = {};
+          if (state.voiceOn && !state.nativeVoiceActive) {
+            setTimeout(() => {
+              if (state.voiceOn && !state.nativeVoiceActive && pcSpeechRec) {
+                try { pcSpeechRec.start(); } catch (_) {}
+              }
+            }, 260);
+          }
+        };
+      }
+      try { pcSpeechRec.start(); } catch (_) {}
+    }
+
+    btnVoiceToggle.addEventListener("click", async () => {
+      if (state.voiceOn) {
+        await stopPcVoiceAll();
+        return;
+      }
+
+      state.voiceOn = true;
+      btnVoiceToggle.classList.add("listening");
+      voiceBtnLbl.textContent = "ON";
+      voiceStatusBar.classList.add("show");
+      voiceStateLbl.textContent = "Conectando…";
+      voiceHeardTxt.textContent = "Activando micrófono en Español de Windows…";
+      if (voiceMicMeterFill) voiceMicMeterFill.style.width = "10%";
+
+      // Turn on voice answer automatically the first time unless user explicitly muted 🔇
+      if (!localStorage.getItem("pa_speak_user_set") && !state.speakOn) {
+        state.speakOn = true;
+        localStorage.setItem("pa_speak_on", "1");
+        syncSpeakBtnUI();
+      }
+
+      try {
+        const res = await fetch("/api/voice/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ use_mic: true })
+        });
+        const st = await res.json();
+        if (!state.voiceOn) return;
+
+        if (st && st.supported && st.ok) {
+          state.nativeVoiceActive = true;
+          nativeVoiceSeq = st.latest_seq || 0;
+          voiceStateLbl.textContent = "Mic activo";
+          voiceHeardTxt.textContent = "Di tus cartas: «As picas, Dama corazones» o «Par de ochos»…";
+          if (state.speakOn) speakPhraseOutLoud("Listo, dime tus cartas");
+
+          let pollBusy = false;
+          nativePollTimer = setInterval(async () => {
+            if (!state.voiceOn || !state.nativeVoiceActive || pollBusy) return;
+            pollBusy = true;
+            try {
+              const pRes = await fetch(`/api/voice/events?after=${nativeVoiceSeq}`);
+              const pData = await pRes.json();
+              if (!state.voiceOn) return;
+              const lvl = Math.min(100, Math.max(8, Math.round((pData.audio_level || 0) * 1.4 + 8)));
+              if (voiceMicMeterFill) voiceMicMeterFill.style.width = `${lvl}%`;
+
+              if (pData.error) {
+                voiceStateLbl.textContent = "Error mic";
+                voiceHeardTxt.textContent = `⚠ ${pData.error}`;
+                return;
+              }
+
+              const events = pData.events || [];
+              if (events.length > 0) {
+                for (const ev of events) {
+                  if (ev.seq > nativeVoiceSeq) nativeVoiceSeq = ev.seq;
+                  if (ev.type === "recognized" && ev.text) {
+                    const parsed = parsePcVoiceCommand(ev.text);
+                    const applied = applyPcParsedVoice(parsed, null);
+                    const cardsTxt = applied.addedCards.length
+                      ? ` → Puse ${fmtVoiceCardsNice(applied.addedCards)}`
+                      : "";
+                    voiceHeardTxt.textContent = `✓ Escuché: «${ev.text}»${cardsTxt}`;
+                  } else if (ev.type === "low_conf" && ev.text) {
+                    voiceHeardTxt.textContent = `🎤 Te oí bajito («${ev.text}») — repite la carta un poco más claro`;
+                  } else if (ev.type === "error" && ev.text) {
+                    voiceHeardTxt.textContent = `⚠ ${ev.text}`;
+                  }
+                }
+              } else if (pData.hypothesis) {
+                voiceHeardTxt.textContent = `🎤 Escuchando: «${pData.hypothesis}…»`;
+              }
+            } catch (_) {
+            } finally {
+              pollBusy = false;
+            }
+          }, 180);
+          return;
+        }
+
+        if (st && st.supported && st.error) {
+          voiceStateLbl.textContent = "Revisa mic";
+          voiceHeardTxt.textContent = `⚠ ${st.error}`;
+          return;
+        }
+      } catch (_) {}
+
+      // Non-Windows fallback to Web Speech API
+      voiceStateLbl.textContent = "Escuchando";
+      voiceHeardTxt.textContent = "Di tus cartas: «As picas, Dama corazones» o «Par de ochos»…";
+      startBrowserFallbackVoice();
+    });
 
     function escapeHtml(text) {
       const div = document.createElement("div");
@@ -6590,7 +7531,6 @@
       state.activeSlot = nextEmptySlot(2);
       state.position = d.position;
       state.tableSize = d.table_size;
-      state.numOpponents = Math.min(6, d.num_opponents || 1);
       state.overrideBB = d.big_blind || 1.0;
       state.forcedPreflopScenario = d.street === "PREFLOP" ? d.preflop_scenario : null;
       state.raiseLevel = d.facing_raise ? 1 : 0;
@@ -6602,7 +7542,7 @@
       const idx = ring.findIndex((r) => r.pos === state.position);
       state.dealerOffset = idx !== -1 ? idx : 0;
       syncPositionFromDealer(false);
-      document.querySelectorAll("#opponentsGroup .pill").forEach((b) => b.classList.toggle("active", Number(b.dataset.val) === state.numOpponents));
+      setOpponentsCount(d.num_opponents || 1);
       tableSizeSelect.value = state.tableSize;
       potInput.value = d.pot;
       betInput.value = d.bet_to_call;

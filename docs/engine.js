@@ -1583,6 +1583,10 @@
       let action, suggestedSize = null, suggestedLabel = null, handCat, handStrength, impliedBonus = 0;
       let line1, line2;
 
+      let pfIsRfi = false;
+      let pfIsVs3Bet = false;
+      let pfIsVs5Bet = false;
+
       if (street === "PREFLOP") {
         const posRanges = sets[tSize][profile][pos];
         const posPcts = pcts[tSize][profile][pos];
@@ -1598,6 +1602,9 @@
           !isVs3Bet &&
           (preflopScenario === "rfi" ||
             (preflopScenario === "auto" && (betToCall <= 0 || (betToCall <= bigBlind && pot <= 3.5 * bigBlind))));
+        pfIsRfi = isRfi;
+        pfIsVs3Bet = isVs3Bet;
+        pfIsVs5Bet = isVs5Bet;
 
         if (isVs5Bet) {
           if (FIVE_BET_SHOVE.has(canonical)) {
@@ -2068,6 +2075,43 @@
         big_blind: bigBlind,
       });
 
+      const buttonOrder = buildButtonOrder({
+        street,
+        action,
+        suggestedSize,
+        suggestedLabel,
+        pot,
+        betToCall,
+        bigBlind,
+        isRfi: pfIsRfi,
+        isVs3Bet: pfIsVs3Bet,
+      });
+      const planB =
+        street === "PREFLOP"
+          ? buildPreflopPlanB({
+              action,
+              suggestedLabel,
+              canonical,
+              pos,
+              profile,
+              lowConf,
+              stackBb,
+              isRfi: pfIsRfi,
+              isVs3Bet: pfIsVs3Bet,
+              isVs5Bet: pfIsVs5Bet,
+            })
+          : buildPostflopPlanB({
+              street,
+              action,
+              suggestedLabel,
+              analysis: postInfo,
+              isUnpairedAir: isAirForTL,
+              equity,
+              profile,
+              conf,
+              raiseLevel,
+            });
+
       return {
         action,
         action_es: ACTION_LABELS_ES[action],
@@ -2097,6 +2141,8 @@
         outs_detail: outsDetail,
         audit,
         read_confidence: Math.round(conf * 100) / 100,
+        button_order: buttonOrder,
+        plan_b: planB,
         elapsed_ms: Math.round((performance.now() - t0) * 10) / 10,
       };
     }
@@ -3780,6 +3826,407 @@
     };
   }
 
+  // --- Exact Software Button Order, Pre-Calculated Plan B & Hands-Free Spanish Voice Parser ---
+  function buildButtonOrder({
+    street,
+    action,
+    suggestedSize,
+    suggestedLabel,
+    pot,
+    betToCall,
+    bigBlind,
+    isRfi = false,
+    isVs3Bet = false,
+  }) {
+    const isAllin = Boolean(suggestedLabel && String(suggestedLabel).startsWith("All-in"));
+    if (action === "FOLD") {
+      return { headline_es: "RETÍRATE", button_label_es: "FOLD", pot_pct_bucket: null, bb_mult: null, spoken_short_es: "Retírate" };
+    }
+    if (action === "CHECK") {
+      return { headline_es: "PASA GRATIS", button_label_es: "CHECK", pot_pct_bucket: null, bb_mult: null, spoken_short_es: "Pasa gratis" };
+    }
+    if (action === "CALL") {
+      return {
+        headline_es: isAllin ? "PAGA ALL-IN" : "PAGA",
+        button_label_es: isAllin ? "CALL ALL-IN" : "CALL",
+        pot_pct_bucket: null,
+        bb_mult: null,
+        spoken_short_es: isAllin ? "Paga todo" : "Paga",
+      };
+    }
+    if (isAllin) {
+      return { headline_es: "VE ALL-IN", button_label_es: "ALL-IN", pot_pct_bucket: 100, bb_mult: null, spoken_short_es: "Ve all in" };
+    }
+    if (street === "PREFLOP") {
+      if (isRfi || betToCall <= 0) {
+        const rawBb = (suggestedSize || 2.5 * bigBlind) / Math.max(bigBlind, 1e-6);
+        const snappedBb = Math.round(rawBb * 2) / 2;
+        const bbTxt = Math.abs(snappedBb - Math.round(snappedBb)) < 1e-6 ? String(Math.round(snappedBb)) : snappedBb.toFixed(1);
+        return {
+          headline_es: `PULSA ${bbTxt} BB`,
+          button_label_es: `${bbTxt} BB`,
+          pot_pct_bucket: null,
+          bb_mult: snappedBb,
+          spoken_short_es: `Pulsa ${bbTxt.replace(".5", " y medio")} ciegas`,
+        };
+      }
+      const multTxt = isVs3Bet ? "2.5x" : "3x";
+      return {
+        headline_es: `SUBE ${multTxt}`,
+        button_label_es: `SUBE ${multTxt}`,
+        pot_pct_bucket: null,
+        bb_mult: isVs3Bet ? 2.5 : 3.0,
+        spoken_short_es: isVs3Bet ? "Sube dos y medio equis" : "Sube tres equis",
+      };
+    }
+    if (betToCall <= 0) {
+      const basePot = Math.max(pot, bigBlind, 1e-6);
+      const ratio = (suggestedSize || 0.5 * basePot) / basePot;
+      const bucket = ratio < 0.36 ? 25 : ratio < 0.62 ? 50 : ratio < 0.88 ? 75 : 100;
+      return {
+        headline_es: `PULSA ${bucket}%`,
+        button_label_es: `${bucket}% BOTE`,
+        pot_pct_bucket: bucket,
+        bb_mult: null,
+        spoken_short_es: `Pulsa ${bucket}`,
+      };
+    }
+    return {
+      headline_es: "SUBE 3x",
+      button_label_es: "SUBE 3x",
+      pot_pct_bucket: 100,
+      bb_mult: 3.0,
+      spoken_short_es: "Sube tres equis",
+    };
+  }
+
+  function formatPlanBPayload({ normalAction, normalEs, allinAction, allinEs, memoryEvent }) {
+    let summaryEs, spokenEs, tone;
+    if (normalAction === "FOLD" && allinAction === "FOLD") {
+      summaryEs = "Si te resuben → FOLD";
+      spokenEs = "Si resuben, retírate";
+      tone = "fold";
+    } else if (normalEs === allinEs) {
+      summaryEs = `Si te resuben → ${normalEs}`;
+      spokenEs = normalEs.includes("ALL-IN") || normalAction === "RAISE" ? "Si resuben, all in" : "Si resuben, paga";
+      tone = normalAction === "RAISE" ? "raise" : "call";
+    } else {
+      summaryEs = `Si te resuben → ${normalEs} · (All-in: ${allinEs})`;
+      spokenEs = normalAction === "RAISE" ? "Si resuben, resube" : normalAction === "CALL" ? "Si resuben, solo paga" : "Si resuben, retírate";
+      tone = normalAction === "RAISE" ? "raise" : normalAction === "CALL" ? "call" : "fold";
+    }
+    return {
+      normal_action: normalAction,
+      normal_es: normalEs,
+      allin_action: allinAction,
+      allin_es: allinEs,
+      summary_es: summaryEs,
+      spoken_es: spokenEs,
+      tone,
+      memory_event: memoryEvent,
+    };
+  }
+
+  function buildPreflopPlanB({
+    action,
+    suggestedLabel,
+    canonical,
+    pos,
+    profile,
+    lowConf,
+    stackBb,
+    isRfi,
+    isVs3Bet,
+    isVs5Bet,
+  }) {
+    const isAllin = Boolean(suggestedLabel && String(suggestedLabel).startsWith("All-in"));
+    if (action !== "RAISE" || isAllin || isVs5Bet) return null;
+
+    let allinAction = "FOLD", allinEs = "FOLD";
+    if (FIVE_BET_SHOVE.has(canonical)) {
+      allinAction = "RAISE";
+      allinEs = "PAGA ALL-IN";
+    } else if (
+      (FIVE_BET_CALL_STD.has(canonical) && (profile === "standard" || profile === "recreational")) ||
+      (FIVE_BET_CALL_MANIAC.has(canonical) && profile === "maniac" && !lowConf)
+    ) {
+      allinAction = "CALL";
+      allinEs = "PAGA ALL-IN";
+    }
+
+    if (isVs3Bet || !isRfi) {
+      const normAct = allinAction === "FOLD" ? "FOLD" : allinAction;
+      const normEs = FIVE_BET_SHOVE.has(canonical) ? "VE ALL-IN" : allinEs;
+      return formatPlanBPayload({ normalAction: normAct, normalEs: normEs, allinAction, allinEs, memoryEvent: "pf_5bet" });
+    }
+
+    const isIp = pos === "CO" || pos === "BTN";
+    let fourBetSet, call3BetSet;
+    if (profile === "nit" && !lowConf) {
+      fourBetSet = FOUR_BET_NIT;
+      call3BetSet = CALL_3BET_NIT;
+    } else if (profile === "maniac" && !lowConf) {
+      fourBetSet = FOUR_BET_MANIAC;
+      call3BetSet = CALL_3BET_MANIAC;
+    } else if (profile === "recreational") {
+      fourBetSet = FOUR_BET_REC;
+      call3BetSet = CALL_3BET_REC;
+    } else {
+      fourBetSet = (pos === "CO" || pos === "BTN" || pos === "SB") ? FOUR_BET_STD_LATE : FOUR_BET_STD_EARLY;
+      call3BetSet = isIp ? CALL_3BET_STD_IP : CALL_3BET_STD_OOP;
+    }
+
+    let normalAction = "FOLD", normalEs = "FOLD";
+    if (fourBetSet.has(canonical)) {
+      normalAction = "RAISE";
+      normalEs = stackBb <= 28 ? "VE ALL-IN" : "RESUBE (4-Bet)";
+    } else if (stackBb <= 24 && !isIp && !["JJ", "TT", "AQs"].includes(canonical)) {
+      normalAction = "FOLD";
+      normalEs = "FOLD";
+    } else if (call3BetSet.has(canonical)) {
+      normalAction = "CALL";
+      normalEs = "SOLO PAGA";
+    }
+
+    return formatPlanBPayload({ normalAction, normalEs, allinAction, allinEs, memoryEvent: "pf_3bet" });
+  }
+
+  function buildPostflopPlanB({
+    street,
+    action,
+    suggestedLabel,
+    analysis,
+    isUnpairedAir,
+    equity,
+    profile,
+    conf,
+    raiseLevel,
+  }) {
+    const isAllin = Boolean(suggestedLabel && String(suggestedLabel).startsWith("All-in"));
+    if (action !== "RAISE" || isAllin || raiseLevel >= 2 || !analysis) return null;
+
+    let allinAction = "FOLD", allinEs = "FOLD";
+    if (analysis.rank_class <= 6) {
+      allinAction = "CALL";
+      allinEs = "PAGA ALL-IN";
+    } else if (analysis.rank_class === 7 && (profile !== "nit" || equity >= 0.76) && equity >= 0.68) {
+      allinAction = "CALL";
+      allinEs = "PAGA ALL-IN";
+    } else if (street === "FLOP" && analysis.draw_outs >= 12 && equity >= 0.50) {
+      allinAction = "CALL";
+      allinEs = "PAGA ALL-IN";
+    }
+
+    let normalAction = "FOLD", normalEs = "FOLD";
+    if (isUnpairedAir && !analysis.has_strong_draw) {
+      normalAction = "FOLD"; normalEs = "FOLD";
+    } else if (analysis.rank_class <= 6) {
+      normalAction = "RAISE"; normalEs = "VE ALL-IN";
+    } else if (analysis.rank_class === 7) {
+      if (profile === "nit" && conf >= 0.70 && equity < 0.78) { normalAction = "CALL"; normalEs = "SOLO PAGA"; }
+      else if (equity >= 0.74) { normalAction = "RAISE"; normalEs = "RESUBE / ALL-IN"; }
+      else { normalAction = "CALL"; normalEs = "SOLO PAGA"; }
+    } else if (street === "FLOP" && analysis.draw_outs >= 12 && equity >= 0.48) {
+      normalAction = "RAISE"; normalEs = "VE ALL-IN";
+    } else if (analysis.has_strong_draw && (street === "FLOP" || street === "TURN") && equity >= 0.35) {
+      normalAction = "CALL"; normalEs = "SOLO PAGA";
+    } else if (analysis.is_top_or_overpair) {
+      if (profile === "nit" && conf >= 0.70) { normalAction = "FOLD"; normalEs = "FOLD"; }
+      else if (equity >= 0.55) { normalAction = "CALL"; normalEs = "SOLO PAGA"; }
+    }
+
+    return formatPlanBPayload({
+      normalAction,
+      normalEs,
+      allinAction,
+      allinEs,
+      memoryEvent: `${String(street).toLowerCase()}_raise`,
+    });
+  }
+
+  const _VOICE_RANK_MAP = {
+    as: "A", ases: "A", haz: "A", has: "A", ace: "A", a: "A",
+    rey: "K", reyes: "K", ka: "K", k: "K", king: "K",
+    dama: "Q", damas: "Q", reina: "Q", reinas: "Q", cu: "Q", q: "Q", queen: "Q",
+    jota: "J", jotas: "J", jack: "J", j: "J",
+    diez: "T", dieces: "T", dies: "T", "10": "T", t: "T",
+    nueve: "9", nueves: "9", "9": "9",
+    ocho: "8", ochos: "8", "8": "8",
+    siete: "7", sietes: "7", "7": "7",
+    seis: "6", seises: "6", "6": "6",
+    cinco: "5", cincos: "5", "5": "5",
+    cuatro: "4", cuatros: "4", "4": "4",
+    tres: "3", treses: "3", "3": "3",
+    dos: "2", doses: "2", "2": "2",
+  };
+  const _VOICE_SUIT_MAP = {
+    pica: "s", picas: "s", espada: "s", espadas: "s", negra: "s", negro: "s",
+    corazon: "h", corazones: "h", roja: "h", rojo: "h",
+    diamante: "d", diamantes: "d", coco: "d", cocos: "d", rombo: "d", rombos: "d", azul: "d",
+    trebol: "c", treboles: "c", flor: "c", flores: "c", verde: "c",
+  };
+  const _VOICE_FILLERS = new Set(["de", "del", "con", "y", "el", "la", "los", "las"]);
+
+  function parseVoiceCommand(rawText) {
+    const clean = String(rawText || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9%]+/g, " ")
+      .trim();
+
+    const out = {
+      raw: rawText || "",
+      clean,
+      resetHand: false,
+      passHand: false,
+      clearBoard: false,
+      undoCard: false,
+      seats: null,
+      position: null,
+      opponents: null,
+      actionIntent: null, // "free" | "raise" | "reraise" | "allin" | "p25" | "p50" | "p75" | "p100"
+      profile: null,
+      autoPairRank: null,
+      autoCombo: null, // { r1, r2, suited: boolean }
+      cards: [],
+    };
+    if (!clean) return out;
+
+    if (/\b(nueva|otra mano|mano nueva|reiniciar)\b/.test(clean)) out.resetHand = true;
+    if (/\b(paso|pase|siguiente mano|foldee|me retire)\b/.test(clean)) out.passHand = true;
+    if (/\b(limpiar mesa|limpia mesa|borrar mesa)\b/.test(clean)) out.clearBoard = true;
+    if (!out.clearBoard && !/\bborrar memoria\b/.test(clean) && /\b(borrar ultima|borrar carta|quitar carta|borrar|atras|deshacer)\b/.test(clean)) {
+      out.undoCard = true;
+    }
+
+    // Seated players (4j / 5j / 6j)
+    const mSeats = clean.match(/\b(?:mesa de |somos |hay )?(4|5|6|cuatro|cinco|seis)\s+(?:jugadores|personas)\b/) ||
+                   clean.match(/\bmesa de\s+(4|5|6|cuatro|cinco|seis)\b/);
+    if (mSeats) {
+      const w = mSeats[1];
+      out.seats = w === "4" || w === "cuatro" ? 4 : w === "5" || w === "cinco" ? 5 : 6;
+    }
+
+    // Active postflop opponents (1 / 2 / 3+)
+    if (/\b(un rival|1 rival|mano a mano|uno contra uno)\b/.test(clean)) out.opponents = 1;
+    else if (/\b(dos rivales|2 rivales)\b/.test(clean)) out.opponents = 2;
+    else if (/\b(tres rivales|3 rivales|cuatro rivales|varios rivales|multibote)\b/.test(clean)) out.opponents = 3;
+
+    // Position
+    if (/\b(antes del boton|antes de d|corte|cutoff|\bco\b)\b/.test(clean)) out.position = "CO";
+    else if (/\b(boton|dealer|\bbtn\b)\b/.test(clean)) out.position = "BTN";
+    else if (/\b(ciega grande|\bbb\b)\b/.test(clean)) out.position = "BB";
+    else if (/\b(ciega chica|ciega pequena|\bsb\b)\b/.test(clean)) out.position = "SB";
+    else if (/\b(posicion media|asiento medio|\bmedio\b|\bmp\b)\b/.test(clean)) out.position = "MP";
+    else if (/\b(primero en hablar|\bprimero\b|\butg\b)\b/.test(clean)) out.position = "UTG";
+
+    // Rival profile override
+    if (/\b(rival pagador|pagador|fish)\b/.test(clean)) out.profile = "recreational";
+    else if (/\b(rival loco|maniaco|loco)\b/.test(clean)) out.profile = "maniac";
+    else if (/\b(rival cerrado|cerrado|nit)\b/.test(clean)) out.profile = "nit";
+    else if (/\b(rival normal)\b/.test(clean)) out.profile = "standard";
+
+    // Betting situation / percentages
+    if (/\b(all in|allin|olin|todo adentro|fue all in)\b/.test(clean)) out.actionIntent = "allin";
+    else if (/\b(me resubieron|me subieron|resubieron|resubida|check raise|tres bet|3 bet)\b/.test(clean)) out.actionIntent = "reraise";
+    else if (/\b(veinticinco|25%|25 por ciento|apuesta chica)\b/.test(clean)) out.actionIntent = "p25";
+    else if (/\b(setenta y cinco|75%|75 por ciento|apuesta fuerte)\b/.test(clean)) out.actionIntent = "p75";
+    else if (/\b(cien por ciento|100%|bote entero)\b/.test(clean)) out.actionIntent = "p100";
+    else if (/\b(cincuenta|50%|50 por ciento|medio bote|apuesta media)\b/.test(clean)) out.actionIntent = "p50";
+    else if (/\b(nadie subio|nadie aposto|\bnadie\b|pasaron|gratis)\b/.test(clean)) out.actionIntent = "free";
+    else if (/\b(rival subio|subieron|una subida|aposto)\b/.test(clean)) out.actionIntent = "raise";
+
+    // Card extraction (requires explicit Suit or explicit Pair/Suited/Offsuit cue so bare numbers like "5 jugadores" never misfire)
+    const tokens = clean.split(/\s+/).filter(Boolean);
+    const seen = new Set();
+    const pushCard = (r, s) => {
+      if (!r || !s) return;
+      const code = r + s;
+      if (!seen.has(code)) {
+        seen.add(code);
+        out.cards.push(code);
+      }
+    };
+
+    let i = 0;
+    while (i < tokens.length) {
+      const tk = tokens[i];
+      // Pattern A: "par (de)? <rank> [<suit1> (y|con)? <suit2>]"
+      if (tk === "par" || tk === "pareja") {
+        let j = i + 1;
+        if (tokens[j] === "de" || tokens[j] === "del") j++;
+        const r = _VOICE_RANK_MAP[tokens[j]];
+        if (r) {
+          let k = j + 1;
+          while (k < tokens.length && _VOICE_FILLERS.has(tokens[k])) k++;
+          const s1 = _VOICE_SUIT_MAP[tokens[k]];
+          if (s1) {
+            pushCard(r, s1);
+            let m = k + 1;
+            while (m < tokens.length && _VOICE_FILLERS.has(tokens[m])) m++;
+            const s2 = _VOICE_SUIT_MAP[tokens[m]];
+            if (s2 && s2 !== s1) {
+              pushCard(r, s2);
+              i = m + 1;
+              continue;
+            }
+            i = k + 1;
+            continue;
+          }
+          out.autoPairRank = r;
+          i = j + 1;
+          continue;
+        }
+      }
+
+      const r1 = _VOICE_RANK_MAP[tk];
+      if (r1) {
+        // Guard against "5 jugadores", "2 rivales", "25 por ciento", etc.
+        const nextRaw = tokens[i + 1] || "";
+        if (["jugadores", "personas", "rivales", "rival", "por", "ciegas", "bb"].includes(nextRaw)) {
+          i += 2;
+          continue;
+        }
+        let j = i + 1;
+        while (j < tokens.length && _VOICE_FILLERS.has(tokens[j])) j++;
+        const s1 = _VOICE_SUIT_MAP[tokens[j]];
+        if (s1) {
+          // Pattern B: "<rank> (de)? <suit>"
+          pushCard(r1, s1);
+          i = j + 1;
+          continue;
+        }
+        // Pattern C: "<rank1> (y)? <rank2> ((de)? <suit> | mismo palo | distinto palo)"
+        const r2 = _VOICE_RANK_MAP[tokens[j]];
+        if (r2 && r2 !== r1) {
+          let k = j + 1;
+          while (k < tokens.length && _VOICE_FILLERS.has(tokens[k])) k++;
+          const sShared = _VOICE_SUIT_MAP[tokens[k]];
+          if (sShared) {
+            pushCard(r1, sShared);
+            pushCard(r2, sShared);
+            i = k + 1;
+            continue;
+          }
+          if ((tokens[k] === "mismo" && tokens[k + 1] === "palo") || tokens[k] === "suited") {
+            out.autoCombo = { r1, r2, suited: true };
+            i = tokens[k] === "mismo" ? k + 2 : k + 1;
+            continue;
+          }
+          if (((tokens[k] === "distinto" || tokens[k] === "diferente") && tokens[k + 1] === "palo") || tokens[k] === "offsuit") {
+            out.autoCombo = { r1, r2, suited: false };
+            i = (tokens[k] === "distinto" || tokens[k] === "diferente") ? k + 2 : k + 1;
+            continue;
+          }
+        }
+      }
+      i++;
+    }
+
+    return out;
+  }
+
   const PokerEngine = {
     evaluateCards,
     evaluate7,
@@ -3802,6 +4249,8 @@
     analyzeHandHistories,
     mergeMobileTxtReports,
     contrastRecordedSpots,
+    buildButtonOrder,
+    parseVoiceCommand,
   };
 
   if (typeof module !== "undefined" && module.exports) {
