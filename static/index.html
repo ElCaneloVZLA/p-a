@@ -3834,6 +3834,137 @@
       color: #ffffff !important;
       box-shadow: 0 0 14px rgba(239, 68, 68, 0.45) !important;
     }
+    .voice-btn.paused {
+      border-color: rgba(148, 163, 184, 0.45) !important;
+      background: rgba(71, 85, 105, 0.22) !important;
+      color: #cbd5e1 !important;
+      box-shadow: none !important;
+    }
+
+    /* === v30 ZERO-CLICK HOVER-TO-TALK, HANDS-FREE & PIN-ON-TOP === */
+    .btn-pin-top {
+      display: none;
+      align-items: center;
+      gap: 4px;
+      border-color: rgba(214, 185, 134, 0.38);
+      background: rgba(214, 185, 134, 0.08);
+      color: #e6d5b8;
+      font-weight: 600;
+    }
+    .btn-pin-top.available { display: inline-flex; }
+    .btn-pin-top.pinned {
+      border-color: #d6b986 !important;
+      background: rgba(214, 185, 134, 0.28) !important;
+      color: #fff6e0 !important;
+      box-shadow: 0 0 12px rgba(214, 185, 134, 0.28);
+    }
+
+    .voice-mode-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 7px;
+      padding: 5px 8px;
+      margin-bottom: 8px;
+      border-radius: 10px;
+      background: rgba(12, 13, 18, 0.78);
+      border: 1px solid rgba(214, 185, 134, 0.22);
+      font-size: 0.72rem;
+    }
+    .voice-mode-bar.hover-live {
+      border-color: rgba(248, 113, 113, 0.78);
+      background: rgba(127, 29, 29, 0.26);
+      box-shadow: 0 0 14px rgba(239, 68, 68, 0.22);
+    }
+    .voice-mode-bar.handsfree-live {
+      border-color: rgba(52, 211, 153, 0.65);
+      background: rgba(6, 78, 59, 0.24);
+    }
+    .voice-mode-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.42);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+    }
+    .vm-btn {
+      padding: 3px 9px;
+      font-size: 0.71rem;
+      border-radius: 999px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 600;
+      box-shadow: none;
+      white-space: nowrap;
+    }
+    .vm-btn:hover {
+      color: #f8fafc;
+      background: rgba(255, 255, 255, 0.06);
+    }
+    .vm-btn.active {
+      background: rgba(214, 185, 134, 0.24);
+      color: #fff6e0;
+      box-shadow: inset 0 0 0 1px rgba(214, 185, 134, 0.58);
+    }
+    .voice-mode-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      flex: 1;
+      justify-content: flex-end;
+    }
+    .voice-mode-hint {
+      color: #cbd5e1;
+      font-size: 0.71rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .voice-mode-bar.hover-live .voice-mode-hint {
+      color: #fecaca;
+      font-weight: 700;
+    }
+    .voice-mode-bar.handsfree-live .voice-mode-hint {
+      color: #a7f3d0;
+      font-weight: 600;
+    }
+    .voice-pause-btn {
+      display: none;
+      padding: 2px 8px;
+      font-size: 0.69rem;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.06);
+      color: #e2e8f0;
+      white-space: nowrap;
+    }
+    .voice-pause-btn.show { display: inline-flex; align-items: center; gap: 3px; }
+    .voice-pause-btn.is-paused {
+      border-color: rgba(214, 185, 134, 0.58);
+      background: rgba(214, 185, 134, 0.2);
+      color: #fff6e0;
+    }
+
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 9990;
+      box-shadow: none;
+      transition: box-shadow 0.12s ease;
+    }
+    body.voice-hover-live::after {
+      box-shadow: inset 0 0 0 3px rgba(248, 113, 113, 0.88), inset 0 0 26px rgba(239, 68, 68, 0.22);
+    }
+    body.voice-handsfree-live::after {
+      box-shadow: inset 0 3px 0 0 rgba(52, 211, 153, 0.82);
+    }
 
     .money-eval-panel {
       display: grid;
@@ -4036,6 +4167,7 @@
           <option value="50">25/50</option>
           <option value="100">50/100</option>
         </select>
+        <button type="button" id="btnPinTop" class="btn-pin-top" title="Mantener la ventana de Poker Advisor siempre visible encima de tu software de entrenamiento">📌 <span id="pinTopLbl">Fijar arriba</span></button>
         <button type="button" id="btnGlossary" class="btn-glossary">Glosario</button>
         <button type="button" id="btnRecalc">Recalcular</button>
       </div>
@@ -4061,8 +4193,8 @@
         <div class="felt-header">
           <span class="step-title" id="stageStepTitle">1. Cartas (número → palo)</span>
           <div class="felt-tools">
-            <button type="button" id="btnVoiceToggle" class="voice-btn ptt-ready" title="Intercomunicador Walkie-Talkie: mantén presionado el 0 numérico (o este botón) mientras hablas; al soltar queda silenciado para WhatsApp">🎙️ <span id="voiceBtnLbl">Mantén 0</span></button>
-            <button type="button" id="btnSpeakToggle" class="speak-btn" title="Responder en 2 palabras al soltar el 0 (cuando ya indicaste qué hicieron antes de ti)">🔊</button>
+            <button type="button" id="btnVoiceToggle" class="voice-btn ptt-ready" title="Micrófono: usa «Pasar ratón» (0 clics), «Manos libres» o mantén el 0 numérico">🎙️ <span id="voiceBtnLbl">Mantén 0</span></button>
+            <button type="button" id="btnSpeakToggle" class="speak-btn" title="Responder en voz alta (2 palabras) apenas termines de dictar la calle">🔊</button>
             <button type="button" id="btnQuickTypeCards" class="picker-mode-btn" title="Teclear cartas rápido sin ratón ni micrófono (atajo: barra Espaciadora)">⌨️ Teclear</button>
             <button type="button" id="btnTogglePcPicker" class="picker-mode-btn" title="Alternar entre Teclado Número→Palo y Cuadrícula de 52 cartas">Vista 52</button>
             <button type="button" id="btnUndoCard" class="undo-btn" title="Borrar última carta puesta (Backspace)">⌫</button>
@@ -4076,9 +4208,21 @@
           <button type="button" id="btnApplyQuickType" style="padding:4px 9px;font-size:0.73rem;">Poner</button>
         </div>
 
+        <div class="voice-mode-bar" id="voiceModeBar">
+          <div class="voice-mode-switch" id="voiceModeSwitch" role="group" aria-label="Modo de activación del micrófono">
+            <button type="button" class="vm-btn" id="btnVModeHover" data-vmode="hover" title="Sin clic: desliza el ratón encima de Poker Advisor para hablar; al sacarlo queda 100 % mudo (seguro si usas el celular)">🖱️ Pasar ratón</button>
+            <button type="button" class="vm-btn" id="btnVModeHandsFree" data-vmode="handsfree" title="Sin clic ni mover el ratón: escucha continuo frases de póker; di «silencio» o «pausa micro» si vas a atender el celular">🎙️ Manos libres</button>
+            <button type="button" class="vm-btn active" id="btnVModePtt" data-vmode="ptt" title="Walkie-Talkie clásico: mantén apretado el 0 numérico (o el botón) mientras hablas">⌨️ Mantén 0</button>
+          </div>
+          <div class="voice-mode-right">
+            <span class="voice-mode-hint" id="voiceModeHint">Mudo · mantén 0 o elige «Pasar ratón»</span>
+            <button type="button" class="voice-pause-btn" id="btnVoicePauseToggle" title="Pausar o reanudar el micrófono al instante">⏸️ Pausar</button>
+          </div>
+        </div>
+
         <div class="voice-status-bar" id="voiceStatusBar">
           <span style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0;">
-            🔴 <b id="voiceStateLbl">Hablando (0)</b>
+            <span id="voiceDotIcon">🔴</span> <b id="voiceStateLbl">Hablando (0)</b>
             <span class="voice-mic-meter" title="Nivel de tu micrófono en vivo"><span class="voice-mic-fill" id="voiceMicMeterFill"></span></span>
           </span>
           <span class="voice-heard" id="voiceHeardTxt">Mantén apretado el 0: «tengo A de corazones y reina de picas», «hay 2 rivales», «uno subió 0.14»…</span>
@@ -6269,15 +6413,16 @@
 
     document.addEventListener("keyup", (e) => {
       if (e.code === "Numpad0" || e.key === "0") {
-        if (state.pttHeld && typeof endWalkieTalkieHold === "function") {
+        if (state.pttHeld && state.pttSource === "numpad0" && typeof endWalkieTalkieHold === "function") {
           e.preventDefault();
-          endWalkieTalkieHold();
+          endWalkieTalkieHold("release");
         }
       }
     });
     window.addEventListener("blur", () => {
-      if (state.pttHeld && typeof endWalkieTalkieHold === "function") {
-        endWalkieTalkieHold();
+      // Never kill Hover-to-Talk on blur: in Windows the cursor can hover Poker Advisor while another app has keyboard focus
+      if (state.pttHeld && state.pttSource !== "hover" && typeof endWalkieTalkieHold === "function") {
+        endWalkieTalkieHold("release");
       }
     });
 
@@ -7337,16 +7482,42 @@
     const voiceBtnLbl = document.getElementById("voiceBtnLbl");
     const btnSpeakToggle = document.getElementById("btnSpeakToggle");
     const voiceStatusBar = document.getElementById("voiceStatusBar");
+    const voiceDotIcon = document.getElementById("voiceDotIcon");
     const voiceStateLbl = document.getElementById("voiceStateLbl");
     const voiceHeardTxt = document.getElementById("voiceHeardTxt");
     const voiceMicMeterFill = document.getElementById("voiceMicMeterFill");
     const storyChipsBarEl = document.getElementById("storyChipsBar");
+    const voiceModeBar = document.getElementById("voiceModeBar");
+    const voiceModeSwitch = document.getElementById("voiceModeSwitch");
+    const voiceModeHint = document.getElementById("voiceModeHint");
+    const btnVoicePauseToggle = document.getElementById("btnVoicePauseToggle");
+    const btnPinTop = document.getElementById("btnPinTop");
+    const pinTopLbl = document.getElementById("pinTopLbl");
+
+    function detectPcVoicePauseCommand(rawText) {
+      const clean = String(rawText || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim();
+      return /\b(pausa micro|pausar micro|silencio|silenciar micro|modo silencio|calla micro)\b/.test(clean);
+    }
 
     state.autoSuitedHero = [false, false];
     state.nativeVoiceActive = false;
     state.pttHeld = false;
+    state.pttSource = null;
     state.pttAcceptUntil = 0;
     state.pttPressTs = 0;
+    state.voiceMode = (["hover", "handsfree", "ptt"].includes(localStorage.getItem("pa_voice_mode")))
+      ? localStorage.getItem("pa_voice_mode")
+      : "ptt";
+    state.voicePaused = false;
+    state.hoverWaitLeave = false;
+    state.hoverIdleMuted = false;
+    state.windowDesktop = false;
+    state.windowOnTop = false;
     state.voiceUsedInSession = false;
     state.streetActionDeclared = false;
     state.streetCurrentBet = 0;
@@ -8003,6 +8174,10 @@
     window.applyVoiceTranscriptForTest = (transcript) => {
       state.voiceUsedInSession = true;
       voiceStatusBar.classList.add("show");
+      if (detectPcVoicePauseCommand(transcript)) {
+        pauseVoiceListening("voice_cmd");
+        return { pausedByVoice: true };
+      }
       const parsed = parsePcVoiceCommand(transcript);
       const res = applyPcParsedVoice(parsed, null);
       const badge = res.summaryText ? ` → ${res.summaryText}` : "";
@@ -8017,17 +8192,124 @@
     let nativeWarmPromise = null;
     let pttReleaseSpeakTimer = null;
     let pttTailHideTimer = null;
+    let hoverIdleSafetyTimer = null;
+    let lastHoverMoveX = -1;
+    let lastHoverMoveY = -1;
+    const HOVER_IDLE_MUTE_MS = 25000;
+    const MIN_CONF_PTT = 0.38;
+    const MIN_CONF_HANDSFREE = 0.50;
 
-    async function ensureNativeVoiceStandby(openImmediately = false) {
+    function clearHoverIdleTimer() {
+      if (hoverIdleSafetyTimer) {
+        clearTimeout(hoverIdleSafetyTimer);
+        hoverIdleSafetyTimer = null;
+      }
+    }
+
+    function armHoverIdleTimer() {
+      clearHoverIdleTimer();
+      if (state.voiceMode !== "hover" || !state.pttHeld || state.pttSource !== "hover") return;
+      hoverIdleSafetyTimer = setTimeout(() => {
+        if (state.voiceMode === "hover" && state.pttHeld && state.pttSource === "hover") {
+          state.hoverIdleMuted = true;
+          endWalkieTalkieHold("hover_idle");
+        }
+      }, HOVER_IDLE_MUTE_MS);
+    }
+
+    function isHandsFreeLive() {
+      return state.voiceMode === "handsfree" && !state.voicePaused;
+    }
+
+    function syncVoiceModeUI() {
+      const mode = state.voiceMode;
+      const hoverLive = mode === "hover" && state.pttHeld && state.pttSource === "hover";
+      const hfLive = isHandsFreeLive();
+      const anyLive = state.pttHeld || hfLive;
+
+      document.body.classList.toggle("voice-hover-live", hoverLive);
+      document.body.classList.toggle("voice-handsfree-live", hfLive);
+
+      if (voiceModeSwitch) {
+        voiceModeSwitch.querySelectorAll(".vm-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.vmode === mode);
+        });
+      }
+      if (voiceModeBar) {
+        voiceModeBar.classList.toggle("hover-live", hoverLive);
+        voiceModeBar.classList.toggle("handsfree-live", hfLive);
+      }
+
+      btnVoiceToggle.classList.toggle("listening", anyLive);
+      btnVoiceToggle.classList.toggle("paused", state.voicePaused && mode !== "ptt");
+
+      if (btnVoicePauseToggle) {
+        const showPause = mode === "hover" || mode === "handsfree";
+        btnVoicePauseToggle.classList.toggle("show", showPause);
+        btnVoicePauseToggle.classList.toggle("is-paused", state.voicePaused);
+        btnVoicePauseToggle.textContent = state.voicePaused ? "▶ Reanudar" : "⏸️ Pausar";
+      }
+
+      if (mode === "hover") {
+        if (state.voicePaused) {
+          voiceBtnLbl.textContent = "Pausado";
+          if (voiceModeHint) voiceModeHint.textContent = "En pausa · celular seguro";
+        } else if (hoverLive) {
+          voiceBtnLbl.textContent = "Hablando…";
+          if (voiceModeHint) voiceModeHint.textContent = "🔴 Escuchando · saca el ratón";
+        } else if (state.hoverIdleMuted) {
+          voiceBtnLbl.textContent = "Mudo (quieto)";
+          if (voiceModeHint) voiceModeHint.textContent = "🔇 Quieto 25 s · mueve aquí";
+        } else if (state.hoverWaitLeave) {
+          voiceBtnLbl.textContent = "Ratón listo";
+          if (voiceModeHint) voiceModeHint.textContent = "Saca el ratón y vuélvelo a pasar";
+        } else {
+          voiceBtnLbl.textContent = "Pasar ratón";
+          if (voiceModeHint) voiceModeHint.textContent = "Mudo · pasa ratón (0 clics)";
+        }
+      } else if (mode === "handsfree") {
+        if (state.voicePaused) {
+          voiceBtnLbl.textContent = "Pausado";
+          if (voiceModeHint) voiceModeHint.textContent = "En pausa · celular seguro";
+        } else {
+          voiceBtnLbl.textContent = "Manos libres";
+          if (voiceModeHint) voiceModeHint.textContent = "🔴 Continuo · di «silencio»";
+        }
+      } else {
+        voiceBtnLbl.textContent = state.pttHeld ? "Hablando…" : "Mantén 0";
+        if (voiceModeHint) {
+          voiceModeHint.textContent = state.pttHeld
+            ? "🔴 Hablando · suelta el 0"
+            : "Mudo · mantén 0 o «Pasar ratón»";
+        }
+      }
+    }
+
+    async function ensureNativeVoiceStandby(openImmediately = false, minConf = null) {
+      const targetMc = minConf != null ? minConf : (isHandsFreeLive() ? MIN_CONF_HANDSFREE : MIN_CONF_PTT);
       if (state.nativeVoiceActive) {
         if (openImmediately) {
-          fetch("/api/voice/gate", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ open: true })
-          }).catch(() => {});
+          try {
+            const gRes = await fetch("/api/voice/gate", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ open: true, min_conf: targetMc })
+            });
+            const gData = await gRes.json();
+            if (gData && gData.running) {
+              if (typeof gData.latest_seq === "number" && gData.latest_seq > nativeVoiceSeq) {
+                nativeVoiceSeq = gData.latest_seq;
+              }
+              startNativeEventPoller();
+              return true;
+            }
+            state.nativeVoiceActive = false;
+          } catch (_) {
+            state.nativeVoiceActive = false;
+          }
+        } else {
+          return true;
         }
-        return true;
       }
       if (nativeWarmPromise) return nativeWarmPromise;
       nativeWarmPromise = (async () => {
@@ -8035,7 +8317,7 @@
           const res = await fetch("/api/voice/start", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ use_mic: true, initial_gate_open: Boolean(openImmediately) })
+            body: JSON.stringify({ use_mic: true, initial_gate_open: Boolean(openImmediately), min_conf: targetMc })
           });
           const st = await res.json();
           if (st && st.supported && st.ok) {
@@ -8046,6 +8328,7 @@
           }
           if (st && st.supported && st.error) {
             voiceStatusBar.classList.add("show");
+            if (voiceDotIcon) voiceDotIcon.textContent = "⚠️";
             voiceStateLbl.textContent = "Revisa mic";
             voiceHeardTxt.textContent = `⚠ ${st.error}`;
           }
@@ -8057,11 +8340,136 @@
       return nativeWarmPromise;
     }
 
+    function sendNativeGateClose(tailMs = 420) {
+      if (!state.nativeVoiceActive) return;
+      fetch("/api/voice/gate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ open: false, tail_ms: Math.max(0, tailMs), min_conf: MIN_CONF_PTT })
+      }).catch(() => {});
+    }
+
+    function pauseVoiceListening(reason = "manual") {
+      clearHoverIdleTimer();
+      state.voicePaused = true;
+      state.hoverWaitLeave = false;
+      state.hoverIdleMuted = false;
+      if (state.pttHeld) {
+        state.pttHeld = false;
+        state.pttSource = null;
+      }
+      state.pttAcceptUntil = 0;
+      if (pttReleaseSpeakTimer) { clearTimeout(pttReleaseSpeakTimer); pttReleaseSpeakTimer = null; }
+      if (pttTailHideTimer) { clearTimeout(pttTailHideTimer); pttTailHideTimer = null; }
+      if (voiceMicMeterFill) voiceMicMeterFill.style.width = "8%";
+      sendNativeGateClose(0);
+      if (pcSpeechRec) {
+        try { pcSpeechRec.stop(); } catch (_) {}
+      }
+      voiceStatusBar.classList.add("show");
+      if (voiceDotIcon) voiceDotIcon.textContent = "🔇";
+      voiceStateLbl.textContent = "En pausa (celular seguro)";
+      voiceHeardTxt.textContent = reason === "voice_cmd"
+        ? "✓ Silenciado por voz · pulsa «▶ Reanudar» al terminar tu llamada"
+        : "En pausa · pulsa «▶ Reanudar» cuando quieras volver a dictar";
+      if (reason === "voice_cmd" && state.speakOn) {
+        speakPhraseOutLoud("Silenciado");
+      }
+      syncVoiceModeUI();
+    }
+
+    async function resumeVoiceListening() {
+      state.voicePaused = false;
+      state.hoverIdleMuted = false;
+      state.hoverWaitLeave = false;
+      if (state.voiceMode === "handsfree") {
+        await startHandsFreeListening();
+      } else {
+        voiceStatusBar.classList.remove("show");
+        syncVoiceModeUI();
+      }
+    }
+
+    async function startHandsFreeListening() {
+      state.voicePaused = false;
+      state.voiceUsedInSession = true;
+      state.pttHeld = false;
+      state.pttSource = null;
+      state.pttAcceptUntil = 0;
+      if (pttReleaseSpeakTimer) { clearTimeout(pttReleaseSpeakTimer); pttReleaseSpeakTimer = null; }
+      if (pttTailHideTimer) { clearTimeout(pttTailHideTimer); pttTailHideTimer = null; }
+
+      voiceStatusBar.classList.add("show");
+      if (voiceDotIcon) voiceDotIcon.textContent = "🟢";
+      voiceStateLbl.textContent = "Manos libres ON";
+      voiceHeardTxt.textContent = "Escuchando frases de póker (sin clic ni mover el ratón) · di «silencio» para pausar";
+      syncVoiceModeUI();
+
+      const nativeOk = await ensureNativeVoiceStandby(true, MIN_CONF_HANDSFREE);
+      if (!isHandsFreeLive()) {
+        if (nativeOk) sendNativeGateClose(0);
+        return;
+      }
+      if (!nativeOk) {
+        startBrowserFallbackPtt();
+      }
+    }
+
+    async function setVoiceMode(mode, userInitiated = true) {
+      if (!["hover", "handsfree", "ptt"].includes(mode)) mode = "ptt";
+      clearHoverIdleTimer();
+      if (pttReleaseSpeakTimer) { clearTimeout(pttReleaseSpeakTimer); pttReleaseSpeakTimer = null; }
+      if (pttTailHideTimer) { clearTimeout(pttTailHideTimer); pttTailHideTimer = null; }
+
+      const prevMode = state.voiceMode;
+      state.voiceMode = mode;
+      state.voicePaused = false;
+      state.hoverIdleMuted = false;
+      state.hoverWaitLeave = Boolean(mode === "hover" && userInitiated);
+      localStorage.setItem("pa_voice_mode", mode);
+
+      if (state.pttHeld) {
+        state.pttHeld = false;
+        state.pttSource = null;
+      }
+      state.pttAcceptUntil = 0;
+
+      if (mode === "handsfree") {
+        await startHandsFreeListening();
+        return;
+      }
+
+      sendNativeGateClose(0);
+      if (pcSpeechRec) {
+        try { pcSpeechRec.stop(); } catch (_) {}
+      }
+      if (voiceMicMeterFill) voiceMicMeterFill.style.width = "8%";
+
+      if (mode === "hover") {
+        ensureNativeVoiceStandby(false, MIN_CONF_PTT).catch(() => {});
+        if (userInitiated && prevMode !== "hover") {
+          voiceStatusBar.classList.add("show");
+          if (voiceDotIcon) voiceDotIcon.textContent = "🖱️";
+          voiceStateLbl.textContent = "Pasar ratón listo";
+          voiceHeardTxt.textContent = "Lleva el ratón a tu entrenamiento; cuando lo deslices por Poker Advisor (sin clic) te escucho al instante.";
+          pttTailHideTimer = setTimeout(() => {
+            if (!state.pttHeld && state.voiceMode === "hover") voiceStatusBar.classList.remove("show");
+          }, 5200);
+        } else {
+          voiceStatusBar.classList.remove("show");
+        }
+      } else {
+        voiceStatusBar.classList.remove("show");
+      }
+      syncVoiceModeUI();
+    }
+
     function startNativeEventPoller() {
       if (nativePollTimer) return;
       let pollBusy = false;
       nativePollTimer = setInterval(async () => {
-        const withinWindow = state.pttHeld || Date.now() <= (state.pttAcceptUntil || 0);
+        const hfLive = isHandsFreeLive();
+        const withinWindow = state.pttHeld || Date.now() <= (state.pttAcceptUntil || 0) || hfLive;
         if (!state.nativeVoiceActive || !withinWindow || pollBusy) return;
         pollBusy = true;
         try {
@@ -8071,24 +8479,31 @@
             state.nativeVoiceActive = false;
             return;
           }
-          const lvl = state.pttHeld ? Math.min(100, Math.max(8, Math.round((pData.audio_level || 0) * 1.4 + 8))) : 8;
+          const showLvl = state.pttHeld || hfLive;
+          const lvl = showLvl ? Math.min(100, Math.max(8, Math.round((pData.audio_level || 0) * 1.4 + 8))) : 8;
           if (voiceMicMeterFill) voiceMicMeterFill.style.width = `${lvl}%`;
 
           const events = pData.events || [];
           if (events.length > 0) {
             for (const ev of events) {
               if (ev.seq > nativeVoiceSeq) nativeVoiceSeq = ev.seq;
-              if (!(state.pttHeld || Date.now() <= (state.pttAcceptUntil || 0))) continue;
+              const acceptNow = state.pttHeld || Date.now() <= (state.pttAcceptUntil || 0) || isHandsFreeLive();
+              if (!acceptNow) continue;
               if (ev.type === "recognized" && ev.text) {
+                if (detectPcVoicePauseCommand(ev.text)) {
+                  pauseVoiceListening("voice_cmd");
+                  break;
+                }
+                if (state.pttSource === "hover") armHoverIdleTimer();
                 const parsed = parsePcVoiceCommand(ev.text);
                 const applied = applyPcParsedVoice(parsed, null);
                 const summaryBadge = applied.summaryText ? ` → ${applied.summaryText}` : "";
                 voiceHeardTxt.textContent = `✓ «${ev.text}»${summaryBadge}`;
-              } else if (ev.type === "low_conf" && ev.text) {
-                voiceHeardTxt.textContent = `🎤 Oí bajito («${ev.text}») — mantén 0 y dilo un poco más cerca`;
+              } else if (ev.type === "low_conf" && ev.text && !isHandsFreeLive()) {
+                voiceHeardTxt.textContent = `🎤 Oí bajito («${ev.text}») — dilo un poco más cerca`;
               }
             }
-          } else if (state.pttHeld && pData.hypothesis) {
+          } else if ((state.pttHeld || hfLive) && pData.hypothesis) {
             voiceHeardTxt.textContent = `🎤 Oyendo: «${pData.hypothesis}…»`;
           }
         } catch (_) {
@@ -8108,10 +8523,14 @@
         pcSpeechRec.continuous = true;
         pcSpeechRec.interimResults = true;
         pcSpeechRec.onresult = (ev) => {
-          if (!(state.pttHeld || Date.now() <= (state.pttAcceptUntil || 0))) return;
+          if (!(state.pttHeld || Date.now() <= (state.pttAcceptUntil || 0) || isHandsFreeLive())) return;
           for (let idx = ev.resultIndex; idx < ev.results.length; idx++) {
             const transcript = (ev.results[idx][0] && ev.results[idx][0].transcript) || "";
             if (!transcript.trim()) continue;
+            if (detectPcVoicePauseCommand(transcript)) {
+              pauseVoiceListening("voice_cmd");
+              return;
+            }
             if (!pcVoiceTrackers[idx]) {
               pcVoiceTrackers[idx] = {
                 resetDone: false, passDone: false, clearDone: false, undoDone: false, undoStepDone: false,
@@ -8126,37 +8545,47 @@
             voiceHeardTxt.textContent = `«${transcript.trim()}»${badge}`;
           }
         };
+        pcSpeechRec.onend = () => {
+          if (isHandsFreeLive()) {
+            setTimeout(() => {
+              if (isHandsFreeLive()) { try { pcSpeechRec.start(); } catch (_) {} }
+            }, 220);
+          }
+        };
       }
       try { pcSpeechRec.start(); } catch (_) {}
     }
 
-    async function beginWalkieTalkieHold() {
+    async function beginWalkieTalkieHold(source = "button") {
       if (state.pttHeld) return;
+      if (source === "hover" && (state.voiceMode !== "hover" || state.voicePaused)) return;
+      if (source === "numpad0" && isHandsFreeLive()) return;
       state.pttHeld = true;
+      state.pttSource = source;
       state.pttPressTs = Date.now();
       state.pttAcceptUntil = Number.MAX_SAFE_INTEGER;
       state.voiceUsedInSession = true;
+      state.hoverIdleMuted = false;
       if (pttReleaseSpeakTimer) { clearTimeout(pttReleaseSpeakTimer); pttReleaseSpeakTimer = null; }
       if (pttTailHideTimer) { clearTimeout(pttTailHideTimer); pttTailHideTimer = null; }
       if (typeof window.speechSynthesis !== "undefined") {
         try { window.speechSynthesis.cancel(); } catch (_) {}
       }
 
-      btnVoiceToggle.classList.add("listening");
-      voiceBtnLbl.textContent = "Hablando…";
       voiceStatusBar.classList.add("show");
-      voiceStateLbl.textContent = "Walkie ON (suelta 0 al terminar)";
-      voiceHeardTxt.textContent = "Te escucho… di cartas, rivales o «uno subió 0.14»";
+      if (voiceDotIcon) voiceDotIcon.textContent = "🔴";
+      voiceStateLbl.textContent = source === "hover"
+        ? "Escuchando (ratón encima)"
+        : "Walkie ON (suelta 0 al terminar)";
+      voiceHeardTxt.textContent = source === "hover"
+        ? "Sin clic · saca el ratón al terminar para silenciar y oír tu jugada"
+        : "Te escucho… di cartas, rivales o «uno subió 0.14»";
+      syncVoiceModeUI();
+      if (source === "hover") armHoverIdleTimer();
 
-      const nativeOk = await ensureNativeVoiceStandby(true);
-      if (!state.pttHeld) {
-        if (nativeOk) {
-          fetch("/api/voice/gate", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ open: false, tail_ms: 250 })
-          }).catch(() => {});
-        }
+      const nativeOk = await ensureNativeVoiceStandby(true, MIN_CONF_PTT);
+      if (!state.pttHeld && !isHandsFreeLive()) {
+        if (nativeOk) sendNativeGateClose(250);
         return;
       }
       if (!nativeOk) {
@@ -8164,57 +8593,196 @@
       }
     }
 
-    function endWalkieTalkieHold() {
+    function endWalkieTalkieHold(reason = "release") {
       if (!state.pttHeld) return;
       const heldMs = Date.now() - (state.pttPressTs || 0);
+      const src = state.pttSource;
+      clearHoverIdleTimer();
       state.pttHeld = false;
-      state.pttAcceptUntil = Date.now() + 480;
-      btnVoiceToggle.classList.remove("listening");
-      voiceBtnLbl.textContent = "Mantén 0";
-      voiceStateLbl.textContent = "Mic silenciado (seguro WhatsApp)";
+      state.pttSource = null;
+
+      const immediateSilent = reason === "hover_idle" || reason === "voice_pause" || reason === "mode_switch";
+      state.pttAcceptUntil = immediateSilent ? 0 : (Date.now() + 480);
+
+      if (voiceDotIcon) voiceDotIcon.textContent = "🔇";
+      voiceStateLbl.textContent = reason === "hover_idle"
+        ? "Silenciado por inactividad (25 s)"
+        : (src === "hover" ? "Mudo (saca el ratón = seguro celular)" : "Mic silenciado (seguro celular)");
       if (voiceMicMeterFill) voiceMicMeterFill.style.width = "8%";
+      syncVoiceModeUI();
 
-      if (state.nativeVoiceActive) {
-        fetch("/api/voice/gate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ open: false, tail_ms: 420 })
-        }).catch(() => {});
+      if (state.nativeVoiceActive && !isHandsFreeLive()) {
+        sendNativeGateClose(immediateSilent ? 0 : 420);
       } else if (pcSpeechRec) {
-        setTimeout(() => { if (!state.pttHeld) { try { pcSpeechRec.stop(); } catch (_) {} } }, 380);
+        setTimeout(() => { if (!state.pttHeld && !isHandsFreeLive()) { try { pcSpeechRec.stop(); } catch (_) {} } }, immediateSilent ? 0 : 380);
       }
 
-      if (heldMs < 190) {
-        voiceHeardTxt.textContent = "Mantén presionado el 0 numérico (o este botón) mientras hablas; al soltar se silencia.";
+      if (reason === "hover_idle") {
+        voiceHeardTxt.textContent = "Silenciado por seguridad tras 25 s sin movimiento · mueve el ratón aquí para hablar de nuevo.";
+      } else if (src !== "hover" && heldMs < 190) {
+        voiceHeardTxt.textContent = "Mantén presionado el 0 numérico (o cambia a «🖱️ Pasar ratón» para 0 clics).";
       }
 
-      // Speak the 2-word order right after the 480ms tail if opponent action was declared on this street
-      pttReleaseSpeakTimer = setTimeout(() => {
-        if (!state.pttHeld && state.lastRenderedVerdict) {
-          speakShortVerdict(state.lastRenderedVerdict, true);
-        }
-      }, 500);
+      if (!immediateSilent) {
+        pttReleaseSpeakTimer = setTimeout(() => {
+          if (!state.pttHeld && state.lastRenderedVerdict) {
+            speakShortVerdict(state.lastRenderedVerdict, true);
+          }
+        }, 500);
+      }
 
       pttTailHideTimer = setTimeout(() => {
-        if (!state.pttHeld) {
+        if (!state.pttHeld && !isHandsFreeLive()) {
           voiceStatusBar.classList.remove("show");
         }
       }, 4200);
     }
 
+    // Zero-click Hover-to-Talk listeners (works even when Poker Advisor window is unfocused on Windows)
+    function onHoverEnterViewport() {
+      if (state.voiceMode !== "hover" || state.voicePaused) return;
+      if (state.hoverWaitLeave) return;
+      state.hoverIdleMuted = false;
+      if (!state.pttHeld) {
+        beginWalkieTalkieHold("hover");
+      } else if (state.pttSource === "hover") {
+        armHoverIdleTimer();
+      }
+    }
+
+    function onHoverLeaveViewport() {
+      if (state.hoverWaitLeave) {
+        state.hoverWaitLeave = false;
+        syncVoiceModeUI();
+      }
+      state.hoverIdleMuted = false;
+      if (state.pttHeld && state.pttSource === "hover") {
+        endWalkieTalkieHold("hover_leave");
+      }
+    }
+
+    function onHoverMoveViewport(e) {
+      if (state.voiceMode !== "hover" || state.voicePaused) return;
+      const dx = Math.abs((e.clientX || 0) - lastHoverMoveX);
+      const dy = Math.abs((e.clientY || 0) - lastHoverMoveY);
+      if (dx + dy < 10) return;
+      lastHoverMoveX = e.clientX || 0;
+      lastHoverMoveY = e.clientY || 0;
+      if (state.hoverWaitLeave) return;
+      if (state.hoverIdleMuted) {
+        state.hoverIdleMuted = false;
+        beginWalkieTalkieHold("hover");
+        return;
+      }
+      if (!state.pttHeld) {
+        beginWalkieTalkieHold("hover");
+      } else if (state.pttSource === "hover") {
+        armHoverIdleTimer();
+      }
+    }
+
+    document.documentElement.addEventListener("mouseenter", onHoverEnterViewport);
+    document.documentElement.addEventListener("mouseleave", (e) => {
+      if (!e.relatedTarget) onHoverLeaveViewport();
+    });
+    window.addEventListener("mouseout", (e) => {
+      if (!e.relatedTarget && !e.toElement) onHoverLeaveViewport();
+    });
+    document.addEventListener("mousemove", onHoverMoveViewport, { passive: true });
+
+    if (voiceModeSwitch) {
+      voiceModeSwitch.addEventListener("click", (e) => {
+        const btn = e.target.closest(".vm-btn");
+        if (!btn || !btn.dataset.vmode) return;
+        setVoiceMode(btn.dataset.vmode, true);
+      });
+    }
+
+    if (btnVoicePauseToggle) {
+      btnVoicePauseToggle.addEventListener("click", () => {
+        if (state.voicePaused) resumeVoiceListening();
+        else pauseVoiceListening("manual");
+      });
+    }
+
     btnVoiceToggle.addEventListener("pointerdown", (e) => {
       e.preventDefault();
+      if (state.voiceMode === "handsfree" || state.voiceMode === "hover") {
+        if (state.voicePaused) resumeVoiceListening();
+        else pauseVoiceListening("manual");
+        return;
+      }
       try { btnVoiceToggle.setPointerCapture(e.pointerId); } catch (_) {}
-      beginWalkieTalkieHold();
+      beginWalkieTalkieHold("button");
     });
-    btnVoiceToggle.addEventListener("pointerup", () => endWalkieTalkieHold());
-    btnVoiceToggle.addEventListener("pointercancel", () => endWalkieTalkieHold());
+    btnVoiceToggle.addEventListener("pointerup", () => {
+      if (state.pttSource === "button") endWalkieTalkieHold("release");
+    });
+    btnVoiceToggle.addEventListener("pointercancel", () => {
+      if (state.pttSource === "button") endWalkieTalkieHold("release");
+    });
     btnVoiceToggle.addEventListener("lostpointercapture", () => {
-      if (state.pttHeld) endWalkieTalkieHold();
+      if (state.pttHeld && state.pttSource === "button") endWalkieTalkieHold("release");
     });
 
-    // Quietly pre-warm Windows voice worker in 100% muted standby so first press of 0 is instantaneous
-    setTimeout(() => { ensureNativeVoiceStandby(false).catch(() => {}); }, 800);
+    // Desktop Always-on-Top («📌 Fijar arriba») controller
+    function syncPinTopBtnUI() {
+      if (!btnPinTop) return;
+      btnPinTop.classList.toggle("available", Boolean(state.windowDesktop));
+      btnPinTop.classList.toggle("pinned", Boolean(state.windowOnTop));
+      if (pinTopLbl) pinTopLbl.textContent = state.windowOnTop ? "Fijada" : "Fijar arriba";
+      btnPinTop.title = state.windowOnTop
+        ? "Ventana fijada siempre arriba (clic para soltar)"
+        : "Mantener Poker Advisor siempre visible encima de tu software de entrenamiento";
+    }
+
+    async function setDesktopWindowOnTop(desired) {
+      try {
+        const res = await fetch("/api/window/on_top", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ on_top: Boolean(desired) })
+        });
+        const data = await res.json();
+        if (data && data.desktop) {
+          state.windowDesktop = true;
+          state.windowOnTop = Boolean(data.on_top);
+          localStorage.setItem("pa_window_on_top", state.windowOnTop ? "1" : "0");
+          syncPinTopBtnUI();
+        }
+      } catch (_) {}
+    }
+
+    async function initDesktopPinTop() {
+      try {
+        const res = await fetch("/api/window/state");
+        const data = await res.json();
+        state.windowDesktop = Boolean(data && data.desktop);
+        state.windowOnTop = Boolean(data && data.on_top);
+        syncPinTopBtnUI();
+        if (state.windowDesktop && localStorage.getItem("pa_window_on_top") === "1" && !state.windowOnTop) {
+          await setDesktopWindowOnTop(true);
+        }
+      } catch (_) {}
+    }
+
+    if (btnPinTop) {
+      btnPinTop.addEventListener("click", () => {
+        if (!state.windowDesktop) return;
+        setDesktopWindowOnTop(!state.windowOnTop);
+      });
+    }
+    initDesktopPinTop();
+
+    syncVoiceModeUI();
+    // Quietly pre-warm Windows voice worker (or restore saved Hands-Free mode)
+    setTimeout(() => {
+      if (state.voiceMode === "handsfree") {
+        startHandsFreeListening().catch(() => {});
+      } else {
+        ensureNativeVoiceStandby(false, MIN_CONF_PTT).catch(() => {});
+      }
+    }, 800);
 
     function escapeHtml(text) {
       const div = document.createElement("div");

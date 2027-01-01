@@ -6,7 +6,8 @@ import base64
 import io
 from pathlib import Path
 import re
-from typing import Literal
+import threading
+from typing import Callable, Literal
 import zipfile
 
 from fastapi import FastAPI, HTTPException
@@ -690,11 +691,13 @@ def get_advice(payload: AdviseRequest) -> dict:
 class VoiceStartRequest(BaseModel):
     use_mic: bool = True
     initial_gate_open: bool = True
+    min_conf: float | None = Field(default=None, ge=0.2, le=0.85)
 
 
 class VoiceGateRequest(BaseModel):
     open: bool = False
     tail_ms: int = Field(default=420, ge=0, le=1500)
+    min_conf: float | None = Field(default=None, ge=0.2, le=0.85)
 
 
 class VoiceSpeakRequest(BaseModel):
@@ -705,16 +708,70 @@ class VoiceEmulateRequest(BaseModel):
     phrase: str = Field(..., min_length=1, max_length=240)
 
 
+class WindowOnTopRequest(BaseModel):
+    on_top: bool = False
+
+
+_WINDOW_CTRL_LOCK = threading.Lock()
+_WINDOW_GET_ON_TOP: Callable[[], bool] | None = None
+_WINDOW_SET_ON_TOP: Callable[[bool], bool] | None = None
+
+
+def register_desktop_window_controller(
+    get_on_top: Callable[[], bool],
+    set_on_top: Callable[[bool], bool],
+) -> None:
+    """Register thread-safe desktop window controls (called by desktop.py)."""
+    global _WINDOW_GET_ON_TOP, _WINDOW_SET_ON_TOP
+    with _WINDOW_CTRL_LOCK:
+        _WINDOW_GET_ON_TOP = get_on_top
+        _WINDOW_SET_ON_TOP = set_on_top
+
+
+def unregister_desktop_window_controller() -> None:
+    """Clear desktop window controls when desktop window closes or in tests."""
+    global _WINDOW_GET_ON_TOP, _WINDOW_SET_ON_TOP
+    with _WINDOW_CTRL_LOCK:
+        _WINDOW_GET_ON_TOP = None
+        _WINDOW_SET_ON_TOP = None
+
+
+@app.get("/api/window/state")
+def get_window_state() -> dict:
+    with _WINDOW_CTRL_LOCK:
+        getter = _WINDOW_GET_ON_TOP
+    if getter is None:
+        return {"desktop": False, "on_top": False}
+    try:
+        return {"desktop": True, "on_top": bool(getter())}
+    except Exception:
+        return {"desktop": True, "on_top": False}
+
+
+@app.post("/api/window/on_top")
+def set_window_on_top(payload: WindowOnTopRequest) -> dict:
+    with _WINDOW_CTRL_LOCK:
+        setter = _WINDOW_SET_ON_TOP
+    if setter is None:
+        return {"ok": False, "desktop": False, "on_top": False}
+    try:
+        applied = bool(setter(bool(payload.on_top)))
+        return {"ok": True, "desktop": True, "on_top": applied}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"No se pudo cambiar Fijar arriba: {exc}") from exc
+
+
 @app.post("/api/voice/start")
 def start_local_voice(payload: VoiceStartRequest | None = None) -> dict:
     use_mic = True if payload is None else payload.use_mic
     gate_open = True if payload is None else payload.initial_gate_open
-    return VOICE_LISTENER.start(use_mic=use_mic, initial_gate_open=gate_open)
+    min_conf = None if payload is None else payload.min_conf
+    return VOICE_LISTENER.start(use_mic=use_mic, initial_gate_open=gate_open, min_conf=min_conf)
 
 
 @app.post("/api/voice/gate")
 def set_local_voice_gate(payload: VoiceGateRequest) -> dict:
-    return VOICE_LISTENER.set_gate(is_open=payload.open, tail_ms=payload.tail_ms)
+    return VOICE_LISTENER.set_gate(is_open=payload.open, tail_ms=payload.tail_ms, min_conf=payload.min_conf)
 
 
 @app.post("/api/voice/stop")

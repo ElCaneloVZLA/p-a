@@ -20,11 +20,24 @@ import time
 from typing import Any
 
 IDLE_TIMEOUT_S = 360.0
+DEFAULT_MIN_CONF = 0.38
 
 
-def _build_ps_worker_script(parent_pid: int, use_mic: bool, initial_gate_open: bool = True) -> str:
+def _clamp_min_conf(val: float | None) -> float:
+    if val is None:
+        return DEFAULT_MIN_CONF
+    return round(max(0.20, min(0.85, float(val))), 2)
+
+
+def _build_ps_worker_script(
+    parent_pid: int,
+    use_mic: bool,
+    initial_gate_open: bool = True,
+    initial_min_conf: float = DEFAULT_MIN_CONF,
+) -> str:
     use_mic_lit = "$true" if use_mic else "$false"
     gate_lit = "$true" if initial_gate_open else "$false"
+    min_conf_lit = f"{_clamp_min_conf(initial_min_conf):.2f}"
     return f"""
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -186,7 +199,8 @@ $cmds = New-Object System.Speech.Recognition.Choices(@(
   'cuatro jugadores','cinco jugadores','seis jugadores',
   'boton','estoy en boton','soy boton','ciega grande','soy ciega grande','estoy en ciega grande',
   'ciega chica','soy ciega chica','antes del boton','posicion media','primero en hablar','hablo de primero',
-  'rival pagador','rival cerrado','rival loco','rival normal'
+  'rival pagador','rival cerrado','rival loco','rival normal',
+  'pausa micro','pausar micro','silencio','silenciar micro','modo silencio','calla micro'
 ))
 $gbCmd = New-Object System.Speech.Recognition.GrammarBuilder
 $gbCmd.Culture = $culture
@@ -517,6 +531,7 @@ Emit-Json @{{
 
 $parentPid = {int(parent_pid)}
 $mutedUntil = [DateTime]::UtcNow
+$minConf = [double]{min_conf_lit}
 $lastLevel = -1
 $tickCount = 0
 $stdinReader = New-Object System.IO.StreamReader([Console]::OpenStandardInput(), [System.Text.Encoding]::UTF8, $false, 128)
@@ -556,7 +571,7 @@ while ($running) {{
           }}
         }}
 
-        if ($conf -ge 0.38) {{
+        if ($conf -ge $minConf) {{
           Emit-Json @{{ type = 'recognized'; text = $txt; confidence = $conf }}
         }} elseif ($conf -ge 0.18) {{
           Emit-Json @{{ type = 'low_conf'; text = $txt; confidence = $conf }}
@@ -593,6 +608,14 @@ while ($running) {{
         }}
         $gateTailUntil = [DateTime]::UtcNow.AddMilliseconds($tailMs)
       }}
+    }} elseif ($cmdLine.StartsWith('MINCONF:')) {{
+      $mcRaw = $cmdLine.Substring(8).Trim()
+      try {{
+        $parsedMc = [double]::Parse($mcRaw, [System.Globalization.CultureInfo]::InvariantCulture)
+        if ($parsedMc -ge 0.20 -and $parsedMc -le 0.85) {{
+          $minConf = $parsedMc
+        }}
+      }} catch {{}}
     }} elseif ($cmdLine.StartsWith('SPEAK:')) {{
       $phrase = $cmdLine.Substring(6).Trim()
       if ($phrase.Length -gt 0) {{
@@ -663,6 +686,7 @@ class WindowsVoiceListener:
         self._script_path: Path | None = None
         self._use_mic: bool = True
         self._gate_open: bool = True
+        self._min_conf: float = DEFAULT_MIN_CONF
         self._ready_event = threading.Event()
         self._events: deque[dict[str, Any]] = deque(maxlen=160)
         self._seq: int = 0
@@ -687,6 +711,7 @@ class WindowsVoiceListener:
         use_mic: bool = True,
         wait_ready_s: float = 6.0,
         initial_gate_open: bool = True,
+        min_conf: float | None = None,
     ) -> dict[str, Any]:
         if not self.is_windows:
             return {
@@ -696,9 +721,14 @@ class WindowsVoiceListener:
                 "error": "Reconocimiento nativo solo disponible en Windows.",
             }
 
+        target_mc = _clamp_min_conf(min_conf) if min_conf is not None else self._min_conf
+
         with self._lock:
             self._last_activity_ts = time.monotonic()
             if self._is_alive_unlocked() and self._use_mic == use_mic and not self._error:
+                if abs(self._min_conf - target_mc) >= 0.005:
+                    self._min_conf = target_mc
+                    self._send_line_unlocked(f"MINCONF:{target_mc:.2f}")
                 if self._gate_open != initial_gate_open:
                     self._gate_open = initial_gate_open
                     self._send_line_unlocked("GATE:OPEN" if initial_gate_open else "GATE:CLOSE:0")
@@ -707,6 +737,7 @@ class WindowsVoiceListener:
             self._stop_unlocked()
             self._use_mic = use_mic
             self._gate_open = initial_gate_open
+            self._min_conf = target_mc
             self._error = None
             self._audio_level = 0
             self._hypothesis = ""
@@ -716,6 +747,7 @@ class WindowsVoiceListener:
                 parent_pid=os.getpid(),
                 use_mic=use_mic,
                 initial_gate_open=initial_gate_open,
+                initial_min_conf=target_mc,
             )
             script_path = Path(tempfile.gettempdir()) / f"pa_voice_worker_{os.getpid()}.ps1"
             try:
@@ -844,8 +876,13 @@ class WindowsVoiceListener:
         except OSError:
             return False
 
-    def set_gate(self, is_open: bool, tail_ms: int = 420) -> dict[str, Any]:
-        """Open or close walkie-talkie microphone gate (<1 ms stdin command)."""
+    def set_gate(
+        self,
+        is_open: bool,
+        tail_ms: int = 420,
+        min_conf: float | None = None,
+    ) -> dict[str, Any]:
+        """Open or close walkie-talkie / hover / hands-free microphone gate (<1 ms stdin command)."""
         with self._lock:
             self._last_activity_ts = time.monotonic()
             if not self._is_alive_unlocked():
@@ -853,9 +890,14 @@ class WindowsVoiceListener:
             else:
                 needs_start = False
         if needs_start:
-            st = self.start(use_mic=True, initial_gate_open=is_open)
+            st = self.start(use_mic=True, initial_gate_open=is_open, min_conf=min_conf)
             return st
         with self._lock:
+            if min_conf is not None:
+                clamped = _clamp_min_conf(min_conf)
+                if abs(self._min_conf - clamped) >= 0.005:
+                    self._min_conf = clamped
+                    self._send_line_unlocked(f"MINCONF:{clamped:.2f}")
             self._gate_open = bool(is_open)
             if not is_open:
                 self._hypothesis = ""
@@ -921,6 +963,7 @@ class WindowsVoiceListener:
             "supported": self.is_windows,
             "running": running,
             "gate_open": self._gate_open,
+            "min_conf": round(self._min_conf, 2),
             "mode": "windows_native" if self.is_windows else "browser_fallback",
             "recognizer": self._recognizer,
             "culture": self._culture,

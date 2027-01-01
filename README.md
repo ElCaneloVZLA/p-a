@@ -2,7 +2,7 @@
 
 [![Live Demo PWA](https://img.shields.io/badge/Live_Demo-iPhone_%26_Web_PWA-10b981?style=for-the-badge)](https://elcanelovzla.github.io/poker-advisor/)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3b82f6?style=for-the-badge)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/Tests-33%2F33_Passing-22c55e?style=for-the-badge)](#running-tests)
+[![Tests](https://img.shields.io/badge/Tests-34%2F34_Passing-22c55e?style=for-the-badge)](#running-tests)
 [![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/License-PolyForm_Shield_1.0.0-f59e0b?style=for-the-badge)](./LICENSE)
 
 A **100% local, zero-LLM, sub-200 ms** Texas Hold'em No-Limit (NLHE) study engine, offline iPhone PWA, and post-session hand-history auditor. Built for rapid decision training, leak detection, and mathematical calibration — with **zero external APIs** and **zero screen scraping**.
@@ -54,7 +54,7 @@ A **100% local, zero-LLM, sub-200 ms** Texas Hold'em No-Limit (NLHE) study engin
 ### 7. Two-Stage Live Flow, 1:1 Button Orders, Plan B & Hands-Free Spanish Voice (`docs/` & `static/`)
 - **2-Stage Chronological Order (`v25`):** Preflop shows only **Seat (`4j / 5j / 6j` + `Auto D`) + 2 Cards + Action** (zero opponent/pot clutter); Postflop automatically locks Hero's cards & seat (`🔒`), unlocks **Table Cards + Active Opponents (`1 / 2 / 3+`) + GGPoker `%` Action Buttons** (`Nadie $0 · 25% · 50% · 75% · 100%` + `⚡ Me resubieron` + `🔥 All-in rival`), and tracks a **Smart Auto-Pot** across streets.
 - **1:1 Button Orders + Pre-Computed `Plan B` (`< 0.05 ms`):** Verdict headlines match on-screen table buttons directly (`PULSA 2.5 BB`, `SUBE 3x`, `PULSA 25% / 50% / 75% / 100%`, `VE ALL-IN`, `PAGA`, `PASA GRATIS`, `RETÍRATE`) and pre-display **`↪ Si te resuben → [FOLD / SOLO PAGA / RESUBE]`** before you bet.
-- **Anti-Misclick Rank→Suit Picker, PC `Numpad 0` Walkie-Talkie & Natural Spanish Table Narration (`🎙️ Voz`):** Big `7×2` Rank pad → 4 oversized colored Suit keys (`♠ ♥ ♦ ♣`) + `⌫` undo. On PC, holding `Numpad 0` (or the `Mantén 0` button) opens the offline Windows `System.Speech` intercom while keeping the mic 100% muted when released (safe for WhatsApp voice notes). Supports natural multi-step table narration (`"tengo a de corazones y reina de picas"`, `"hay dos rivales"`, `"uno subió 0.14"`, `"otro pagó"`, `"otro subió 50 por ciento"`, `"era as"`, `"borra eso"`, `"mano"`), acoustic `"A"` vs `"Ka"` disambiguation, live step-chip strip (`✕` per-step undo), and post-action 2-word `🔊` spoken replies.
+- **Anti-Misclick Rank→Suit Picker, Zero-Click PC Voice Modes, `📌 Fijar arriba` & Natural Spanish Table Narration (`🎙️ Voz`):** Big `7×2` Rank pad → 4 oversized colored Suit keys (`♠ ♥ ♦ ♣`) + `⌫` undo. On PC, choose between 3 offline Windows `System.Speech` modes (strictly inside the Poker Advisor window, zero OS-wide hooks, safe around nearby phone calls and voice notes): **Hover-to-Talk (`🖱️ Pasar ratón`)** with live crimson edge glow and 25 s motionless auto-mute, **Hands-Free (`🎙️ Manos libres`)** with stricter confidence gating (`0.50`) and instant voice pause (`"silencio"` / `"pausa micro"`), or classic **`⌨️ Mantén 0`** Push-to-Talk — paired with a thread-safe **`📌 Fijar arriba`** (`TopMost`) desktop button. Supports natural multi-step table narration (`"tengo a de corazones y reina de picas"`, `"hay dos rivales"`, `"uno subió 0.14"`, `"otro pagó"`, `"otro subió 50 por ciento"`, `"era as"`, `"borra eso"`, `"mano"`), acoustic `"A"` vs `"Ka"` disambiguation, live step-chip strip (`✕` per-step undo), and post-action 2-word `🔊` spoken replies.
 - Full JavaScript port of the evaluator, Board-Aware Monte Carlo, 4-profile GGPoker ranges, 3-Layer Bayesian engine, **River CFR+ Node Locking solver**, Stack/SPR logic, Coherence Auditor, Exact Outs, Offline Training Gym (with *Lectura de Rivales*), **Manual Session Recorder**, **`.txt` Contrast Engine & Rival Radar**, and dynamic **2–9 player Dealer rotation** (`2j` to `9j`).
 - **Obsidian Champagne Liquid Glass UI (`v26`):** dark smoked glass panels, warm champagne membership accents, thin `Satoshi` typography (`SF Pro` offline fallback), tabular numerals, and preserved 4-color deck + semantic action colors across both PC and iPhone.
 - **100% client-side cumulative offline `.txt` analyzer (`📂 .txt`):** upload GGPoker / PokerCraft `.txt` files directly on iPhone without a server; new files merge and deduplicate automatically by `hand_id` with previous sessions, showing net USD, `BB/100`, **Errors vs. Clean Variance**, fees, street accuracy, top leaks, Rival Radar, side-by-side contrast, and **1-tap Bayesian pool calibration** directly on the phone.
@@ -69,7 +69,7 @@ A **100% local, zero-LLM, sub-200 ms** Texas Hold'em No-Limit (NLHE) study engin
 ```text
 poker-advisor/
 ├── app.py                     # FastAPI backend (advise, trainer, history, recorded spots, contrast, River CFR+, GTOpen bridge)
-├── desktop.py                 # Native Windows desktop launcher (pywebview + uvicorn)
+├── desktop.py                 # Native Windows desktop launcher (pywebview + uvicorn + TopMost pin)
 ├── core/
 │   ├── preflop_ranges.json    # 6-max & 9-max GGPoker 5%-rake ranges (Standard, Recreational, Nit, Maniac)
 │   ├── equity.py              # Board-Aware Monte Carlo (2,000 sims with treys)
@@ -86,12 +86,12 @@ poker-advisor/
 │   ├── history_store.py       # Local SQLite persistence, recorded sessions, rival stats, bankroll sync & Loss X-Ray
 │   └── voice_listener.py      # Offline Windows Spanish System.Speech voice input & TTS bridge
 ├── static/
-│   └── index.html             # PC single-file UI (Obsidian Champagne Liquid Glass v26)
+│   └── index.html             # PC single-file UI (Obsidian Champagne Liquid Glass, zero-click voice & pin-on-top)
 ├── docs/                      # Standalone offline iPhone PWA (GitHub Pages)
-│   ├── index.html             # Mobile UI (Obsidian Champagne Liquid Glass v26 + X/OG card metadata)
+│   ├── index.html             # Mobile UI (Obsidian Champagne Liquid Glass + X/OG card metadata)
 │   ├── engine.js              # Full client-side JS engine + River CFR+ + .txt parser + Rival Radar + contrast
 │   ├── ranges.js              # Synced 4-profile GGPoker preflop ranges
-│   ├── sw.js                  # Offline Service Worker cache (v34)
+│   ├── sw.js                  # Offline Service Worker cache (v35)
 │   ├── icons/og-preview.png   # 1200x630 Open Graph / X large-card preview image
 │   └── manifest.webmanifest
 └── tests/

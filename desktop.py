@@ -31,7 +31,11 @@ if sys.stderr is None:
 import uvicorn  # noqa: E402
 import webview  # noqa: E402
 
-from app import app as fastapi_app  # noqa: E402
+from app import (  # noqa: E402
+    app as fastapi_app,
+    register_desktop_window_controller,
+    unregister_desktop_window_controller,
+)
 
 HOST = "127.0.0.1"
 PREFERRED_PORT = 8000
@@ -119,6 +123,31 @@ def shutdown_server(server: uvicorn.Server, server_thread: threading.Thread) -> 
         server_thread.join(timeout=2.5)
 
 
+def _apply_window_on_top(window: webview.Window, on_top: bool) -> bool:
+    """Thread-safe Always-on-Top toggle for Windows pywebview (WinForms/Edge WebView2)."""
+    desired = bool(on_top)
+    if sys.platform == "win32":
+        try:
+            from System import Action  # type: ignore[import-untyped]
+            from webview.platforms import winforms as wf  # type: ignore[import-untyped]
+
+            inst = wf.BrowserView.instances.get(window.uid)
+            if inst is not None:
+                def _toggle() -> None:
+                    inst.TopMost = desired
+
+                if getattr(inst, "InvokeRequired", False):
+                    inst.Invoke(Action(_toggle))
+                else:
+                    _toggle()
+                setattr(window, "_Window__on_top", desired)
+                return desired
+        except Exception:
+            pass
+    window.on_top = desired
+    return bool(window.on_top)
+
+
 def main() -> None:
     port = find_free_port(HOST, PREFERRED_PORT)
     server, server_thread = start_backend_server(HOST, port)
@@ -138,7 +167,23 @@ def main() -> None:
         background_color="#0b111b",
     )
 
+    on_top_state = {"value": False}
+    on_top_lock = threading.Lock()
+
+    def _get_on_top() -> bool:
+        with on_top_lock:
+            return on_top_state["value"]
+
+    def _set_on_top(val: bool) -> bool:
+        with on_top_lock:
+            applied = _apply_window_on_top(window, val)
+            on_top_state["value"] = applied
+            return applied
+
+    register_desktop_window_controller(_get_on_top, _set_on_top)
+
     def _on_closed() -> None:
+        unregister_desktop_window_controller()
         server.should_exit = True
 
     window.events.closed += _on_closed
@@ -146,6 +191,7 @@ def main() -> None:
     try:
         webview.start(debug=False)
     finally:
+        unregister_desktop_window_controller()
         shutdown_server(server, server_thread)
         # Ensure clean full termination with zero lingering pythonw/WebView2 threads.
         os._exit(0)

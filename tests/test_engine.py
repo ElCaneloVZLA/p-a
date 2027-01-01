@@ -2564,6 +2564,86 @@ console.log(JSON.stringify({
             client.post("/api/voice/stop")
 
 
+def test_v30_hover_handsfree_voice_modes_and_window_on_top() -> None:
+    """Verify zero-click Hover-to-Talk, Hands-Free + voice pause, min_conf gate, and Pin-on-Top API."""
+    import sys
+
+    from fastapi.testclient import TestClient
+    from app import (
+        app,
+        register_desktop_window_controller,
+        unregister_desktop_window_controller,
+    )
+
+    client = TestClient(app)
+
+    # 1. Window Always-on-Top API (browser fallback vs registered desktop controller)
+    unregister_desktop_window_controller()
+    st_browser = client.get("/api/window/state").json()
+    assert st_browser == {"desktop": False, "on_top": False}
+    post_browser = client.post("/api/window/on_top", json={"on_top": True}).json()
+    assert post_browser == {"ok": False, "desktop": False, "on_top": False}
+
+    pin_box = {"val": False}
+    register_desktop_window_controller(
+        lambda: pin_box["val"],
+        lambda v: (pin_box.__setitem__("val", bool(v)) or pin_box["val"]),
+    )
+    try:
+        assert client.get("/api/window/state").json() == {"desktop": True, "on_top": False}
+        res_on = client.post("/api/window/on_top", json={"on_top": True}).json()
+        assert res_on == {"ok": True, "desktop": True, "on_top": True}
+        assert client.get("/api/window/state").json() == {"desktop": True, "on_top": True}
+        res_off = client.post("/api/window/on_top", json={"on_top": False}).json()
+        assert res_off == {"ok": True, "desktop": True, "on_top": False}
+    finally:
+        unregister_desktop_window_controller()
+
+    # 2. Frontend HTML invariants (zero-click Hover, Hands-Free, Pause, Pin-on-Top, no OS-wide hooks)
+    repo_dir = Path(__file__).resolve().parents[1]
+    html = (repo_dir / "static" / "index.html").read_text(encoding="utf-8")
+    for token in (
+        'id="btnPinTop"',
+        'id="voiceModeBar"',
+        'id="voiceModeSwitch"',
+        'data-vmode="hover"',
+        'data-vmode="handsfree"',
+        'data-vmode="ptt"',
+        'id="btnVoicePauseToggle"',
+        "voice-hover-live",
+        "voice-handsfree-live",
+        "detectPcVoicePauseCommand",
+        "onHoverEnterViewport",
+        "onHoverLeaveViewport",
+        "/api/window/state",
+        "/api/window/on_top",
+    ):
+        assert token in html, f"Missing expected v30 UI token: {token}"
+
+    # 3. Windows native grammar & min_conf verification for pause commands
+    if sys.platform == "win32":
+        st = client.post(
+            "/api/voice/start",
+            json={"use_mic": False, "initial_gate_open": False, "min_conf": 0.50},
+        ).json()
+        try:
+            err_msg = str(st.get("error") or "")
+            assert "WinError" not in err_msg and "No se pudo iniciar" not in err_msg, f"Voice worker failed: {st}"
+            assert st.get("ok") is True, f"Expected native voice worker ok=True: {st}"
+            assert abs(float(st.get("min_conf", 0.0)) - 0.50) < 1e-6
+
+            g_open = client.post("/api/voice/gate", json={"open": True, "min_conf": 0.38}).json()
+            assert g_open["gate_open"] is True
+            assert abs(float(g_open.get("min_conf", 0.0)) - 0.38) < 1e-6
+
+            for pause_phrase in ("pausa micro", "pausar micro", "silencio", "modo silencio"):
+                em = client.post("/api/voice/emulate", json={"phrase": pause_phrase}).json()
+                assert em["ok"] is True and em["matched"] is True, f"Grammar missed pause command {pause_phrase!r}: {em}"
+        finally:
+            client.post("/api/voice/stop")
+
+
+
 
 
 
